@@ -7,7 +7,7 @@ const bins=[0x1d8477,0x215278,0x9c4036,0x46745e,0xb69a52]
 const crops=[[0x8d9f3a,0x9dad38,0x8c9f31],[0xcd972c,0xe38229,0xd9932c],[0x913424,0x994432,0xb93626],[0x658632,0x6b8c42,0x4b7734]]
 
 /** Vented plastic crates, with a second lip and a raised base for stacking. */
-function crate(w:TownBuilder,at:Point,y:number,index:number,produce=-1){
+export function crate(w:TownBuilder,at:Point,y:number,index:number,produce=-1){
   const q=w.detail,c=bins[index%bins.length],rnd=randomGenerator(17931+index*13)
   w.local(at.x,y,at.z,rnd(-.048,.048),()=>{
     q.box(0,.031,0,.655,.061,.459,c)

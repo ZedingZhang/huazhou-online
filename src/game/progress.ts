@@ -1,3 +1,4 @@
+import { currentShop } from './interiors.ts'
 import { clamp, distance, type Point } from './math.ts'
 import { allPlaces, bounds, cats, home, places, stamps, trees, streetName, type Place } from './town.ts'
 
@@ -206,9 +207,10 @@ export function nearby(s:Progress):Nearby|null {
   const p=s.position
   for(const [i,t] of trees.entries())if(distance(p,t)<2.68)return {kind:'tree',index:i,name:s.picked.includes(i)?'查看果树':'采摘化橘红'}
   for(const [i,c] of cats.entries())if(distance(p,c)<2.36)return {kind:'cat',index:i,name:'摸摸小猫'}
+  const interior=currentShop(p)?.key
   for(const key of allPlaces){
     const radius=key==='school'?8:key==='tower'?6.4:key==='drum'?4.8:key==='arch'?3.8:3.05
-    if(distance(p,places[key])>radius)continue
+    if(interior!==key&&distance(p,places[key])>radius)continue
     let name=promptNames[key]
     if(key===s.delivery)name='交付'+menu[s.recipe].title
     if(key==='pier'&&s.stage===1)name='送上清补凉'

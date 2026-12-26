@@ -176,7 +176,7 @@ export class Life {
       const d=distance(p,pos)
       person.root.visible=person.shadow.visible=d<69
       if(d>=69)continue
-      const a=d<4.7?Math.atan2(p.x-pos.x,p.z-pos.z):bearing
+      const a=d<7.5?Math.atan2(p.x-pos.x,p.z-pos.z):bearing
       person.root.rotation.y+=angleDiff(person.root.rotation.y,a)*clamp(5.77*dt)
       person.setDetail(eye,q)
       person.animate(t,dt,{speed:0})

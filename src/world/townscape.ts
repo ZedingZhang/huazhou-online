@@ -9,6 +9,7 @@ import { Districts } from './districts.ts'
 import { World } from './builder.ts'
 import { Plants } from './plants.ts'
 import { ground, riverfront, streetFurniture } from './roads.ts'
+import { ShopActivity } from './shopActivity.ts'
 import { zhongshan } from './street.ts'
 import { academy, gatehouse, wenguang } from './heritage.ts'
 
@@ -19,6 +20,7 @@ export function buildTown(scene:T.Scene,renderer:T.WebGLRenderer){
   riverfront(world)
   streetFurniture(world)
   zhongshan(world)
+  const business=new ShopActivity(world)
   gatehouse(world)
   academy(world)
   wenguang(world)
@@ -33,7 +35,8 @@ export function buildTown(scene:T.Scene,renderer:T.WebGLRenderer){
   buildGrid()
   return {
     world,
-    update(p:Point,night:number,q:number,picked:number[],high:boolean){
+    update(p:Point,night:number,q:number,picked:number[],high:boolean,t:number,minutes:number){
+      business.update(p,t,minutes)
       districts.update(p,high,q)
       world.update(p,night,q,high)
       plants.update(p,night,picked,high)

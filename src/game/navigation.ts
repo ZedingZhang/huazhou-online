@@ -1,6 +1,7 @@
 import { bounds, streets, segments, type Line } from '../geo/city.ts'
 import { clamp, distance, type Point } from './math.ts'
 import { hillPaths, eastPaths } from './sites.ts'
+import { currentShop, exitPath } from './interiors.ts'
 import { isClear, obstacles } from './physics.ts'
 
 // A metre per cell. A* visits only a fraction of the city, leaving
@@ -71,6 +72,21 @@ export function buildGrid(){
   for(let i=stride;i<cells;i+=stride){costs[i]=0;costs[i-1]=0}
   ready=true
 }
+// A shelf or rail can leave a few valid cells isolated from the street.
+// Reject these at the endpoint, before A* floods the rest of the city.
+// Diagonals cannot cut a blocked corner, so four neighbours suffice.
+const component=new Set<number>()
+function connected(id:number){
+  component.clear();component.add(id)
+  for(const i of component){
+    for(let j=0;j<4;j++){
+      const next=i+dirs[j]
+      if(costs[next])component.add(next)
+    }
+    if(component.size>=40)return true
+  }
+  return false
+}
 function freeCell(p:Point,towards:Point) {
   let best=-1,dist=Infinity
   const cx=Math.round(p.x),cz=Math.round(p.z)
@@ -79,7 +95,7 @@ function freeCell(p:Point,towards:Point) {
     const id=encode(x,z),d=(p.x-x)**2+(p.z-z)**2
     if(!costs[id]||d>dist+.1)continue
     const score=d+.01*(Math.hypot(towards.x-x,towards.z-z)-distance(towards,p))
-    if(score<dist){best=id;dist=score}
+    if(score<dist&&connected(id)){best=id;dist=score}
   }
   return best
 }
@@ -179,13 +195,24 @@ function* findPath(from:Point,to:Point):Generator<void,Point[]>{
   return points
 }
 
+function* fullPath(from:Point,to:Point):Generator<void,Point[]>{
+  const inside=currentShop(from),end=currentShop(to)
+  if(!inside&&!end)return yield* findPath(from,to)
+  const out=inside?exitPath(inside,from):[from]
+  const back=end?exitPath(end,to).reverse():[to]
+  const middle=inside&&inside===end?[]:yield* findPath(out[out.length-1],back[0])
+  if(!middle.length&&end!==inside)return []
+  if(!end)return [...out,...middle.slice(1)]
+  return [...out,...middle.slice(1,-1),...back]
+}
+
 // Advance A* in short slices. An unfinished route is distinct from an
 // unreachable destination ([]). The player position can mutate between calls.
 export function previewRoute(from:Point,to:Point,budgetMs:number):Point[]|undefined{
   if(!ready)buildGrid()
   if(!search||search.from.x!==from.x||search.from.z!==from.z||search.to.x!==to.x||search.to.z!==to.z){
     const start={x:from.x,z:from.z},end={x:to.x,z:to.z}
-    search={from:start,to:end,steps:findPath(start,end)}
+    search={from:start,to:end,steps:fullPath(start,end)}
   }
   if(!search.path){
     const until=performance.now()+budgetMs

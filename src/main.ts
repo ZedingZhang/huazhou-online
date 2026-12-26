@@ -100,7 +100,7 @@ async function start(){
     const high=airborne||player.view==='tower'
     sky.update(t,s.minutes/60,around,high,fountain.update(around,t,s.minutes),airborne)
     sound.update(t,dt,sky.night,life.train.trip.proximity)
-    town.update(around,sky.night,quality,s.picked,high)
+    town.update(around,sky.night,quality,s.picked,high,t,s.minutes)
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
     if(!panels.paused)hud.render(t)
     hud.notify(t)

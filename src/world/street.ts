@@ -1,5 +1,7 @@
 import { dishes } from './dishes.ts'
-import { marketStall } from './produce.ts'
+import { shopBySign } from '../game/interiors.ts'
+import { interiors } from './interiors.ts'
+import { crate, marketStall } from './produce.ts'
 import { street,places,market,drum } from '../game/town.ts'
 import { rowLeft,rowRight,signHeights,streetProps,streetTrees } from '../game/layout.ts'
 import { randomGenerator } from '../game/math.ts'
@@ -24,6 +26,42 @@ function compressor(w:TownBuilder,x:number,y:number,z:number){
   }
 }
 
+function windowBay(w:TownBuilder,id:number){
+  const b=w.base,q=w.detail
+  const roll=id%9===7
+  const closed=id===7||roll
+  const back=closed?-.21:-.763
+  if(id===7)w.layer('civic').plane(0,1.465,back,6.28,3.01,0xf8f6ee,0,0,civicUV(5))
+  else w.layer('shops').plane(0,1.49,back,6.28,3,0xf3ecdf,0,0,shopUV(id%9))
+  if(roll&&id!==7){
+    for(let i=0;i<27;i++)q.box(0,.172+i*.097,back+.012,5.914,.012,.02,0x82837e)
+    q.box(0,.176,back+.023,5.92,.044,.073,0x524f49)
+  }else{
+    const frame=id%2?0x827e76:0x4c5252
+    for(const s of [-1,1]){
+      b.box(s*2.91,1.422,.082,.054,2.81,.079,frame)
+      b.box(s*2.954,1.503,-.321,.096,3,.871,0x8a867a)
+      q.box(s*1.45,1.42,.078,.046,2.73,.056,frame)
+      w.layer('glass').plane(s*2.165,1.436,.066,1.423,2.82,0xffffff)
+      if(id%9!==8){
+        w.layer('glass').plane(s*.73,1.436,.027,1.43,2.82,0xffffff)
+        q.box(s*.034,1.431,.036,.027,2.702,.033,frame)
+        q.cyl(s*.133,1.164,.129,.017,.721,0xbdbab0,8)
+        for(const y of [.838,1.49])q.rod([s*.133,y,.043],[s*.133,y,.129],.019,0x989794)
+      }else{
+        w.local(1.942*s,0,-.356,0,()=>{
+          for(let i=0;i<3;i++)crate(w,{x:0,z:0},.157+i*.274,i+3,i===2?(s>0?1:0):-1)
+        })
+      }
+    }
+    b.box(0,2.814,-.247,5.943,.173,1.061,frame)
+    q.box(0,.174,.068,5.871,.033,.13,frame)
+    q.box(0,2.687,.091,5.835,.077,.074,frame)
+  }
+  b.box(0,.074,-.213,6.488,.144,1.211,0x777872)
+  b.box(0,.119,-.219,6.461,.076,1.265,0xb2b3af)
+}
+
 function frontage(w:TownBuilder,id:number,n:number,index:number,side:number){
   const b=w.base,q=w.detail
   const rand=randomGenerator(index*101+39+side*44)
@@ -34,19 +72,14 @@ function frontage(w:TownBuilder,id:number,n:number,index:number,side:number){
   const col=(id+index*23)%4
   const hood=(id!==7&&id%4!==2)
   // Full shells with a recessed shopfront and overhanging upper floors.
-  b.box(0,h/2-.07,-7.85,6.49,h-.12,14.12,wall)
-  b.box(0,1.49,-.462,6.49,3,.86,0x514d44)
-  if(id===7)w.layer('civic').plane(0,1.465,.012,6.28,3.01,0xf8f6ee,0,0,civicUV(5))
-  else w.layer('shops').plane(0,1.49,.012,6.28,3,0xf3ecdf,0,0,shopUV(id%9))
-  if(id%9!==7){
-    w.layer('glass').plane(0,1.436,.126,6.17,2.82,0xffffff)
-    for(const s of [-1,1]){
-      b.box(s*2.91,1.422,.141,.051,2.81,.071,0x8b8880)
-      q.box(s*1.435,1.42,.129,.034,2.73,.029,0x626869)
-    }
+  const shop=shopBySign[id]
+  if(shop){
+    b.box(0,h/2-.07,-10.11,6.49,h-.12,9.598,wall)
+    b.box(0,(h+2.96)*.5,-2.702,6.49,h-2.96,5.448,wall)
+  }else{
+    b.box(0,h/2-.07,-7.85,6.49,h-.12,14.12,wall)
+    windowBay(w,id)
   }
-  b.box(0,.073,.186,6.488,.144,.364,0x777872)
-  b.box(0,.12,.145,6.461,.076,.402,0xb2b3af)
   for(const s of [-1,1]){
     b.box(s*3.105,1.92,-.153,.272,3.85,1.04,wall)
     w.layer('stone').plane(s*3.105,1.56,.378,.262,3.13,0xffffff,0,0,[.181,.07,.084,1.31])
@@ -179,18 +212,40 @@ export function zhongshan(world:World){
   w.flush(street.x,street.z,455,103)
   const m=new TownBuilder(world)
   m.local(market.x,0,market.z,market.a,()=>{
-    m.base.box(0,3.156,-4.67,25,6.31,8.6,0x99958b)
+    m.base.box(0,4.671,-4.67,25,3.28,8.6,0x99958b)
+    m.base.box(0,1.516,-7.324,4.91,3.036,3.284,0x878476)
+    for(const side of [-1,1])m.base.box(side*7.45,1.54,-4.962,10.1,3.08,8.02,0x8b877c)
     for(let j=-2;j<=2;j++){
-      m.layer('shops').plane(j*4.9,1.469,-.318,4.895,2.99,0xf5f1e6,0,0,shopUV([8,3,4,5,2][j+2]))
+      if(j){
+        m.layer('shops').plane(j*4.9,1.469,-.93,4.895,2.99,0xf5f1e6,0,0,shopUV([8,3,4,5,2][j+2]))
+        m.base.box(j*4.9,.032,-.468,4.899,.084,1.036,0xa69d90)
+        for(const side of [-1,1]){
+          m.base.box(j*4.9+2.373*side,1.433,-.563,.147,2.84,.926,0xbcb4a7)
+          m.detail.box(j*4.9+2.364*side,.378,-.052,.16,.732,.109,0x78796e)
+        }
+      }
       m.layer('flats').plane(j*4.9,4.82,-.32,4.892,2.968,0xf8f5ed,0,0,flatUV(2,j+2))
-      m.sign(names[[17,3,13,5,11][j+2]],j*4.9,3.19,.084,4.857,.61)
+      m.sign(j===0?'阿杰花衫铺':names[[17,3,13,5,11][j+2]],j*4.9,2.506,2.841,4.829,.515)
+      m.base.box(j*4.9,2.834,2.8,4.913,.127,.108,0x4f5f56)
+      m.layer('trim').box(j*4.9,2.774,.76,2.18,.052,.184,0xffe8b4)
+      m.lamp(j*4.9,2.578,.87,5.86,.93,.88)
+      for(const x of [-2.36,2.36]){
+        const dx=j*4.9+x
+        m.detail.rod([dx,3.92,-.29],[dx,2.881,2.694],.027,0x615b53)
+        m.base.box(dx,2.888,1.24,.057,.112,3.121,0x565748,0,.094)
+      }
     }
     m.base.box(0,2.91,1.19,24.985,.14,3.32,0x506b62,0,.094)
+    for(let i=-64;i<=64;i++)m.detail.box(i*.193,2.981,1.193,.056,.044,3.326,0x647b73,0,.094)
+    for(const x of [-4.771,-1.612,1.612,4.771]){
+      for(const y of [4.929,6.044])m.base.box(x,y,.278,.164,.127,1.311,0x50504b)
+    }
     m.sign('三官塘市场',0,5.55,1,11,1.57)
     marketStall(m,-1);marketStall(m,1)
     for(let i=0;i<5;i++)m.prop('low-plastic-stool',-9.28,1+i*.881,i)
   })
   m.flush(market.x,market.z)
+  interiors(world)
   const a=new TownBuilder(world)
   const p=places.arch
   a.local(p.x-.76,0,p.z-8,.095,()=>{

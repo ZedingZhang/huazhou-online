@@ -1,6 +1,10 @@
 import { clamp, type Point } from './math.ts'
 import { inside, local, parks, type Line } from '../geo/city.ts'
 
+export const street={x:-470,z:-241,a:.303}
+export const onStreet=(dx:number,dz:number)=>local(street,street.a,dx,dz)
+export const market={x:-676,z:-307,a:.38}
+
 // The railway parcel and the passenger facade are on slightly different axes.
 export const station={x:1595.8,z:-198.08,a:Math.PI+.1274}
 export const platform={x:1613,z:-153,a:.283}

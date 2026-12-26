@@ -1,23 +1,21 @@
 import { inside, local, nearestRoad, parks, schoolLot, marketLot } from '../geo/city.ts'
 import { bridgeHeight } from './bridges.ts'
-import { forecourt, hill, stationHeight } from './sites.ts'
+import { forecourt, hill, stationHeight, street, onStreet, market } from './sites.ts'
 import { distance, type Point } from './math.ts'
 export { bounds } from '../geo/city.ts'
 export { cameraClearance, constrain, isClear, obstacles, overhang, prop, resetTown, wall } from './physics.ts'
 export { route, buildGrid } from './navigation.ts'
 
-export const street={x:-470,z:-241,a:.303}
+export { street, onStreet, market }
 export const drum={x:-485.05,z:-290.15,a:.268}
 export const temple={x:-581,z:340,a:-.193}
 export const pagoda={x:1205.64,z:1353.5}
 export const pavilion={x:1229,z:1261}
-export const market={x:-676,z:-307,a:.38}
 export const promenade={x:93,z:-375}
 export const hotel={x:-121,z:-694}
 export const civicSquare={x:339.4,z:-1494.5,a:.009}
 export const orchard={x:-2040,z:510}
 export const jetty={x:98,z:-492}
-export const onStreet=(dx:number,dz:number)=>local(street,street.a,dx,dz)
 export const home=onStreet(.53,7.5)
 export const trees:Point[]=Array.from({length:9},(_,i)=>({x:orchard.x-12+(i%3)*8,z:orchard.z-8+Math.floor(i/3)*8}))
 export const places = {
@@ -56,7 +54,7 @@ export const groundHeight=(p:Point)=>{
   if(distance(p,orchard)<30)return -.028
   if(distance(p,drum)<13.6)return .027
   if(Math.abs(p.x-jetty.x)<9&&Math.abs(p.z-jetty.z)<6.5)return .04
-  if(distance(p,street)<29){const d=Math.abs((p.x-street.x)*Math.cos(street.a)-(p.z-street.z)*Math.sin(street.a));if(d>4.72&&d<9.44)return .036}
+  if(distance(p,street)<29){const d=Math.abs((p.x-street.x)*Math.cos(street.a)-(p.z-street.z)*Math.sin(street.a));if(d>4.72&&d<13.82)return .036}
   if(Math.abs(p.x-temple.x)<60&&Math.abs(p.z-temple.z)<70){
     const dx=p.x-temple.x,dz=p.z-temple.z
     const x=dx*Math.cos(temple.a)-dz*Math.sin(temple.a)

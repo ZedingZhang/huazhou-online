@@ -93,7 +93,11 @@ test('landmark arrivals and sightseeing cameras stay outside walls and below lin
     assert.ok(isClear(s.position,.54),k)
     assert.equal(nearby(s)?.key,k)
   }
-  const start=onStreet(-6.31,-8),end=onStreet(-10.31,-8)
+  // The dessert shop now opens into a dining room. Test the camera
+  // against the adjacent, still enclosed frontage and through the door.
+  const start=onStreet(-6.31,-5.81),end=onStreet(-10.31,-5.81)
+  const door=onStreet(-6.31,-9.75),inside=onStreet(-10.31,-9.75)
+  assert.equal(cameraClearance(door,1.66,inside.x-door.x,0,inside.z-door.z),1)
   const wall=cameraClearance(start,1.66,end.x-start.x,0,end.z-start.z)
   assert.ok(wall>0&&wall<.6)
   const shade=cameraClearance(start,1.68,end.x-start.x,2.15,end.z-start.z)

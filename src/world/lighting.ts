@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { plans, roomVertex, roomFragment } from './indoorLight.ts'
 import { skyline,sunlight,bakeHeights,distantShadow } from './skyline.ts'
 import { texture } from './assets.ts'
 import { obstacles } from '../game/physics.ts'
@@ -24,13 +25,13 @@ export function riderLight(p:Point,floor:number,heading:number,slope:number,brak
 
 // The light and ambient occlusion tile follows the camera. Red carries the
 // pools from real street and storefront lights. Green carries contact shadows.
-export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'actor'='normal'){
+export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'interior'|'actor'='normal'){
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
     s.uniforms.streetLight={value:map}
     s.uniforms.heightField=skyline;s.uniforms.solar=sunlight
-    if(lit==='stone'||lit==='historic'){
+    if(lit==='stone'||lit==='historic'||lit==='interior'){
       s.uniforms.masonry={value:texture('concrete_wall_004')}
       s.fragmentShader='uniform sampler2D masonry;\n'+s.fragmentShader.replace('#include <map_fragment>',`
         #include <map_fragment>
@@ -39,7 +40,7 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
         g/=max(.0001,g.x+g.y+g.z);
         float dust=dot(g,vec3(texture2D(masonry,p.zy).g,texture2D(masonry,p.xz).g,texture2D(masonry,p.xy).g));
         float aggregate=texture2D(masonry,(p.xy+p.zz)*4.77).r;
-        diffuseColor.rgb*=clamp(.334+1.87*dust+.724*aggregate,.336,1.287);
+        diffuseColor.rgb*=mix(vec3(1.),vec3(clamp(.334+1.87*dust+.724*aggregate,.336,1.287)),${lit==='interior'?'.193':'1.'});
       `)
     }
     if(lit==='block'){
@@ -58,6 +59,13 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       #include <project_vertex>
       streetPos=(modelMatrix*vec4(transformed,1.)).xyz;
     `)
+    if(lit==='interior'){
+      s.uniforms.plans=plans
+      s.vertexShader='uniform vec4 plans[4];varying vec4 room;\n'+s.vertexShader.replace(
+        'streetPos=(modelMatrix*vec4(transformed,1.)).xyz;',
+        'streetPos=(modelMatrix*vec4(transformed,1.)).xyz;'+roomVertex)
+      s.fragmentShader='varying vec4 room;\n'+s.fragmentShader
+    }
     s.fragmentShader='varying vec3 streetPos;uniform sampler2D streetLight,heightField;uniform vec3 solar;uniform vec2 lightCenter;uniform float dark;uniform vec4 headlight,lampAim;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       ${distantShadow}
       vec2 lightUV=(streetPos.xz-lightCenter)/${range}.0+.5;
@@ -89,6 +97,8 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       float upwards=max(0.,inverseTransformDirection(normal,viewMatrix).y);
       outgoingLight+=dark*diffuseColor.rgb*vec3(.936,.742,.543)
         *(.037+.43*upwards*info.r);
+      `:lit==='interior'?`
+      ${roomFragment}
       `:lit==='historic'?`
       float h=streetPos.y;
       float tower=step(900.,streetPos.x);

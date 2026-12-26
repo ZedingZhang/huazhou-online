@@ -1,3 +1,4 @@
+import { shops, shopBySign, shopWalls, vendorPosition } from './interiors.ts'
 import { furnish } from './furnishings.ts'
 import { drum, jetty, market, onStreet, orchard, pagoda, pavilion, places, street, temple, trees } from './town.ts'
 import { hill, monument, station, pavilions, eastSquare, platform } from './sites.ts'
@@ -34,8 +35,8 @@ export const streetProps:[string,number,number,number,number,number,number,numbe
 ]
 export const streetTrees=[[5.23,-3.41,.365],[-5.23,11.84,.392],[-5.24,-21.33,.372],[5.24,23,.384]]
 export const shopPeople={
-  dessert:onStreet(-7.4,-9.75),cakes:onStreet(7.45,3.25),noodles:onStreet(7.38,-16.25),
-  pier:{x:92,z:-494.15},market:local(market,market.a,0,.95),
+  dessert:vendorPosition(shops.dessert),cakes:vendorPosition(shops.cakes),noodles:vendorPosition(shops.noodles),
+  pier:{x:92,z:-494.15},market:vendorPosition(shops.market),
   grove:{x:orchard.x+14.38,z:orchard.z},park:{x:pavilion.x-1.6,z:pavilion.z+.6},
 }
 
@@ -71,7 +72,12 @@ export function layout(){
     }
   }
   for(const s of [-1,1]){
-    for(let i=0;i<8;i++)rotated(street,street.a,s*16.02,i*6.5-22.75,15.04,6.5,3.91+(signHeights[s===-1?0:1][i]-1)*3.23)
+    for(let i=0;i<8;i++){
+      const height=3.91+(signHeights[s===-1?0:1][i]-1)*3.23
+      const shop=shopBySign[(s===-1?rowLeft:rowRight)[i]]
+      if(shop)shopWalls(shop,height,15.04)
+      else rotated(street,street.a,s*16.02,i*6.5-22.75,15.04,6.5,height)
+    }
     const m=onStreet(s*7.65,0)
     overhang(m.x,m.z,1.83,52,2.47,4.13,street.a)
     rotated(drum,drum.a,4.96*s,0,6.18,11.4,6.8)
@@ -114,7 +120,10 @@ export function layout(){
   prop(pavilion.x+.08,pavilion.z-.76,.91,.91,.77)
   for(let i=0;i<6;i++)prop(pavilion.x+4*Math.cos(i*Math.PI/3),pavilion.z+4*Math.sin(i*Math.PI/3),.37,.37,3.7)
   overhang(pavilion.x,pavilion.z,9,9,3.64,6.2)
-  rotated(market,market.a,0,-4.6,25,8.68,5.4)
+  shopWalls(shops.market,6.31,8.62)
+  for(const side of [-1,1])rotated(market,market.a,side*7.462,-4.6,10.076,8.68,6.31)
+  const awning=local(market,market.a,0,1.281)
+  overhang(awning.x,awning.z,24.98,3.243,2.579,3.018,market.a)
   for(const i of [-1,1])rotated(market,market.a,i*11,3,2.6,6,3.05)
   // Keep the square and hillside navigable, including underneath the pavilion roofs.
   prop(monument.x,monument.z,5.6,5.6,30)

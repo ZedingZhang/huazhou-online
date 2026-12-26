@@ -1,6 +1,7 @@
 import * as T from 'three'
+import { roadFinish } from './reflections.ts'
 import { type Line } from '../geo/city.ts'
-import { Batch, paint, solid, type Paint } from './geometry.ts'
+import { Batch, paint, solid, shadowTexture, type Paint } from './geometry.ts'
 import { bridgeHeight } from '../game/bridges.ts'
 import { Lights, townLight } from './lighting.ts'
 import { pavementAndFields } from './terrain.ts'
@@ -21,7 +22,13 @@ export function materials(){
     normalMap:texture('asphalt_02_normal'),normalScale:new T.Vector2(.55,.55),side:T.DoubleSide}))
   const pavement=townLight(new T.MeshStandardMaterial({map:texture('concrete_pavement_02'),vertexColors:true,roughness:.94,side:T.DoubleSide,
     normalMap:texture('concrete_pavement_02_normal'),normalScale:new T.Vector2(.33,.33)}))
+  const glass=new T.MeshStandardMaterial({color:0x78949f,metalness:.49,roughness:.14,transparent:true,opacity:.194,depthWrite:false,side:T.DoubleSide})
+  roadFinish(glass,true)
+  const steel=new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roughness:.29})
+  roadFinish(steel,false)
+  townLight(steel,'interior')
   return {
+    interior:townLight(new T.MeshLambertMaterial({vertexColors:true}),'interior'),steel,
     base:solid,detail:solid,stone,aged,
     block:townLight(new T.MeshLambertMaterial({map:texture('flats'),vertexColors:true}),'block'),
     cuisine:flat('cuisine'),
@@ -33,7 +40,8 @@ export function materials(){
     civic:flat('civic','windows'),
     soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving'),
     markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),
-    glass:new T.MeshStandardMaterial({color:0x67818a,metalness:.54,roughness:.24,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide}),
+    glass,
+    contact:new T.MeshBasicMaterial({map:shadowTexture,color:0x211e18,transparent:true,depthWrite:false,opacity:.65,vertexColors:true}),
   }
 }
 export type Materials=ReturnType<typeof materials>
@@ -118,12 +126,12 @@ export class TownBuilder{
   flush(x:number,z:number,r=432,detailRadius=94){
     for(const [key,b] of this.layers){
       if(!b.count)continue
-      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'
+      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='contact'
       const historic=this.historic&&(key==='base'||key==='detail')
       const mesh=b.mesh(this.world.m[historic?'historic':key],shadow,true)
       mesh.userData.noCast=!shadow
       mesh.name=key
-      const radius=key==='detail'||key==='cuisine'||key==='glass'?detailRadius:r
+      const radius=key==='detail'||key==='cuisine'||key==='glass'||key==='contact'?detailRadius:r
       if(r>5000){
         this.world.scene.add(mesh)
         this.world.surface(mesh)
