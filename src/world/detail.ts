@@ -36,6 +36,7 @@ export function cacheDetail(full:T.BufferGeometry,indices:T.BufferAttribute){
 export class DetailLevel{
   private meshes:{mesh:T.Mesh,full:T.BufferGeometry,low:T.BufferGeometry}[]=[]
   private distant=false
+  get reduced(){return this.distant}
   add(mesh:T.Mesh,low=distantMesh(mesh.geometry)){
     if(low!==mesh.geometry)this.meshes.push({mesh,full:mesh.geometry,low})
   }

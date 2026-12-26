@@ -20,7 +20,6 @@ const glyphs: Record<string,string>={
   mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8M5 10h14M12 5v2"/>',
   brake:'<circle cx="12" cy="12" r="7"/><path d="M4 5a11 11 0 0 0 0 14M20 5a11 11 0 0 1 0 14M12 8v5m0 3v.1"/>',
   jump:'<path d="M4 21h16M12 17V4m-6 6 6-6 6 6"/>',
-  accelerate:'<path d="M3 18a10 10 0 1 1 18 0ZM5 14h1.5M12 6v1.5M6.7 8.7l1 1M17.5 14H19M13 14l4-5"/><circle cx="12" cy="15" r="1.5"/>',
   run:'<circle cx="15" cy="4" r="2"/><path d="m5 11 3-4 6 1 3 4 4-.5M12 8l-3 6 6 2 1 5M9 14l-3 5H2"/>',
   bicycle:'<circle cx="5.5" cy="16.5" r="4.1"/><circle cx="18.5" cy="16.5" r="4.1"/><path d="m5.5 16.5 4-8h6.5l-4.5 8h-6m6 0L8.5 6H6m2.5 0h2M13.5 4h2l3 12.5"/>',
   car:'<path d="m3.5 10 2.1-5.1q.4-.9 1.6-.9h9.6q1.2 0 1.6.9l2.1 5.1M3.5 10h17l1 2v5h-19v-5zm1 7v2h2v-2m11 0v2h2v-2M5 13.5h2m10 0h2m-9 1h4M2 8h2m16 0h2"/>',

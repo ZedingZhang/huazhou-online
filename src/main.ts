@@ -146,7 +146,7 @@ async function start(){
     if(panels.started&&(!panels.paused||boating))passTime(s,dt*.76)
     if(!panels.paused){
       if(controls.spin)player.rotate(controls.spin*dt*2.22,0)
-      const forward=player.driving||player.transport==='scooter'?controls.throttle:controls.forward
+      const forward=player.mounted?controls.throttle:controls.forward
       const event=player.move(dt,t,controls.horizontal,forward,controls.sprint,controls.brake)
       if(!player.mounted)life.train.trip.keepClear(s.position)
       else if(player.driveState.impact)sound.effect('impact',player.driveState.impact)
@@ -176,7 +176,7 @@ async function start(){
     const high=airborne||player.view==='tower'
     air(t,around,weather)
     sky.update(t,minutes/60,around,high,fountain.update(around,t,minutes),airborne)
-    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.mounted?player.speed:0,player.driveState.braking,
+    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.mounted&&!player.motor.rollover.tipped?player.speed:0,player.driveState.braking,
       boating?player.boat:undefined,player.mounted&&!panels.paused?player.driveState.scrape:0)
     town.update(around,sky.night,quality,s.picked,high,t,minutes)
     player.updateBody(t,dt)
@@ -187,7 +187,7 @@ async function start(){
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride,player.actor.root)
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)
-    marks.update(t,player.driving&&!panels.paused?player.body:undefined,player.motor,weather.wet)
+    marks.update(t,player.driving&&!player.motor.rollover.tipped&&!panels.paused?player.body:undefined,player.motor,weather.wet)
     if(!panels.paused)hud.render(t)
     hud.notify(t)
     bridgeTime.value=t

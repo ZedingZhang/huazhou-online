@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { axleGrade, sedan, type Motorist, type VehicleBody } from '../game/driving.ts'
 import type { World } from './builder.ts'
+import { Chassis } from './chassis.ts'
+import { Bodywork } from './bodywork.ts'
 import { part } from './geometry.ts'
 import { afterDark, riderLight } from './lighting.ts'
 import type { Person } from './people.ts'
@@ -11,8 +13,10 @@ import { personalSedan } from './vehicles.ts'
 // visible cabin, moving steering wheel and seat for the actual character.
 export class Sedan{
   private model:ReturnType<typeof personalSedan>
+  private bodywork=new Bodywork()
   private shell=new T.Group()
   private wheel=new T.Group()
+  private chassis=new Chassis()
   private backup:T.Mesh
   private stopLight:T.Mesh
   constructor(world:World){
@@ -78,11 +82,18 @@ export class Sedan{
     const {height,slope}=axleGrade(p,heading,sedan.front,sedan.rear)
     const {car,shade,lamps,tails,indicators,wheels}=this.model
     car.visible=shade.visible=true
+    const roll=m.rollover
     car.position.set(p.x,height+.015,p.z)
     car.rotation.set(-Math.atan(slope),heading,0,'YXZ')
+    if(indicators){
+      indicators.visible=!!driver&&Math.abs(m.steer)>.124&&t%.86<.412
+      indicators.position.x=Math.sign(m.steer)*.814
+    }
+    this.bodywork.update(this.shell,m.dents)
+    this.chassis.apply(car,shade,roll,this.bodywork)
     shade.position.set(p.x,height+.046,p.z)
     shade.rotation.set(-Math.PI/2+car.rotation.x,heading,0,'YXZ')
-    this.shell.rotation.set(m.pitch+m.dip,0,m.roll+m.sway)
+    this.shell.rotation.set(roll.tipped?0:m.pitch+m.dip,0,roll.tipped?0:m.roll+m.sway)
     this.wheel.rotation.z=m.steer*2.34
     // Steer the front wheels at different angles on the same turning circle.
     const curve=Math.tan(m.steer)/(sedan.front-sedan.rear)
@@ -95,13 +106,9 @@ export class Sedan{
     const red=tails.material as T.MeshBasicMaterial
     red.color.setRGB(m.braking?3.36:.696,.013,.004)
     this.stopLight.visible=!!driver&&m.braking
-    this.backup.visible=!!driver&&(m.reversing||m.velocity<-.01&&!m.braking)
-    if(indicators){
-      indicators.visible=!!driver&&Math.abs(m.steer)>.124&&t%.86<.412
-      indicators.position.x=Math.sign(m.steer)*.814
-    }
+    this.backup.visible=!!driver&&!roll.tipped&&(m.reversing||m.velocity<-.01&&!m.braking)
     if(!driver)return
-    riderLight(p,height,heading,slope,m.braking,true,'car')
+    if(!roll.tipped)riderLight(p,height,heading,slope,m.braking,true,'car')
     // Keep the person in the scene graph shared with boat and walking
     // animations. Resolve the seat in the moving suspension frame.
     driver.root.position.set(.372,-.318,-.161)

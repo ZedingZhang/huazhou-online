@@ -1,4 +1,6 @@
 import { validWeather, type WeatherMode } from './weather.ts'
+import { readDents, type Dents } from './damage.ts'
+import { validRest, type RestingSide } from './rollover.ts'
 import { vehicleBody, type Transport, type VehicleBody } from './driving.ts'
 import { currentShop } from './interiors.ts'
 import { clamp, distance, type Point } from './math.ts'
@@ -48,6 +50,8 @@ export type Progress = {
   position:Point
   transport:Transport
   parked?:VehicleBody
+  carDents?:Dents
+  carRest?:RestingSide
   heading:number
   yaw:number
   music:boolean
@@ -90,6 +94,10 @@ function decodeState(raw:string|null,partial=false){
       distance(s.position,car.center)<=42){
       s.parked=vehicleBody(car.kind,{x:car.center.x,z:car.center.z},car.heading)
     }else delete s.parked
+    const dents=readDents(s.carDents)
+    if(dents)s.carDents=dents
+    else delete s.carDents
+    if(s.transport!=='car'||!validRest(s.carRest))delete s.carRest
     if(!allPlaces.includes(s.pin as Place))s.pin=null
     const dest=s.waypoint
     if(dest&&(!Number.isFinite(dest.x)||!Number.isFinite(dest.z)||dest.x<bounds.west||dest.x>bounds.east||dest.z<bounds.north||dest.z>bounds.south))s.waypoint=null

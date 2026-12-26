@@ -120,13 +120,14 @@ export function roomFor(car:Footprint,hit?:Contact){
   // A half-car fits within the 1.85 m margin of the obstacle bins.
   const front=index.at(x+dx*h*.5,z+dz*h*.5),back=index.at(x-dx*h*.5,z-dz*h*.5)
   for(let pass=0;pass<(front===back?1:2);pass++)for(const o of pass?back:front){
-    if(o.base>=1.55||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
+    if(o.base>=(car.height??1.55)||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
     const p=o.p
     if(inside(x,z,p)){
       if(hit){
         const depth=closest(center,o,0)
         if(depth<0)surface(hit,car,edgeX/depth,edgeZ/depth)
         else surface(hit,car,-dx,-dz)
+        if(o.kind!=='water')hit.height=o.h
       }
       return false
     }
@@ -138,7 +139,10 @@ export function roomFor(car:Footprint,hit?:Contact){
       // two body axes or on the normal of the segment.
       if(Math.min(a,c)<=w&&Math.max(a,c)>=-w&&Math.min(b,d)<=h&&Math.max(b,d)>=-h&&
         Math.abs(a*d-b*c)<=w*Math.abs(d-b)+h*Math.abs(c-a)){
-        if(hit)edgeContact(hit,car,a,b,c,d,dx,dz)
+        if(hit){
+          edgeContact(hit,car,a,b,c,d,dx,dz)
+          if(o.kind!=='water')hit.height=o.h
+        }
         return false
       }
       a=c;b=d

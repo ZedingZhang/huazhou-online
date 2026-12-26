@@ -22,6 +22,7 @@ export class Headlights {
     const list=this.candidates
     list.length=0
     for(const c of cars){
+      if(c.motion.motor?.rollover.tipped){c.beam.visible=false;continue}
       c.beam.visible=c.car.visible&&night>.13
       c.beam.material.opacity=night*.28
       if(enabled&&night>=.035&&c.car.visible&&c.car.position.distanceToSquared(eye)<38**2)list.push(c)

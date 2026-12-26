@@ -236,7 +236,8 @@ export class Player extends Motion {
     const follow=instant?1:1-Math.exp(-dt*17)
     this.lead.x+=(p.x-this.lead.x)*follow
     this.lead.z+=(p.z-this.lead.z)*follow
-    this.lead.y+=(groundHeight(p)+this.y*.71-this.lead.y)*follow
+    const liftY=this.driving&&this.motor.rollover.active?Math.max(0,this.motor.rollover.y-.8):0
+    this.lead.y+=(groundHeight(p)+this.y*.71+liftY*.55-this.lead.y)*follow
     this.shake=damp(this.shake,0,12,dt)
     const focusY=this.lead.y+(this.driving?1.76:this.ride?1.835:1.71)-this.shake
     const d=this.zoom+(this.driving?(cam.aspect<.85?4.86:2.92):this.ride?.889:0)+this.sightseeing*1.368

@@ -8,8 +8,8 @@ import { bridgeHeight } from '../game/bridges.ts'
 const front={value:null as T.CubeTexture|null}
 const amount={value:0}
 export { front as roadProbe, amount as probeStrength }
-export function roadFinish(m:T.MeshStandardMaterial,glass:boolean){
-  m.customProgramCacheKey=()=>glass?'windscreen':'body-clearcoat'
+export function roadFinish(m:T.MeshStandardMaterial,glass:boolean,bodywork=false){
+  m.customProgramCacheKey=()=>glass?'windscreen':bodywork?'vehicle-clearcoat':'body-clearcoat'
   m.onBeforeCompile=s=>{
     s.uniforms.streetProbe=front
     s.uniforms.coatStrength=amount
@@ -23,6 +23,26 @@ export function roadFinish(m:T.MeshStandardMaterial,glass:boolean){
         outgoingLight=mix(outgoingLight,localSky,coatStrength*fresnel);
         #include <opaque_fragment>
       `)
+    // Keep scraped primer attached to bent panels, including during a
+    // roll. Only the moving fleet needs this attribute or shader branch.
+    if(bodywork){
+      s.vertexShader='attribute float wear; varying vec4 scar;\n'+s.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nscar=vec4(position,wear);')
+      s.fragmentShader='varying vec4 scar;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+        if(scar.w>.12){
+          float u=scar.x+scar.z*.84;
+          float v=scar.y+scar.z*.19+.009*sin(u*8.)+.003*sin(u*32.);
+          vec2 tile=floor(vec2(u*11.+.5*sin(v*200.),v*121.));
+          float chips=fract(sin(dot(tile,vec2(17.23,3.43)))*4356.75);
+          float tracks=abs(sin(v*119.+.33*sin(u*37.)));
+          float grit=smoothstep(.975,1.14,chips*.77+tracks*.12+scar.w*.34);
+          float scratch=grit*clamp(1.22-length(vViewPosition)*.073,0.,.61);
+          vec3 metal=vec3(.81,.79,.74)*(.14+chips*.58);
+          outgoingLight=mix(outgoingLight,metal*(.18+.82*clamp(length(outgoingLight)*3.,0.,1.)),scratch);
+        }
+        #include <opaque_fragment>
+      `)
+    }
   }
 }
 

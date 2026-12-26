@@ -56,12 +56,13 @@ export class Hud {
     <div id="under">
       <div id="stamina" hidden><span></span></div>
       <button data-action="interact" id="prompt" hidden><kbd>E</kbd><b></b>${icon('enter',16)}</button>
+      <button data-action="repair" id="repair" hidden><kbd>T</kbd><b id="repair-label">修复车身</b></button>
       <button data-action="cancelGuide" id="auto" hidden><i id="guide-icon">${icon('run',18)}</i><span id="guide-state">前往目的地</span> · 结束</button>
     </div>
     <div id="keys">
       <span><kbd>WASD</kbd> <b id="move-label">移动</b></span>
       <span>${icon('mouse',22)} 拖动视角</span>
-      <span><kbd>Shift</kbd> <b id="sprint-label">奔跑</b></span>
+      <span id="sprint-key"><kbd>Shift</kbd> <b>奔跑</b></span>
       <span><kbd>空格</kbd> <b id="jump-label">跳跃</b></span>
       <button data-action="bicycle"><kbd>X</kbd> <b id="cycle-label">自行车</b></button>
       <button data-action="ride"><kbd>V</kbd> <b id="ride-label">电动车</b></button>
@@ -159,7 +160,10 @@ export class Hud {
     if(g){text('task-name',g.title);text('task-hint',g.hint)}
     const spot=nearby(s)
     const parked=actor.byVehicle
-    el('prompt').hidden=(!spot&&!parked)||actor.guiding||actor.driving&&actor.speed>.5
+    const tipped=actor.driving&&actor.motor.rollover.tipped
+    el('repair').hidden=!actor.canRepair
+    if(actor.canRepair)text('repair-label',tipped?'扶正并修复':'修复车身')
+    el('prompt').hidden=tipped||(!spot&&!parked)||actor.guiding||actor.driving&&actor.speed>.5
     if(spot||parked)el('prompt').querySelector('b')!.textContent=actor.driving?'下车 · '+spot?.name:spot?.name??(parked==='car'?'上车':'骑上'+vehicleNames[parked!])
     el('auto').hidden=!actor.guiding
     if(actor.guiding)text('guide-state',actor.driving?actor.directions.instruction:actor.planning?'规划路线中':'前往目的地')
@@ -184,20 +188,18 @@ export class Hud {
       const action=mounted?'刹车':'跳跃'
       text('jump-label',action)
       text('move-label',actor.driving?'驾驶':actor.ride?'骑行':'移动')
-      text('sprint-label',mounted?'加速':'奔跑')
+      el('sprint-key').hidden=mounted
       const jump=el('jump-key')
       jump.setAttribute('aria-label',action)
       jump.innerHTML=icon(mounted?'brake':'jump',27)
-      const dash=el('dash')
-      dash.setAttribute('aria-label',mounted?'切换加速':'切换奔跑')
-      dash.innerHTML=icon(mounted?'accelerate':'run',25)
+      el('dash').hidden=mounted
       const bell=el('vehicle-sound')
       bell.title=(actor.driving?'鸣笛':'按铃')+'（H）'
       bell.setAttribute('aria-label',actor.driving?'鸣笛':'按铃')
     }
     const state=actor.driveState
     if(mounted)el('rear-view').setAttribute('aria-pressed',String(actor.rearView))
-    text('gear',state.braking?'制动':state.velocity<0?(actor.driving?'R':'倒车'):actor.driving?(actor.speed>.05?'D':'P'):'')
+    text('gear',tipped?(actor.motor.rollover.active?'失控':'侧翻'):state.braking?'制动':state.velocity<0?(actor.driving?'R':'倒车'):actor.driving?(actor.speed>.05?'D':'P'):'')
     text('kmh',String(Math.round(actor.speed*3.6)))
     el('stamina').hidden=actor.mounted||s.energy>99.6&&!s.boost
     const bar=el('stamina').firstElementChild as HTMLElement

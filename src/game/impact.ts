@@ -1,3 +1,4 @@
+import { crush } from './damage.ts'
 import type { Contact } from './contact.ts'
 import { clamp } from './math.ts'
 
@@ -5,15 +6,12 @@ import { clamp } from './math.ts'
 // elapsed time so suspension travel is independent of render rate.
 export const suspension=(t:number)=>t<1?1.54*Math.exp(-8.4*t)*Math.sin(24*t):0
 
-// Each unit of normal impulse separates the chassis by one unit, plus
-// the contribution from rotation and the other vehicle's lane motion.
-// Each of those two can saturate independently. Taking the largest of
-// the four solutions keeps the contact separating even at either limit.
-function normalImpulse(target:number,arm:number,inertia:number,spinRoom:number,along:number,ratio:number,speedRoom:number){
-  const turn=arm*arm/inertia,lane=ratio*along*along
-  const yawLimit=Math.abs(arm)*spinRoom,speedLimit=Math.abs(along)*speedRoom
-  return Math.max(target/(1+turn+lane),(target-yawLimit)/(1+lane),
-    (target-speedLimit)/(1+turn),target-yawLimit-speedLimit,0)
+// Each impulse changes the separation directly and through two bounded
+// terms: chassis yaw plus either lane velocity or the second car's yaw.
+// Solve all four combinations of active limits without iteration.
+function normalImpulse(target:number,base:number,a:number,maxA:number,b:number,maxB:number){
+  return Math.max(target/(base+a+b),(target-maxA)/(base+b),
+    (target-maxB)/(base+a),(target-maxA-maxB)/base,0)
 }
 
 // Velocities are in the vehicle frame, +X to the driver's left and +Z
@@ -60,6 +58,7 @@ export class RoadMotion{
     this.velocity=v*c+this.lateral*s
     this.lateral=this.lateral*c-v*s
   }
+  protected onImpact?(hit:Contact,nx:number,nz:number,deltaV:number,side:number,grip:number):void
   collide(hit:Contact,heading:number,turnRate:number,axle:number,mass:number,inertia:number,grip:number){
     const s=Math.sin(heading),c=Math.cos(heading)
     const nx=hit.nx*c-hit.nz*s,nz=hit.nx*s+hit.nz*c
@@ -69,7 +68,9 @@ export class RoadMotion{
     const across=traffic?nx*Math.cos(angle)-nz*Math.sin(angle):0
     const ratio=traffic?mass/traffic.mass:0
     const normal=this.lateral*nx+this.velocity*nz+this.yawRate*arm+turnRate*(arm-axle*nx)
-    const closing=along*(traffic?.speed??0)-normal
+    const motor=traffic?.motor,armB=hit.otherArm??0
+    const side=motor?.detached?motor.lateral:0,speed=motor?.detached?motor.velocity:traffic?.speed??0
+    const closing=along*speed+across*side-armB*(motor?.yawRate??0)-normal
     if(closing<=0)return false
 
     // Solve the normal impulse at the bumper, including the moment of
@@ -78,19 +79,30 @@ export class RoadMotion{
     const separation=closing+clamp((closing-1.8)*.078,0,1.17)
     const limit=Math.min(1.75,this.speed*.19)
     const spinRoom=Math.max(0,limit-Math.sign(arm)*this.yawRate)
-    const speed=traffic?.speed??0,room=Math.min(10,Math.max(0,21-speed))
-    let impulse=normalImpulse(separation,arm,inertia,spinRoom,along,ratio,along>0?speed:room)
-    const tangential=this.velocity*nx-this.lateral*nz-speed*across
+    const turn=arm*arm/inertia,yawLimit=Math.abs(arm)*spinRoom
+    const lane=ratio*along*along,room=Math.min(10,Math.max(0,21-speed))
+    const tangential=this.velocity*nx-this.lateral*nz-speed*across+side*along
+    let impulse=normalImpulse(separation,1,turn,yawLimit,lane,Math.abs(along)*(along>0?speed:room))
     const friction=impulse*.21*grip
     let drag=clamp(tangential/(1+ratio*across*across),-friction,friction)
-    if(traffic){
+    if(traffic&&other&&motor&&(motor.detached||Math.abs(across)*closing*ratio/(1+ratio)>8)){
+      const inertiaB=(other.width**2+other.long**2)/12
+      const spinB=Math.max(0,1.75-Math.sign(armB)*motor.yawRate)
+      impulse=normalImpulse(separation,1+ratio,turn,yawLimit,ratio*armB*armB/inertiaB,Math.abs(armB)*spinB)
+      drag=clamp(tangential/(1+ratio),-impulse*.21*grip,impulse*.21*grip)
+      motor.dislodge(speed+ratio*(drag*across-impulse*along),-ratio*(impulse*across+drag*along),
+        clamp(impulse*ratio*armB/inertiaB,-spinB,spinB),grip)
+      traffic.speed=motor.velocity
+      traffic.bump=undefined
+      traffic.stopLight=.56
+    }else if(traffic){
       // Friction acts on both bodies. Its projection along the other
       // lane changes the closing speed before the normal impulse.
       const exchange=drag*across*ratio
       const change=clamp(exchange,-speed,room)
       if(change!==exchange&&Math.abs(across)>1e-8)drag=change/(ratio*across)
-      if(change)impulse=normalImpulse(separation+change*along,arm,inertia,spinRoom,
-        along,ratio,along>0?speed+change:room-change)
+      if(change)impulse=normalImpulse(separation+change*along,1,turn,yawLimit,
+        lane,Math.abs(along)*(along>0?speed+change:room-change))
       traffic.speed=speed+clamp(change-impulse*ratio*along,-speed,room)
       if(impulse>.6){
         traffic.stopLight=.56
@@ -98,12 +110,16 @@ export class RoadMotion{
         traffic.bump={age:0,pitch:along*tilt,roll:-across*tilt}
       }
     }
+    if(other&&traffic&&traffic.mass>=800&&hit.otherArm!==undefined){
+      traffic.dents=crush(traffic.dents,other.width,other.long,-across,-along,hit.otherArm,hit.span??0,impulse*ratio)
+    }
     const yaw=clamp(impulse*arm/inertia,-spinRoom,spinRoom)
     const x=nx*impulse+nz*drag,z=nz*impulse-nx*drag
     this.lateral+=x
     if(this.velocity>=0&&this.velocity+z<0)this.recoiling=true
     this.velocity+=z
     this.yawRate+=yaw
+    if(impulse>1.6)this.onImpact?.(hit,nx,nz,impulse,x,grip)
     if(!traffic?.speed&&this.speed<.055&&Math.abs(this.yawRate)<.025)this.velocity=this.lateral=this.yawRate=0
 
     // Latch the strongest impact through the render frame. A held pedal

@@ -182,7 +182,7 @@ test('vehicle light projectors respect grades, crossings, concealed actors and q
     const car=new T.Group()
     car.position.set(x,0,z)
     return {car,center:car.position,width:1.8,long:4.4,headlamp:new T.Vector3(.65,.74,2.16),
-      heading:0,beam:{visible:true,material:{opacity:0}}}
+      heading:0,motion:{motor:{rollover:{tipped:false}}},beam:{visible:true,material:{opacity:0}}}
   }
   const headlights=new Headlights(),eye=new T.Vector3(0,1,0),hero=new T.Group()
   hero.position.set(0,0,5)
@@ -209,6 +209,14 @@ test('vehicle light projectors respect grades, crossings, concealed actors and q
   update(1,false)
   assert.equal(trafficLights.value,0)
   assert.ok(cars.every(c=>c.beam.visible&&c.beam.material.opacity>0))
+  front.motion.motor.rollover.tipped=true
+  update()
+  assert.equal(front.beam.visible,false)
+  assert.equal(trafficLights.value,2)
+  assert.ok(trafficSource.value.every(source=>source.z>6))
+  update(1,false)
+  assert.equal(front.beam.visible,false)
+  assert.ok(next.beam.visible&&third.beam.visible)
   update(0)
   assert.equal(trafficLights.value,0)
   assert.ok(cars.every(c=>!c.beam.visible))

@@ -3,6 +3,7 @@ import { clamp, randomGenerator, TAU, type Point } from '../game/math.ts'
 import { groundHeight } from '../game/town.ts'
 import { treadAt } from '../game/sites.ts'
 import { sheltered } from '../game/physics.ts'
+import type { TrafficMotion } from '../game/contact.ts'
 import { sedan } from '../game/driving.ts'
 import { cycle, rearHub, frontHub } from '../game/riding.ts'
 import type { Player } from '../game/player.ts'
@@ -58,7 +59,7 @@ const fragment=`
 `
 
 type Tyre={x:number,z:number,remainder:number}
-type Car={car:T.Group,width:number,long:number,motion:{speed:number},heading:number,bus:boolean,rider?:unknown}
+type Car={car:T.Group,width:number,long:number,motion:TrafficMotion,heading:number,bus:boolean,rider?:unknown}
 type Step='step'|'land'|null
 
 export class RoadSpray{
@@ -149,7 +150,7 @@ export class RoadSpray{
     this.clock.value=this.time=t;this.wet.value=wet;this.high=quality===1
     const hero=player.actor.root,p=hero.position
     if(step)this.splash(p,hero.rotation.y,step==='land')
-    if(player.driving&&player.body&&!sheltered(p,p.y+1.52)){
+    if(player.driving&&!player.motor.rollover.tipped&&player.body&&!sheltered(p,p.y+1.52)){
       const {center,heading}=player.body,v=player.motor.velocity
       const axle=v<0?sedan.front:sedan.rear
       const ground=groundHeight({x:center.x+Math.sin(heading)*axle,z:center.z+Math.cos(heading)*axle})
@@ -162,7 +163,7 @@ export class RoadSpray{
     }else this.tyres.delete(player)
     for(const c of this.cars){
       const {position:q,visible}=c.car
-      if(!visible||q.distanceToSquared(p)>(this.high?22:12)**2){this.tyres.delete(c);continue}
+      if(!visible||c.motion.motor?.rollover.tipped||q.distanceToSquared(p)>(this.high?22:12)**2){this.tyres.delete(c);continue}
       this.tracks(c,q,q.y,c.heading,c.motion.speed,c.rider?rearHub:c.bus?-2.48:-c.long*.29,c.rider?0:c.width*.41)
     }
     if(this.last===t)this.pool.needsUpdate=true

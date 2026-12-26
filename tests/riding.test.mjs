@@ -48,7 +48,7 @@ test('braking overrides throttle and guidance, S pauses before engaging reverse'
     assert.equal(actor.speed,0)
     assert.ok(Math.abs(start-p.z-v**2/(2*8.76))<.1)
     move(1,0,1)
-    move(.5,0,-1)
+    move(actor.speed/8.76+.1,0,-1)
     assert.equal(actor.speed,0)
     move(1,0,-1)
     assert.ok(actor.rider.velocity< -1)
@@ -62,15 +62,28 @@ test('braking overrides throttle and guidance, S pauses before engaging reverse'
   }
 })
 
+test('bicycle speed and acceleration are independent of the sprint key',()=>{
+  for(const shift of [false,true]){
+    const {actor,move}=fixture(60,false)
+    assert.ok(actor.toggleRide('bicycle'))
+    move(1,0,1,shift)
+    assert.ok(Math.abs(actor.speed-3.21)<.01)
+    move(3,0,1,shift)
+    assert.ok(Math.abs(actor.speed*3.6-30)<.1)
+    move(1,0,1,!shift)
+    assert.ok(Math.abs(actor.speed*3.6-30)<.1)
+  }
+})
+
 test('grade affects acceleration, the turning radius tightens at low speed',()=>{
   const slow=new Rider(),flat=new Rider(),downhill=new Rider()
   for(let n=0;n<90;n++){
-    slow.drive(1/90,0,1,false,false,.18)
-    flat.drive(1/90,0,1,false,false,0)
-    downhill.drive(1/90,0,1,false,false,-.18)
+    slow.drive(1/90,0,1,false,.18)
+    flat.drive(1/90,0,1,false,0)
+    downhill.drive(1/90,0,1,false,-.18)
   }
   assert.ok(downhill.velocity>flat.velocity&&slow.velocity<flat.velocity)
-  for(const r of [slow,downhill])r.drive(.03,1,1,true,false,0)
+  for(const r of [slow,downhill])r.drive(.03,1,1,false,0)
   assert.ok(Math.abs(slow.steer)>Math.abs(downhill.steer))
 })
 

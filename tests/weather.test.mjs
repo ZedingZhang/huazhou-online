@@ -63,10 +63,10 @@ test('wet rubber increases braking distance and reduces lateral grip',()=>{
     const rider=new Rider()
     rider.wetness=wet
     rider.velocity=13.5
-    const turn=rider.drive(1/90,1,1,true,false,0)
+    const turn=rider.drive(1/90,1,1,false,0)
     let metres=0
     for(let i=0;i<200;i++){
-      rider.drive(1/90,0,0,false,true,0)
+      rider.drive(1/90,0,0,true,0)
       metres+=rider.velocity/90
     }
     assert.equal(rider.velocity,0)

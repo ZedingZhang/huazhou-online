@@ -90,7 +90,7 @@ export class Panels {
       }
       return
     }
-    const command:Record<string,string>={KeyE:'interact',Enter:'interact',KeyF:'car',KeyX:'bicycle',Space:'jump',KeyV:'ride',KeyM:'map',KeyJ:'journal',KeyB:'bag',KeyC:'photo',KeyP:'menu',KeyG:'guide',KeyH:'wave',KeyZ:'center'}
+    const command:Record<string,string>={KeyE:'interact',Enter:'interact',KeyF:'car',KeyX:'bicycle',Space:'jump',KeyV:'ride',KeyM:'map',KeyJ:'journal',KeyB:'bag',KeyC:'photo',KeyP:'menu',KeyG:'guide',KeyH:'wave',KeyT:'repair',KeyZ:'center'}
     if(command[key])this.action(command[key])
   }
   close(){
@@ -157,6 +157,11 @@ export class Panels {
   }
   private vehicle(kind:VehicleKind){
     const p=this.player,s=this.s,label=vehicleNames[kind]
+    if(p.driving&&p.motor.rollover.tipped){
+      this.stopping=undefined
+      this.hud.toast('停稳后按 T 或点「扶正并修复」',true)
+      return
+    }
     if(p.mounted&&p.speed>=.45){
       this.stopping=kind
       p.brake()
@@ -174,7 +179,7 @@ export class Panels {
     const far=Math.hypot(s.position.x-x,s.position.z-z)>9
     if(kind==='car')this.sound.effect('door')
     else if(p.ride)this.sound.effect('bell')
-    const help=touch?'上推前进 · 下拉减速倒车 · 点仪表键加速':'W 前进 · S 减速倒车 · Shift 加速 · 空格刹车'
+    const help=touch?'上推前进 · 下拉减速倒车':'W 前进 · S 减速倒车 · 空格刹车'
     this.hud.toast(p.mounted?(far?'已在'+streetName(s.position)+'上车 · ':'')+help:p.parked?'已停好'+label:'已下车，附近没有停车空间',true)
     this.hud.render(this.time,true)
     this.persist()
@@ -312,6 +317,18 @@ export class Panels {
       this.shopAction(verb,Number(arg));return
     }
     switch(key){
+      case 'repair':{
+        if(!p.driving||this.mode)break
+        const tipped=p.motor.rollover.tipped
+        if(!p.canRepair){this.hud.toast(p.speed>=.45||tipped?'请等车辆停稳':'车身完好',true);break}
+        if(!p.repair()){this.hud.toast('附近车位被占用，请稍后重试',true);break}
+        this.stopping=undefined
+        p.lookAt(Math.PI-s.heading,.237)
+        this.hud.toast(tipped?'车辆已扶正并修复':'车身已修复',true)
+        this.hud.render(this.time,true)
+        this.persist()
+        break
+      }
       case 'jump': if(p.mounted)p.brake();else p.jump();break
       case 'wave':
         if(p.mounted)this.sound.effect(p.driving?'horn':'bell')
@@ -525,6 +542,7 @@ export class Panels {
       case 'new-game':
         if(this.mode==='reset'){
           p.resetTransport()
+          s.carDents=p.motor.dents=undefined
           Object.assign(s,fresh(),{sound:s.sound,music:s.music,quality:s.quality,weather:s.weather})
           p.actor.dress(0)
           p.lookAt(-.303)

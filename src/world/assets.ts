@@ -97,6 +97,7 @@ function bake(gltf:GLTF,name:string){
   for(const chunk of chunks.values()){
     if(!chunk.data.triangles)continue
     const g=chunk.data.finish()
+    if(traffic&&chunk.paint)g.setAttribute('wear',new T.Uint8BufferAttribute(new Uint8Array(g.attributes.position.count),1,true))
     g.computeBoundingSphere()
     const options={
       map:chunk.map,vertexColors:true,side:vegetation?T.DoubleSide:T.FrontSide,

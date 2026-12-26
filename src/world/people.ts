@@ -208,7 +208,7 @@ export class Person {
       const a=clamp(steer*2.34,-.93,.93)+side*.29
       this.reach(side,new T.Vector3(side*.176*Math.cos(a),1.262+side*.152*Math.sin(a),.082+side*.058*Math.sin(a)),
         new T.Vector3(side*.75,-1,-.33))
-      this.seatFoot(side,new T.Vector3(side*.117,.584,.385))
+      this.seatFoot(side,new T.Vector3(side*.117,.744,.468))
     }
   }
   poseHelm(steer:number){

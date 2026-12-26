@@ -41,11 +41,10 @@ function straight(kind,fps){
   return start(kind,fps,s)
 }
 
-test('both motor vehicles reach road speed without Shift and retain speed through a lane change',()=>{
-  for(const [kind,normal,boost] of [['scooter',45,60],['car',100,130]]){
+test('vehicles reach the same road speed with or without Shift and retain speed through a lane change',()=>{
+  for(const [kind,top] of [['scooter',60],['car',130]]){
     for(const fps of [12,60,144])for(const fast of [false,true]){
       const {player,s,go}=straight(kind,fps)
-      const top=fast?boost:normal
       go(12,0,1,fast)
       assert.ok(Math.abs(player.speed*3.6-top)<.01)
       const origin={...s.position},heading=s.heading
@@ -63,7 +62,7 @@ test('both motor vehicles reach road speed without Shift and retain speed throug
   }
 })
 
-test('a diagonal thumbstick maintains throttle and releasing boost coasts without brake lights',()=>{
+test('a diagonal thumbstick maintains throttle and releasing the throttle coasts without brake lights',()=>{
   assert.equal(stickThrottle(0,0),0)
   assert.equal(stickThrottle(1,0),0)
   assert.equal(stickThrottle(0,.41),.41)
@@ -79,6 +78,8 @@ test('a diagonal thumbstick maintains throttle and releasing boost coasts withou
     assert.ok(Math.abs(player.speed-top)<.001)
     assert.equal(player.driveState.braking,false)
     go(.25,-axis,gas,false)
+    assert.ok(Math.abs(player.speed-top)<.001)
+    go(.25,0,0,false)
     assert.ok(player.speed<top&&player.speed>top-1.3)
     assert.equal(player.driveState.braking,false)
     go(.25,0,1,false,true)
@@ -212,7 +213,7 @@ test('S brakes before reverse, a held brake overrides gas, wet surfaces increase
   assert.ok(stops[1]>stops[0]*1.2)
   const {player,go}=start()
   go(1)
-  go(.5,0,-1)
+  go(player.speed/9.28+.1,0,-1)
   assert.equal(player.speed,0)
   assert.ok(!player.motor.reversing)
   go(.8,0,-1)

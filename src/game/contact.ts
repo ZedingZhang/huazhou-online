@@ -1,3 +1,5 @@
+import type { Motorist } from './driving.ts'
+import type { Dents } from './damage.ts'
 import { clamp, type Point } from './math.ts'
 
 // A vehicle carries its oriented footprint, separate from render visibility.
@@ -5,13 +7,15 @@ import { clamp, type Point } from './math.ts'
 export type TrafficMotion={
   mass:number,speed:number,stopLight:number,
   bump?:{age:number,pitch:number,roll:number}
+  dents?:Dents
+  motor?:Motorist
 }
-export type Footprint={center:Point,heading:number,width:number,long:number,motion?:TrafficMotion}
+export type Footprint={center:Point,heading:number,width:number,long:number,height?:number,motion?:TrafficMotion}
 
 // Unit normal pointing out of the obstacle and signed yaw lever in metres.
 // Only moving traffic has a finite mass. Scenery, trains and protected
 // pedestrian footprints are never displaced by a player's collision.
-export type Contact={nx:number,nz:number,arm:number,other?:Footprint}
+export type Contact={nx:number,nz:number,arm:number,span?:number,runout?:number,height?:number,other?:Footprint,otherArm?:number}
 
 // Project the contacting bumper or corner onto the tangent (-nz,nx).
 // Flush bumpers share the load at the centre. While rotating, use
@@ -22,13 +26,19 @@ function support(body:Footprint,nx:number,nz:number){
   const u=Math.abs(x)<1e-8?0:Math.sign(x),v=Math.abs(z)<1e-8?0:Math.sign(z)
   const mid=(body.width*u*z-body.long*v*x)*.5
   const span=(body.width*(1-Math.abs(u))*Math.abs(z)+body.long*(1-Math.abs(v))*Math.abs(x))*.5
-  return {mid,span}
+  const inward=Math.abs(z)>Math.abs(x)?-u*v:u*v
+  return {mid,span,inward}
 }
 export function surface(hit:Contact,body:Footprint,nx:number,nz:number,lo=-Infinity,hi=Infinity){
-  const {mid,span}=support(body,nx,nz)
+  const {mid,span,inward}=support(body,nx,nz)
   hit.nx=nx;hit.nz=nz
-  hit.arm=(clamp(lo,mid-span,mid+span)+clamp(hi,mid-span,mid+span))*.5
-  hit.other=undefined
+  const start=clamp(lo,mid-span,mid+span),end=clamp(hi,mid-span,mid+span)
+  hit.arm=(start+end)*.5
+  hit.span=Math.abs(end-start)*.5
+  // Length of the obstacle face towards the other corner. A wide wall
+  // can engage a whole crumple zone even a few degrees off square.
+  hit.runout=span?0:Math.max(0,inward>0?hi-hit.arm:hit.arm-lo)
+  hit.height=hit.other=hit.otherArm=undefined
 }
 
 export function overlap(p:Point,r:number,car:Footprint,resolve=false){
@@ -73,6 +83,7 @@ export function clearance(a:Footprint,b:Footprint,hit?:Contact){
     const offset=z*nx-x*nz-mid
     surface(hit,a,nx,nz,offset-span,offset+span)
     hit.other=b
+    hit.otherArm=z*nx-x*nz-hit.arm
   }
   return gap
 }

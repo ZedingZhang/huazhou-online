@@ -47,10 +47,21 @@ export class Motion {
   speed=0
   constructor(state:Progress){
     this.state=state
+    this.motor.dents=state.carDents
     this.rider.bicycle=state.transport==='bicycle'
     if(this.parked&&(!carFits(this.parked,[])||overlap(state.position,.341,this.parked)))this.parked=undefined
     if(this.driving){
       const body=vehicleBody('car',state.position,state.heading)
+      if(state.carRest){
+        const roll=this.motor.rollover
+        roll.reset(state.carRest)
+        body.width=roll.width;body.height=roll.height
+        if(!carFits(body,[])){
+          roll.reset()
+          state.carRest=undefined
+          body.width=roll.width;body.height=roll.height
+        }
+      }
       if(carFits(body,[]))this.car=body
       else state.transport='foot'
     }
@@ -58,14 +69,37 @@ export class Motion {
   resetTransport(){
     this.stop()
     this.cancel()
+    this.motor.rollover.reset()
+    this.state.carRest=undefined
     this.car=this.parked=undefined
     this.state.transport='foot'
     this.rider.bicycle=false
   }
+  get canRepair(){
+    return this.driving&&!this.motor.rollover.active&&this.speed<.45&&
+      !!(this.motor.rollover.rest||this.motor.dents?.length)
+  }
+  repair(){
+    if(!this.canRepair)return false
+    const s=this.state,p=s.position,traffic=this.streetUsers??this.traffic
+    // Right an overturned car on a clear stretch of road. If the slot is
+    // busy, the upright footprint can also fit where the car came to rest.
+    const slot=this.motor.rollover.rest?pickup(p,s.heading,traffic):undefined
+    const body=slot??vehicleBody('car',p,s.heading)
+    if(!carFits(body,traffic))return false
+    this.stop()
+    this.motor.rollover.reset()
+    this.motor.dents=s.carDents=undefined
+    s.carRest=undefined
+    p.x=body.center.x;p.z=body.center.z
+    s.heading=body.heading;s.yaw=Math.PI-s.heading
+    this.car=vehicleBody('car',p,s.heading)
+    return true
+  }
   // One personal vehicle is on the street at a time. Leave it beside the
   // player on dismount, or call it back after walking away.
   toggleRide(kind:VehicleKind='scooter'){
-    if(this.y>.01||this.vy>0)return false
+    if(this.y>.01||this.vy>0||this.driving&&this.motor.rollover.tipped)return false
     const s=this.state,p=s.position
     if(s.transport===kind){
       const parked=vehicleBody(kind,{...p},s.heading)
@@ -141,14 +175,14 @@ export class Motion {
     const {position,heading}=this.state
     return this.rider.bicycle?axleGrade(position,heading,cycle.front,cycle.rear):axleGrade(position,heading,frontHub,rearHub)
   }
-  private drive(dt:number,turn:number,throttle:number,fast:boolean,brake:boolean){
+  private drive(dt:number,turn:number,throttle:number,brake:boolean){
     const s=this.state,p=s.position,r=this.rider
     this.vx=this.vz=0
     const steps=Math.max(1,Math.ceil(dt*Math.max(90,r.speed/.15))),tick=dt/steps
     const grade=this.grade()
     let travelled=0
     for(let i=0;i<steps;i++){
-      const delta=r.drive(tick,turn,throttle,fast,brake,grade.slope)
+      const delta=r.drive(tick,turn,throttle,brake,grade.slope)
       const x=p.x,z=p.z
       s.heading+=r.move(p,s.heading,delta,tick,this.traffic,throttle>.05)
       travelled+=Math.hypot(p.x-x,p.z-z)
@@ -169,8 +203,10 @@ export class Motion {
     if(this.car){
       s.boost=Math.max(0,s.boost-dt)
       s.energy=clamp(s.energy+dt*12,0,100)
-      s.totalMeters+=this.motor.advance(this.car,dt,horizontal,forward,run,brake,this.rider.wetness,this.traffic)
+      s.totalMeters+=this.motor.advance(this.car,dt,horizontal,forward,brake,this.rider.wetness,this.traffic)
       this.speed=this.motor.speed
+      if(this.motor.dents)s.carDents=this.motor.dents
+      if(this.motor.rollover.rest)s.carRest=this.motor.rollover.rest
       s.heading=this.car.heading
       const routeEvent=this.directions.step(p,s.heading,t)
       if(this.speed>.15&&this.lookHold<=0)s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*(1-Math.exp(-dt*5.5))
@@ -227,7 +263,7 @@ export class Motion {
     }
     if(this.ride&&!this.tour.length){
       if(this.planning)return null
-      this.drive(dt,horizontal,forward,run,brake)
+      this.drive(dt,horizontal,forward,brake)
       return result
     }
     let top=this.running?5.3:1.935
