@@ -1,5 +1,7 @@
 # 化州漫游 · 城区版
 
+**[在线游玩《化州漫游》](https://zedingzhang.github.io/huazhou-online/)**　无需安装或登录。建议使用支持 WebGL 2 的浏览器，首次进入需加载城区地图和模型。
+
 从河西中山路出发，走到鼓楼环岛，骑电动车过江，或者在鉴江东岸等一场夜间水秀。这是一款可离线游玩的单人第三人称城市模拟游戏。进入街景就可以操作，任务和自由探索可以随时切换。
 
 **仅供非商业使用。** 原创代码采用 [PolyForm Noncommercial 1.0.0](LICENSE)，原创美术、音频和文档采用 [CC BY-NC 4.0](LICENSES/CC-BY-NC-4.0.txt)。商业用途需另行授权。详见[授权范围与署名](NOTICE.md)。
@@ -74,3 +76,7 @@ npm run preview
 - `src/geo` 保存城区数据和坐标换算，`src/game` 实现移动、碰撞、路线、交通与任务，`src/world` 构建三维场景，`src/ui` 包含地图、相机和菜单。
 - `npm test` 使用同一套碰撞和移动逻辑检查街道、地标、桥梁、轨道、坐标、航拍、任务与存档迁移。完整寻路测试需要一些时间。
 - `npm run build` 生成供网页服务器使用的 `dist/index.html` 及资源、独立的 `dist/化州漫游.html` 和 `dist/LICENSES.txt`。运行 `python scripts/package_game.py` 可将单文件、说明、实机照片和许可打包为 `dist/化州漫游-城区版.zip`。打包只使用 Python 标准库。
+
+## 发布网页版
+
+维护者可在项目目录运行 `gh workflow run pages.yml --ref main`，手动发布 `main` 分支的版本。[发布流程](.github/workflows/pages.yml)会安装锁定的依赖、运行测试、构建游戏并部署到 GitHub Pages。普通推送不会触发发布。
