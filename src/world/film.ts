@@ -57,10 +57,38 @@ void main(){
   gl_FragColor=vec4(1.-occlusion,min(1.,log2(z+1.)*.149),0.,1.);
 }`
 
+// Isolate small light sources before the blur so a single shop sign
+// doesn't lift the entire street. Four bilinear taps cover a 4x4 footprint.
+const collect=`
+varying vec2 screenUv;
+uniform sampler2D image;
+uniform vec2 texel;
+vec3 bright(vec2 offset){
+  vec3 c=texture2D(image,screenUv+offset).rgb;
+  return c*smoothstep(.227,.683,max(c.r,max(c.g,c.b)));
+}
+void main(){
+  vec2 d=texel*vec2(1.,-1.);
+  gl_FragColor=vec4(.25*(bright(texel)+bright(-texel)+bright(d)+bright(-d)),1.);
+}`
+const blur=`
+varying vec2 screenUv;
+uniform sampler2D source;
+uniform vec2 axis;
+void main(){
+  vec3 sum=texture2D(source,screenUv).rgb*.196;
+  for(int i=0;i<3;i++){
+    float w=i==0?.299:i==1?.091:.012;
+    vec2 d=axis*(i==0?1.407:i==1?3.31:5.18);
+    sum+=w*(texture2D(source,screenUv+d).rgb+texture2D(source,screenUv-d).rgb);
+  }
+  gl_FragColor=vec4(sum,1.);
+}`
+
 const finish=`
 varying vec2 screenUv;
 uniform highp sampler2D depthTex;
-uniform sampler2D image,shade;
+uniform sampler2D image,shade,glow;
 uniform vec2 texel,clipRange;
 uniform float darkness;
 uniform bool contacts;
@@ -86,6 +114,10 @@ void main(){
   vec3 base=mix(vec3(luma),color,1.-.068*(1.-darkness));
   // Lift sunlit stone without washing out shadows in the arcade.
   color=mix(base*vec3(.925,.956,.994),base*vec3(1.072,1.052,1.016),smoothstep(.01,.36,luma));
+  if(contacts&&darkness>.014){
+    vec3 flare=texture2D(glow,screenUv).rgb;
+    color+=.232*darkness*flare*(1.-min(color,vec3(1.)));
+  }
   color*=1.-.221*dot(centered,centered);
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>
@@ -99,14 +131,20 @@ export class Film {
   private mask=new T.WebGLRenderTarget(1,1,{
     depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter,
   })
+  private halo=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
+  private scratch=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
   private size=new T.Vector2()
   private stage=new T.Scene()
   private screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   private inputs={
     texel:{value:new T.Vector2()},focal:{value:new T.Vector2()},clipRange:{value:new T.Vector2()},
+    glow:{value:this.halo.texture},
     contacts:{value:true},depthTex:{value:this.target.depthTexture},image:{value:this.target.texture},shade:{value:this.mask.texture},darkness:{value:0},
   }
   private ao=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:obscurance,depthTest:false,depthWrite:false})
+  private extract=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:collect,depthTest:false,depthWrite:false})
+  private kernel={axis:{value:new T.Vector2()},source:{value:this.halo.texture}}
+  private soften=new T.ShaderMaterial({uniforms:this.kernel,vertexShader,fragmentShader:blur,depthTest:false,depthWrite:false})
   private grade=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:finish,depthTest:false,depthWrite:false})
   private quad=new T.Mesh(new T.PlaneGeometry(2,2),this.ao)
   constructor(){this.quad.frustumCulled=false;this.stage.add(this.quad)}
@@ -120,12 +158,36 @@ export class Film {
     renderer.setRenderTarget(saved)
     return ready
   }
+  private bloom(r:T.WebGLRenderer,w:number,h:number){
+    // Bound both passes on high-DPI screens and keep the perceived radius
+    // stable in a landscape or portrait view.
+    const scale=Math.min(.25,206/Math.min(w,h),576/Math.max(w,h))
+    const width=Math.ceil(w*scale),height=Math.ceil(h*scale)
+    this.halo.setSize(width,height)
+    this.scratch.setSize(width,height)
+    this.quad.material=this.extract
+    r.setRenderTarget(this.halo)
+    r.render(this.stage,this.screen)
+    this.quad.material=this.soften
+    this.kernel.axis.value.set(1/width,0)
+    this.kernel.source.value=this.halo.texture
+    r.setRenderTarget(this.scratch)
+    r.render(this.stage,this.screen)
+    this.kernel.axis.value.set(0,1/height)
+    this.kernel.source.value=this.scratch.texture
+    r.setRenderTarget(this.halo)
+    r.render(this.stage,this.screen)
+  }
   render(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,night:number,enabled:boolean){
     if(this.inputs.contacts.value!==enabled){
       this.inputs.contacts.value=enabled
       this.target.dispose()
       this.target.samples=enabled?2:0
-      if(!enabled)this.mask.setSize(1,1)
+      if(!enabled){
+        this.mask.setSize(1,1)
+        this.halo.setSize(1,1)
+        this.scratch.setSize(1,1)
+      }
     }
     const {x:w,y:h}=renderer.getDrawingBufferSize(this.size)
     if(w!==this.target.width||h!==this.target.height){
@@ -143,6 +205,7 @@ export class Film {
       renderer.setRenderTarget(this.mask)
       this.quad.material=this.ao
       renderer.render(this.stage,this.screen)
+      if(night>.014)this.bloom(renderer,w,h)
     }
     renderer.setRenderTarget(null)
     this.quad.material=this.grade

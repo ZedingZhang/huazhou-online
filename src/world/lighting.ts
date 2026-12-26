@@ -7,15 +7,9 @@ import { texture } from './assets.ts'
 import { obstaclesNear } from '../game/physics.ts'
 import { type Point } from '../game/math.ts'
 
-const size=768, range=192
-const center={value:new T.Vector2(-1e5,-1e5)}
-const local=document.createElement('canvas')
-local.width=local.height=size
-const map=new T.CanvasTexture(local)
-map.generateMipmaps=false
-map.minFilter=T.LinearFilter
-map.flipY=false
-export const afterDark={value:0}
+import { size, range, local, map, center, afterDark, lightUniforms, lightShader } from './lightTile.ts'
+export { afterDark } from './lightTile.ts'
+
 const headlight={value:new T.Vector4()}
 const lampAim={value:new T.Vector4()}
 export function riderLight(p:Point,floor:number,heading:number,slope:number,braking:boolean,enabled:boolean){
@@ -25,13 +19,11 @@ export function riderLight(p:Point,floor:number,heading:number,slope:number,brak
   lampAim.value.set(Math.sin(heading),slope,Math.cos(heading),braking?1:0)
 }
 
-// The light and ambient occlusion tile follows the camera. Red carries the
-// pools from real street and storefront lights. Green carries contact shadows.
 export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'='normal'){
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
-    s.uniforms.streetLight={value:map}
+    Object.assign(s.uniforms,lightUniforms)
     s.uniforms.heightField=skyline;s.uniforms.solar=sunlight
     if(lit==='stone'||lit==='historic'||lit==='interior'){
       s.uniforms.masonry={value:texture('concrete_wall_004')}
@@ -55,7 +47,6 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       s.fragmentShader='varying float roof,vBuilding;uniform sampler2D roofTex,residences;\n'+
         s.fragmentShader.replace('#include <map_fragment>',facadeFragment)
     }
-    s.uniforms.lightCenter=center;s.uniforms.dark=afterDark
     s.uniforms.headlight=headlight;s.uniforms.lampAim=lampAim
     s.vertexShader='varying vec3 streetPos;\n'+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
@@ -76,14 +67,12 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
         'streetPos=(modelMatrix*localPosition).xyz;'+roomVertex)
       s.fragmentShader='varying vec4 room;\n'+s.fragmentShader
     }
-    s.fragmentShader='varying vec3 streetPos;uniform sampler2D streetLight,heightField;uniform vec3 solar;uniform vec2 lightCenter;uniform float dark;uniform vec4 headlight,lampAim;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.fragmentShader=lightShader+'varying vec3 streetPos;uniform sampler2D heightField;uniform vec3 solar;uniform vec4 headlight,lampAim;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       ${distantShadow}
-      vec2 lightUV=(streetPos.xz-lightCenter)/${range}.0+.5;
-      vec2 info=texture2D(streetLight,clamp(lightUV,0.,1.)).rg;
-      info*=1.-smoothstep(.435,.498,max(abs(lightUV.x-.5),abs(lightUV.y-.5)));
+      vec3 info=localLight(streetPos.xz);
       outgoingLight*=1.-.64*info.g*(1.-smoothstep(.02,1.85,streetPos.y));
       float falloff=1.-smoothstep(1.55,8.,streetPos.y);
-      outgoingLight+=info.r*vec3(.96,.621,.325)*dark*falloff*diffuseColor.rgb;
+      outgoingLight+=(info.r*vec3(.96,.621,.325)+info.b*vec3(.086,.061,.041))*dark*falloff*diffuseColor.rgb;
       ${lit==='road'?wetAsphalt:''}
       if(headlight.w>0.){
         vec3 delta=streetPos-headlight.xyz;
@@ -104,10 +93,21 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
         }
       }
       ${lit==='actor'?`
-      // Let overhead street lamps outline hands, hair and faces at night.
-      float upwards=max(0.,inverseTransformDirection(normal,viewMatrix).y);
-      outgoingLight+=dark*diffuseColor.rgb*vec3(.936,.742,.543)
-        *(.037+.43*upwards*info.r);
+      // Compare the irradiance in the direction each surface faces. Store
+      // light wraps around a shoulder without brightening the entire back.
+      if(dark>.001){
+        vec3 n=inverseTransformDirection(normal,viewMatrix);
+        vec3 sideLight=localLight(streetPos.xz+n.xz*1.86);
+        float bounce=clamp(.47*info.b+.74*(sideLight.b-info.b)+.54*sideLight.r,0.,1.);
+        float up=max(0.,n.y);
+        float rim=1.-abs(dot(normal,normalize(vViewPosition)));
+        vec3 cloth=diffuseColor.rgb;
+        outgoingLight+=dark*(
+          cloth*vec3(.984,.763,.54)*(.024+.36*up*info.r+.387*bounce)
+          +(cloth+.052)*vec3(.53,.684,.97)*(.034+.079*up)
+          +(.039+.146*bounce)*rim*rim*mix(vec3(.398,.565,.87),vec3(1.,.72,.415),bounce)
+        );
+      }
       `:lit==='interior'?`
       ${roomFragment}
       `:lit==='historic'?`
@@ -205,13 +205,19 @@ export class Lights {
     }
     ctx.globalCompositeOperation='lighter'
     for(const {x,z,r,k} of this.sources){
-      if(x<minX-r||x>maxX+r||z<minZ-r||z>maxZ+r)continue
-      const grad=ctx.createRadialGradient(x,z,0,x,z,r)
-      grad.addColorStop(0,'rgba(255,0,0,'+k+')')
-      grad.addColorStop(.5,'rgba(255,0,0,'+k*.41+')')
-      grad.addColorStop(1,'rgba(255,0,0,0)')
-      ctx.fillStyle=grad;ctx.fillRect(x-r,z-r,r*2,r*2)
+      const reach=2*r
+      if(x<minX-reach||x>maxX+reach||z<minZ-reach||z>maxZ+reach)continue
+      const grad=ctx.createRadialGradient(x,z,0,x,z,reach)
+      grad.addColorStop(0,'#ff0085')
+      grad.addColorStop(.25,'#690069')
+      grad.addColorStop(.5,'#000047')
+      grad.addColorStop(.75,'#00001a')
+      grad.addColorStop(1,'#000000')
+      ctx.globalAlpha=k
+      ctx.fillStyle=grad
+      ctx.fillRect(x-reach,z-reach,reach*2,reach*2)
     }
+    ctx.globalAlpha=1
     ctx.globalCompositeOperation='source-over'
     map.needsUpdate=true
   }

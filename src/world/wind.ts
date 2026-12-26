@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { conditions, seconds } from './air.ts'
+import { lightUniforms, lightShader } from './lightTile.ts'
 
 // Keep branches attached by driving the mesh and its depth caster with the
 // same world-space gust, then add a much smaller flutter to cutout leaves.
@@ -7,6 +8,27 @@ export function breeze<TMaterial extends T.Material>(material:TMaterial,leaves:b
   material.customProgramCacheKey=()=>leaves?'canopy':bark?'plane-bark':'limbs'
   material.onBeforeCompile=s=>{
     s.uniforms.weather=conditions;s.uniforms.gameTime=seconds
+    if(!(material instanceof T.MeshDepthMaterial)){
+      // Evaluate the broad pool once per vertex, before the leaf alpha test.
+      // Non-instanced trees are used for the unlit distant atlas.
+      Object.assign(s.uniforms,lightUniforms)
+      const light='varying float streetGlow;\n'
+      s.vertexShader=light+lightShader+s.vertexShader.replace('#include <project_vertex>',`
+        #include <project_vertex>
+        streetGlow=0.;
+        #ifdef USE_INSTANCING
+          if(dark>.001){
+            vec3 p=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+            vec3 pool=localLight(p.xz);
+            streetGlow=(.646*pool.r+.187*pool.b)*dark*(1.-smoothstep(4.,10.,p.y));
+          }
+        #endif
+      `)
+      s.fragmentShader=light+s.fragmentShader.replace('#include <opaque_fragment>',`
+        outgoingLight+=vec3(1.,.724,.432)*diffuseColor.rgb*streetGlow;
+        #include <opaque_fragment>
+      `)
+    }
     if(bark){
       // Use metres, independently of the small UV islands in the mesh, to
       // keep the bark legible all around a trunk. Moss collects at the foot.
