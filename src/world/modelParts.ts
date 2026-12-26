@@ -5,6 +5,8 @@ import { BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute }
 export const trafficModel=(name:string)=>/-(sedan|van|bus)(-|$)/.test(name)
 export function unusedPart(name:string,material:string,mesh:string){
   return (trafficModel(name)&&/leather|belt|interior|seat|pedal|steering|fabric|brake_disc|reflector|caliper/.test(material))||
+    // Replace the source model's narrow plates and their separate frames.
+    (name==='family-sedan'&&/^plates(?:_\d+)?$/.test(mesh))||
     (name==='concrete-utility-pole'&&/^(cables_east|cables_west|service_drops)$/.test(mesh))||
     (name==='apple-tree'&&material==='apple_lod1')
 }

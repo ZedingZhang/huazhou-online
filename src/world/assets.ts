@@ -11,6 +11,7 @@ import { breeze } from './wind.ts'
 import { cacheDetail, distantMesh } from './detail.ts'
 import { roadFinish } from './reflections.ts'
 import { parkedPlates } from './numberPlates.ts'
+import { plateRange, reservePlate } from './plateLayout.ts'
 import { AreaIndex } from '../geo/city.ts'
 import type { Point } from '../game/math.ts'
 
@@ -239,12 +240,12 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(fraction:numb
 }
 
 const poolSize=20
-export type Placement={x:number,z:number,y:number,mat:T.Matrix4,tint:T.Color,radius:number}
+export type Placement={x:number,z:number,y:number,mat:T.Matrix4,tint:T.Color,radius:number,plate?:number}
 export class Props{
   private world:T.Scene
   private bins=new Map<string,AreaIndex<Placement>>()
   private pool=new Map<string,T.InstancedMesh[]>()
-  private plates?:ReturnType<typeof parkedPlates>
+  private plates=new Map<string,ReturnType<typeof parkedPlates>>()
   private lastX=Infinity
   private lastZ=Infinity
   private range=0
@@ -253,11 +254,13 @@ export class Props{
   add(name:string,x:number,z:number,angle=0,s=1,r=60,y=0,tint=0xffffff) {
     if(!this.bins.has(name))this.bins.set(name,new AreaIndex(30))
     const mat=new T.Matrix4().makeRotationY(angle).scale(new T.Vector3(s,s,s)).setPosition(x,y,z)
-    this.bins.get(name)!.add({x,z,y,mat,tint:new T.Color(tint),radius:r},x,z)
+    const bin=this.bins.get(name)!,motor=name==='motor-scooter'
+    const plate=motor||name==='family-sedan'?reservePlate(motor,x,z,bin):undefined
+    bin.add({x,z,y,mat,tint:new T.Color(tint),radius:r,plate},x,z)
   }
   placements(name:string){return this.bins.get(name)}
   active=new Set<Placement>()
-  update(p:Point,q:number,high:boolean,signs:T.Material){
+  update(p:Point,q:number,high:boolean,plates:T.Material){
     const range=high?0:q===1?24:15
     if(this.range===range&&(p.x-this.lastX)**2+(p.z-this.lastZ)**2<2.56)return
     this.range=range;this.revision++
@@ -268,9 +271,11 @@ export class Props{
       const d=(a:Placement)=>(p.x-a.x)**2+(p.z-a.z)**2
       const ordered=near.filter(a=>d(a)<(veg?Math.min(range*1.6,a.radius):a.radius*(q===1?1:.77))**2)
         .sort((a,b)=>d(a)-d(b)).slice(0,veg?q===1?10:6:poolSize)
-      if(name==='family-sedan'&&(ordered.length||this.plates)){
-        this.plates??=parkedPlates(this.world,signs,poolSize)
-        this.plates(high?[]:ordered.filter(a=>d(a)<32*32))
+      if(name==='family-sedan'||name==='motor-scooter'){
+        const motor=name==='motor-scooter'
+        const visible=high?[]:ordered.filter(a=>d(a)<plateRange(motor)**2)
+        if(visible.length&&!this.plates.has(name))this.plates.set(name,parkedPlates(this.world,plates,poolSize,motor))
+        this.plates.get(name)?.(visible)
       }
       if(veg){
         for(const entry of ordered)this.active.add(entry)

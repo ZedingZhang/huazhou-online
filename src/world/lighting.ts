@@ -21,7 +21,7 @@ export function riderLight(p:Point,floor:number,heading:number,slope:number,brak
   lampAim.value.set(Math.sin(heading),slope,Math.cos(heading),braking?1:0)
 }
 
-export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'='normal'){
+export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'|'plate'='normal'){
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
@@ -38,6 +38,23 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
         float aggregate=texture2D(masonry,(p.xy+p.zz)*4.77).r;
         diffuseColor.rgb*=mix(vec3(1.),vec3(clamp(.334+1.87*dust+.724*aggregate,.336,1.287)),${lit==='interior'?'.193':'1.'});
       `)
+    }
+    if(lit==='plate'){
+      // Use the same geometry for every parked vehicle, with a different
+      // sampling rectangle for each instance. The lamp follows the rear mount.
+      s.vertexShader=`attribute float lamp;
+        varying float plateLamp;
+        #ifdef USE_INSTANCING
+          attribute vec4 plateTile;
+        #endif
+      `+s.vertexShader.replace('#include <uv_vertex>',`
+        #include <uv_vertex>
+        plateLamp=lamp;
+        #ifdef USE_INSTANCING
+          vMapUv=plateTile.xy+uv*plateTile.zw;
+        #endif
+      `)
+      s.fragmentShader='varying float plateLamp;\n'+s.fragmentShader
     }
     if(lit==='block'){
       s.uniforms.residences={value:texture('apartments')}
@@ -102,7 +119,16 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
           outgoingLight+=vec3(1.,.018,.005)*glow*glow*(.42*dark+1.56*lampAim.w)*diffuseColor.rgb;
         }
       }
-      ${lit==='actor'?`
+      ${lit==='plate'?`
+        float incidence=max(0.,dot(normal,normalize(vViewPosition)));
+        outgoingLight+=diffuseColor.rgb*(.032+.126*pow(incidence,6.));
+        // Street, brake and head lights may overlap. Roll off highlights
+        // against the ink colour before bloom, then add the small lamp.
+        vec3 limit=.004+diffuseColor.rgb*.39;
+        vec3 reflected=outgoingLight*limit/(limit+outgoingLight);
+        reflected+=diffuseColor.rgb*plateLamp*plateLamp*vec3(.139,.126,.099);
+        outgoingLight=mix(outgoingLight,reflected,dark);
+      `:lit==='actor'?`
       // Compare the irradiance in the direction each surface faces. Store
       // light wraps around a shoulder without brightening the entire back.
       if(dark>.001){

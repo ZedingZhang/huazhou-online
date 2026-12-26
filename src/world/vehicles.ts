@@ -15,7 +15,7 @@ import { DetailLevel } from './detail.ts'
 import { Person, scooter } from './people.ts'
 import { footShadow, part } from './geometry.ts'
 import { signUV } from './signs.ts'
-import { sedanPlates } from './numberPlates.ts'
+import { vehiclePlates, type VehicleModel } from './numberPlates.ts'
 import type { World } from './builder.ts'
 
 type Vehicle=Footprint&{
@@ -64,14 +64,14 @@ class TrafficLights{
   }
 }
 
-const models=['motor-scooter','family-sedan','city-bus','motor-scooter','delivery-van','family-sedan','family-sedan',
+const models:VehicleModel[]=['motor-scooter','family-sedan','city-bus','motor-scooter','delivery-van','family-sedan','family-sedan',
   'motor-scooter','family-sedan','delivery-van','family-sedan','family-sedan','motor-scooter','family-sedan']
 const tint=[0x655650,0xd8dbdb,0xb2b7bd,0x8badaf,0x8b3429,0x3c4952,0xbbb7af,0xc6c6c7,0xf0efec,0x576169,0x243443,0x892f32,0x838480,0x889199]
 const axles=new WeakMap<T.BufferGeometry,{centre:T.Vector3,geometry:T.BufferGeometry}>()
 export function personalSedan(world:World){
   return build(world,'family-sedan',1,0x537887)
 }
-function build(world:World,id:string,i:number,personalCoat?:number):Vehicle{
+function build(world:World,id:VehicleModel,i:number,personalCoat?:number):Vehicle{
   const bus=id==='city-bus',van=id==='delivery-van',bike=id==='motor-scooter'
   const width=bike?.72:bus?2.55:van?2.04:1.84,long=bike?1.859:bus?12:van?5.95:4.85
   const rider=bike?new Person(0,1,(i+2)%3+1,0,[2,1,5,0][i%4]):undefined
@@ -133,11 +133,9 @@ function build(world:World,id:string,i:number,personalCoat?:number):Vehicle{
     b.box(0,face-.054,bus?5.981:van?2.884:2.308,.097,.054,.066,0xff9d16)
     b.box(0,tailY+(van?.361:bus?.32:.061),tailZ,.097,.057,.044,0xff9d16)
   },new T.MeshBasicMaterial({vertexColors:true}))
-  if(!bike)part(car,0,0,0,b=>{
-    if(!van&&!bus)return sedanPlates(b,i)
-    const name=['粤  K · 63D91','粤  K · 92F26','粤  K · 6B719','粤  K · 509L2'][i%4]
-    for(const s of [-1,1])b.plane(0,van?.516:.465,(long*.5+.008)*s,.446,.14,0xffffff,s===1?0:Math.PI,0,signUV(name))
-    if(bus)b.plane(0,2.615,6.019,1.81,.239,0xfeedd0,0,0,signUV('化州站  ⇄  河西'))
+  car.add(vehiclePlates(id,world.m.plates,personalCoat===undefined?i:undefined))
+  if(bus)part(car,0,0,0,b=>{
+    b.plane(0,2.615,6.019,1.81,.239,0xfeedd0,0,0,signUV('化州站  ⇄  河西'))
   },world.m.signs)
   const shade=footShadow(width*1.96,long*1.58)
   shade.material.opacity=.7;shade.rotation.order='YXZ'

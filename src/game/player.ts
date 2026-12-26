@@ -6,6 +6,7 @@ import { clamp, damp, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
 import { Bicycle } from '../world/bicycle.ts'
 import { Sedan } from '../world/sedan.ts'
+import { vehiclePlates } from '../world/numberPlates.ts'
 import type { World } from '../world/builder.ts'
 import { axleGrade, speedRatio, type VehicleKind } from './driving.ts'
 import { cycle, frontHub, rearHub } from './riding.ts'
@@ -142,6 +143,7 @@ export class Player extends Motion {
     }
     if(kind==='scooter'&&!this.scooter){
       this.scooter=new Scooter()
+      this.scooter.root.add(vehiclePlates('motor-scooter',this.world.m.plates))
       this.world.scene.add(this.scooter.root)
     }else if(kind==='bicycle'&&!this.bicycle){
       this.bicycle=new Bicycle()

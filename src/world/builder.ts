@@ -5,13 +5,15 @@ import { MeshBuffer } from './meshBuffer.ts'
 import { revetment } from './embankment.ts'
 import { roadFinish } from './reflections.ts'
 import { type Line } from '../geo/city.ts'
-import { Batch, paint, solid, shadowTexture, type Paint } from './geometry.ts'
+import { canvasTexture, Batch, paint, solid, shadowTexture, type Paint } from './geometry.ts'
 import { bridgeHeight } from '../game/bridges.ts'
 import { Lights, townLight } from './lighting.ts'
 import { pavementAndFields } from './terrain.ts'
 import { type Props,texture } from './assets.ts'
 import { SurfaceRange } from './surfaceRange.ts'
 import { makeSigns,signUV } from './signs.ts'
+import { drawPlates } from './plateArt.ts'
+import { sheetWidth, sheetHeight } from './plateLayout.ts'
 import { type Point } from '../game/math.ts'
 
 export function materials(){
@@ -30,6 +32,9 @@ export function materials(){
   aged.color.setRGB(.962,1.414,2.095)
   const stone=flat('concrete_wall_004')
   const signs=townLight(new T.MeshLambertMaterial({map:makeSigns(),vertexColors:true,side:T.DoubleSide}),'store')
+  const plates=townLight(new T.MeshLambertMaterial({
+    map:canvasTexture(sheetWidth,sheetHeight,drawPlates,true),vertexColors:true,
+  }),'plate')
   const asphalt=townLight(new T.MeshStandardMaterial({map:texture('asphalt_02'),roughness:.93,vertexColors:true,
     normalMap:texture('asphalt_02_normal'),normalScale:new T.Vector2(.55,.55),side:T.DoubleSide}),'road')
   const pavement=townLight(new T.MeshStandardMaterial({map:texture('concrete_pavement_02'),vertexColors:true,roughness:.94,side:T.DoubleSide,
@@ -52,7 +57,7 @@ export function materials(){
     glazing:townLight(glazing,'glass'),
     tiles:townLight(new T.MeshLambertMaterial({map:roofTiles(),vertexColors:true}),'historic'),
     historic:townLight(new T.MeshLambertMaterial({vertexColors:true}),'historic'),
-    pond:solid,signs,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),
+    pond:solid,signs,plates,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),
     civic:flat('civic','windows'),
     soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving','road'),
     markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'road'),
@@ -102,7 +107,7 @@ export class World {
     }
     this.m.trim.emissiveIntensity=night*1.27
     this.m.bulbs.emissiveIntensity=night*3.43
-    this.props.update(p,q,high,this.m.signs)
+    this.props.update(p,q,high,this.m.plates)
     this.lamps.update(p,night)
   }
 }

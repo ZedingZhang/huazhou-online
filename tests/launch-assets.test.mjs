@@ -101,6 +101,10 @@ test('optimized props retain visible parts, transforms and their original textur
     if(original)assert.deepEqual(original.data,albedo(data))
     const expected=(await parse(data)).parts.filter(node=>!unusedPart(id,node.material.name,node.name))
     const {parts,gltf}=await parse(file.data)
+    if(id==='family-sedan'){
+      assert.ok(!parts.some(p=>p.name.startsWith('plates')||p.material.name==='plate'))
+      assert.ok(parts.some(p=>p.material.name==='trim_matte'))
+    }
     assert.equal(parts.length,expected.length,name)
     if(id==='lion'){
       const {parser}=gltf

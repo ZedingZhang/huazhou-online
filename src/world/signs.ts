@@ -13,7 +13,7 @@ const extra=[
   '鼓楼','化州学宫','大成殿','文光塔','文光公园','三官塘市场','民主路步行街','明伦堂','棂星门','大成门','孔子文化广场',
   '化橘红体验园','中山路','鼓楼路','民主路','东堤路','北京桥','化州大桥','民主桥','北岸大桥','下郭大桥','化州站','橘城路',
   '橘城中路','橘城南路','北京东路','文仙路','东堤南路','宝山公园','东山公园','河茂线','鉴江','西堤路',
-  '粤  K · 63D91','粤  K · 92F26','粤  K · 6B719','粤  K · 509L2','化州市公共汽车','化州站  ⇄  河西','化州','南门','江畔茶座','橘城花坊',
+  '化州市公共汽车','化州站  ⇄  河西','化州','南门','江畔茶座','橘城花坊',
   '红豆沙      清补凉','化州传统小食','老城骑楼街','三官塘','橘香','拖罗饼','簸箕炊','北岸','登高路','化橘红','河西','礼门','义路','东庑','西庑','崇圣祠','名宦祠','乡贤祠','罗江大桥','鉴江大桥',
   '今日糖水','现烤拖罗饼','韭菜油簸箕炊','阿杰花衫铺','椰丝瓜仁','新款到店','全路段禁停','振玉','聲金','民主街','生意兴隆通四海','财源广进达三江',
 ]
@@ -30,23 +30,23 @@ export function makeSigns(){
     atlas.forEach((str,i)=>{
       c.save();c.translate(i%8*512,Math.floor(i/8)*136)
       const shop=i<names.length
-      const road=!!roman[str],plate=str.startsWith('粤')
+      const road=!!roman[str]
       const heritage=['民主街','鼓楼','化州学宫','大成殿','大成门','明伦堂','棂星门','文光塔','义路','礼门','东庑','西庑','崇圣祠','名宦祠','乡贤祠'].includes(str)
       const sideTablet=str==='振玉'||str==='聲金'
       const couplet=str==='生意兴隆通四海'||str==='财源广进达三江'
-      const bg=couplet?'#ae1b1a':str==='民主街'?'#191c20':sideTablet?'#c3af88':str==='全路段禁停'?'#e7e6dc':shop?paints[i%paints.length]:road?'#13529b':plate?'#144b9c':heritage?'#39291f':
+      const bg=couplet?'#ae1b1a':str==='民主街'?'#191c20':sideTablet?'#c3af88':str==='全路段禁停'?'#e7e6dc':shop?paints[i%paints.length]:road?'#13529b':heritage?'#39291f':
         str==='民主路步行街'?'#57261d':str==='化州站'?'#9e2522':str.endsWith('桥')?'#e6e2d8':i%2?'#3f4f32':'#78261b'
       const ink=couplet?'#ffcc71':sideTablet?'#513125':str==='全路段禁停'?'#242528':heritage||i===0||i===1?'#ffdf95':bg[1]==='e'||bg==='#ccaf73'?'#452719':'#fffaf2'
       c.fillStyle=bg;c.fillRect(0,0,512,136)
       const grad=c.createLinearGradient(0,0,0,136)
       grad.addColorStop(0,'#00000056');grad.addColorStop(.32,'#ffffff07');grad.addColorStop(.95,'#00000011')
       c.fillStyle=grad;c.fillRect(0,0,512,136)
-      if(road||plate||heritage||shop&&i%5===0){
+      if(road||heritage||shop&&i%5===0){
         c.strokeStyle=ink;c.lineWidth=2.2;c.strokeRect(9,8,494,120)
         if(heritage)c.strokeRect(14,13,484,110)
       }
       const face=heritage||[0,1,2,5,6,8].includes(i)?'KaiTi, STKaiti, Ink, serif':'Microsoft YaHei, sans-serif'
-      const size=plate?73:road?68:Math.min(101,Math.round(441/str.length))
+      const size=road?68:Math.min(101,Math.round(441/str.length))
       c.textAlign='center';c.textBaseline='middle'
       c.font=`bold ${size}px ${face}`
       const y=road?50:72
