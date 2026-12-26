@@ -1,0 +1,121 @@
+import { local } from '../geo/city.ts'
+import { overlap, type Footprint, type Pedestrian } from './contact.ts'
+import { angleDiff, clamp, distance, type Point } from './math.ts'
+import { constrain, isClear } from './physics.ts'
+
+export const pedestrianMass=72
+export function pedestrian(center:Point,heading=0):Pedestrian{
+  return {center,heading,width:.536,long:.536,vx:0,vz:0}
+}
+
+// As a scooter tips, separate the rider on the high side if possible.
+// In a tight queue wait for room instead of spawning inside another body.
+export function riderLanding(bike:Footprint,angle:number,others:readonly Footprint[]){
+  const side=Math.sign(angle),edge=Math.max(.76,bike.width*.5+.31),end=bike.long*.5+.36
+  for(const [x,z] of [[side*edge,.19],[-side*edge,.19],[side*edge,-.46],[-side*edge,-.46],[0,end],[0,-end]]){
+    const p=local(bike.center,bike.heading,x,z)
+    if(!isClear(p,.27)||others.some(v=>v!==bike&&overlap(p,.27,v)))continue
+    const mid=local(bike.center,bike.heading,x*.5,z*.5)
+    if(!isClear(mid,.24)||others.some(v=>v!==bike&&overlap(mid,.22,v)))continue
+    return {p,side:Math.sign(x)||side}
+  }
+}
+
+export type Reaction={
+  age:number,strength:number,heading:number,fall:boolean,
+  lift:number,vy:number,groundTime:number
+  avoidX:number,avoidZ:number
+}
+
+// The feet first lose their footing, then the shoulders catch up. Leave
+// time for the person to stop sliding before they push themselves up.
+export function reactionPose(r:Reaction){
+  const smooth=(t:number)=>{const a=clamp(t);return a*a*(3-2*a)}
+  const start=smooth(r.age/.14),rise=r.fall?smooth((r.groundTime-.58-.65*r.strength)/1.16):0
+  const brace=start*(1-smooth((r.age-.18)/.56))*(.36+.64*r.strength)
+  const down=r.fall?smooth(r.age/.43)*(1-rise):0
+  return {brace,down,rise,step:Math.sin(Math.PI*clamp(r.age/.57))*brace}
+}
+
+// Impulses are in world coordinates. A round shoulder glances off the
+// nearer corner instead of sticking to a flat bumper for the whole skid.
+// Repeated contact can still push a person, but does not restart a fall
+// every physics tick or keep launching them into the air.
+export function knock(w:Pedestrian,x:number,z:number,escape:Point,lift=0){
+  const delta=Math.hypot(x,z)
+  const old=w.reaction
+  if(!delta||delta<.075&&!old)return
+  const speed=Math.hypot(w.vx+x,w.vz+z)
+  if(delta>.01){
+    const across=old&&delta<1.7?1.44*delta:Math.min(6.2,delta*.46)
+    // Do not invent energy in a glancing contact. Deflect only the
+    // portion of the velocity delivered by this impact.
+    const dx=w.vx+x+escape.x*across
+    const dz=w.vz+z+escape.z*across
+    const k=Math.min(1,speed/Math.max(.001,Math.hypot(dx,dz)))
+    w.vx=dx*k;w.vz=dz*k
+  }
+  if(old&&delta<Math.max(1.7,old.strength*7.5))return
+  if(old&&old.age<.35&&(old.fall||delta<3.3))return
+  const strength=clamp(delta/10,.14,1)
+  const fall=delta>=3.3||lift>0||!!old?.fall
+  const heading=Math.atan2(-x,-z)
+  w.reaction={age:old?.fall&&old.age>.42?.43:0,heading,strength,fall,
+    avoidX:escape.x,avoidZ:escape.z,
+    lift:Math.max(old?.lift??0,lift),vy:old?.fall?old.vy:fall?clamp((delta-4.6)*.158,0,2.8):0,groundTime:0}
+}
+
+// Called on the same short time steps as the striking vehicle. Clip the
+// slide against walls, verges, other people and vehicles before committing
+// the pose. At a wall only the inward part of the velocity is lost.
+export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:readonly Footprint[],player?:Footprint){
+  const r=w.reaction
+  if(!r||dt<=0)return
+  r.age+=dt
+  const facing=!r.fall&&r.age>.22?Math.atan2(r.avoidX,r.avoidZ):r.heading
+  w.heading+=clamp(angleDiff(w.heading,facing),-8.9*dt,8.9*dt)
+  const before=r.lift
+  r.vy-=9.81*dt
+  r.lift=Math.max(0,r.lift+r.vy*dt)
+  const speed=Math.hypot(w.vx,w.vz)
+  if(!r.lift){
+    r.vy=0
+    if(speed<.9)r.groundTime+=dt
+  }
+  const friction=(r.fall?5.65:6.9)*(1-.31*wet)
+  // The first landing absorbs some forward speed. At high speeds the
+  // person tumbles rather than sliding like a rigid puck.
+  const drag=r.lift?.36:friction/Math.max(.01,speed)+.067*speed
+  const k=Math.max(0,1-drag*dt)*(before&&!r.lift?.64:1)
+  w.vx*=k;w.vz*=k
+  // At walking speed there is time for an evasive step across the
+  // bumper. A fallen person is carried only by the contact forces.
+  if(!r.fall&&r.age<.93){
+    const side=w.vx*r.avoidX+w.vz*r.avoidZ
+    const push=clamp(2.28-side,0,16*dt)
+    w.vx+=r.avoidX*push;w.vz+=r.avoidZ*push
+  }
+  const p=w.center,rad=w.width*.5
+  const x=p.x+w.vx*dt,z=p.z+w.vz*dt
+  const next={x,z}
+  for(let pass=0;pass<3;pass++){
+    constrain(next,rad)
+    let blocked=player&&overlap(next,rad,player,true)
+    for(const v of others)if(v!==w&&overlap(next,rad,v,true))blocked=true
+    if(!blocked)break
+  }
+  if(!isClear(next,rad-.0001)||distance(p,next)>speed*dt+.12){
+    w.vx=w.vz=0
+  }else{
+    const dx=next.x-x,dz=next.z-z,dd=dx*dx+dz*dz
+    if(dd>1e-12){
+      const into=Math.min(0,(w.vx*dx+w.vz*dz)/dd)
+      w.vx-=dx*into;w.vz-=dz*into
+    }
+    p.x=next.x;p.z=next.z
+  }
+  if(r.fall?r.groundTime>=1.74+.65*r.strength:r.age>.79&&speed<.1){
+    w.vx=w.vz=0
+    w.reaction=undefined
+  }
+}

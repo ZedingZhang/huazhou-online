@@ -25,7 +25,7 @@ export function speedRatio(mode:Transport,speed:number){
 
 export { sedan }
 const wheelbase=sedan.front-sedan.rear
-const yawInertia=(sedan.width**2+sedan.long**2)/12
+export type AfterStep=(dt:number,body:Footprint)=>void
 export function vehicleBody(kind:VehicleKind,center:Point,heading:number):VehicleBody{
   return {kind,center,heading,width:kind==='car'?sedan.width:kind==='scooter'?.745:.61,
     long:kind==='car'?sedan.long:kind==='scooter'?1.904:1.82}
@@ -126,6 +126,22 @@ export class Motorist extends RoadMotion{
   private readonly hit:Contact={nx:0,nz:0,arm:0}
   readonly rollover=new Rollover()
   detached=false
+  readonly mass:number
+  sinceHit=0
+  severity=0
+  fallAngle=0
+  private fallRate=0
+  private shove=0
+  private slideTurn=0
+  private reactionTime=0
+  private width=sedan.width
+  private length=sedan.long
+  constructor(mass=1530){
+    super()
+    this.mass=mass
+  }
+  get twoWheels(){return this.mass<300}
+  get fallen(){return this.twoWheels&&this.fallAngle!==0}
   dents?:Dents
   steer=0
   spin=0
@@ -143,14 +159,32 @@ export class Motorist extends RoadMotion{
     this.braking=this.reversing=false
   }
   brake(){this.hold=.225}
-  // A heavy broadside can dislodge a traffic sedan from its scripted
-  // lane. It then uses the same skid, roll and braking model as the player.
-  dislodge(speed:number,side:number,turn:number,grip:number){
+  // The other driver cannot instantly cancel an impulse by following the
+  // next route point. Carry the velocity through a short reaction interval.
+  dislodge(speed:number,side:number,turn:number,grip:number,delta=Math.abs(side),parked=false,arm=0){
+    if(!this.detached||delta>.45){
+      this.sinceHit=0
+      this.reactionTime=parked||this.detached?0:.27
+      this.kick(side,Math.sign(speed-this.velocity)*Math.sqrt(Math.max(0,delta*delta-side*side)))
+    }
+    this.severity=Math.max(this.severity,delta)
     this.detached=true
     this.velocity=speed
     this.lateral+=side
     this.yawRate+=turn
-    if(!this.rollover.tipped){
+    if(this.twoWheels)this.shove+=delta
+    if(this.twoWheels&&!this.fallen&&(parked?this.shove>.36:this.shove>3.2||Math.abs(side)>1.94)){
+      // Ignore round-off at a perfectly square hit, or the same contact
+      // could tip left at 60 Hz and right at 144 Hz.
+      const sign=Math.abs(side)>.015?Math.sign(-side):Math.abs(turn)>.015?Math.sign(turn):arm>.005?-1:1
+      this.fallAngle=sign*.008
+      this.fallRate=sign*clamp(delta*.46,1.26,5.25)
+    }else if(this.fallen&&!this.fallRate){
+      // A renewed push on a downed frame loads the bar and footrest on
+      // the low side. Redirect part of the shove around that ground pivot.
+      this.slideTurn+=Math.sign(this.fallAngle)*Math.min(.37,delta*.39/Math.max(1,this.speed))
+    }
+    if(this.mass===1530&&!this.rollover.tipped){
       // A broadside accelerates the cabin first. The reaction from
       // the far tyres acts against that sideways transfer.
       this.rollover.trip(-side,1.2,grip,6.5)
@@ -158,10 +192,10 @@ export class Motorist extends RoadMotion{
     }
   }
   protected onImpact(hit:Contact,nx:number,nz:number,deltaV:number,side:number,grip:number){
-    if(this.rollover.tipped)return
+    if(this.rollover.tipped||this.twoWheels)return
     const height=hit.height??(hit.other?.motion?1.2:2)
-    this.dents=crush(this.dents,sedan.width,sedan.long,nx,nz,hit.arm,hit.span??0,deltaV,height,hit.runout)
-    if(hit.height!==undefined||hit.other?.motion)this.rollover.trip(side,height,grip)
+    this.dents=crush(this.dents,this.width,this.length,nx,nz,hit.arm,hit.span??0,deltaV,height,hit.runout)
+    if(this.mass===1530&&(hit.height!==undefined||hit.other?.motion))this.rollover.trip(side,height,grip)
     if(this.rollover.active)this.freeSpin=this.velocity/sedan.radius
   }
   private land=(speed:number,x:number,y:number)=>{
@@ -174,11 +208,12 @@ export class Motorist extends RoadMotion{
   // Recheck the projected body as the roof swings past a rail. A wider
   // projection can displace the centre by the added support distance,
   // but cannot teleport the car through another wall or passing vehicle.
-  private reproject(car:Footprint,next:Footprint,traffic:readonly Footprint[]){
-    const roll=this.rollover,p=car.center
+  private reproject(car:Footprint,next:Footprint,traffic:readonly Footprint[],
+    width=this.rollover.width,height=this.rollover.height){
+    const p=car.center
     next.heading=car.heading
-    next.width=roll.width
-    next.height=roll.height
+    next.width=width
+    next.height=height
     next.center.x=p.x;next.center.z=p.z
     if(next.width>car.width||next.height>(car.height??1.55)){
       // At a kerb joint the first outward normal can still touch the
@@ -239,7 +274,7 @@ export class Motorist extends RoadMotion{
         // also selects the first face when several obstacles are close.
         let hi=1
         fraction=0
-        const span=Math.abs(x)+Math.abs(z)+Math.abs(turn+twist)*sedan.long*.5
+        const span=Math.abs(x)+Math.abs(z)+Math.abs(turn+twist)*car.long*.5
         // Probe just ahead first: sustained contact usually needs
         // only that one test instead of a full search on every tick.
         let t=.00045/span
@@ -257,7 +292,8 @@ export class Motorist extends RoadMotion{
       travel+=(side?Math.hypot(ds,side):Math.abs(ds))*fraction
       if(!this.rollover.tipped)this.spin+=ds*fraction/sedan.radius
       if(free)break
-      const changed=this.collide(hit,car.heading,this.velocity*curve,sedan.rear,1530,yawInertia,grip)
+      const inertia=(this.width**2+this.length**2)/12
+      const changed=this.collide(hit,car.heading,this.velocity*curve,sedan.rear,this.mass,inertia,grip)
       if(this.impact||!this.speed)this.brakingTime=.26
       if(!this.speed&&!this.yawRate)break
       dt*=1-fraction
@@ -282,15 +318,68 @@ export class Motorist extends RoadMotion{
     }
     return travel
   }
-  advance(car:Footprint,dt:number,turn:number,input:number,brake:boolean,wet:number,traffic:readonly Footprint[]){
+  private coast(car:Footprint,next:Footprint,dt:number,grip:number,traffic:readonly Footprint[]){
+    this.sinceHit+=dt
+    if(this.twoWheels)this.shove*=Math.exp(-2*dt)
+    if(this.rollover.tipped)return this.slide(car,next,dt,grip,traffic)
+    if(this.fallRate){
+      const previous=this.fallAngle
+      this.fallRate+=Math.sin(this.fallAngle)*15*dt
+      this.fallAngle+=this.fallRate*dt
+      const bicycle=this.mass<60,limit=bicycle?1.438:1.42
+      if(Math.abs(this.fallAngle)>=limit){
+        this.fallAngle=Math.sign(this.fallAngle)*limit
+        if(Math.abs(this.fallRate)>2){
+          this.lateral*=.79;this.velocity*=.79
+        }
+        this.fallRate=Math.abs(this.fallRate)>.8?-this.fallRate*.135:0
+      }
+      // A fallen two-wheeler occupies the width from tyres to handlebars.
+      const sin=Math.abs(Math.sin(this.fallAngle)),cos=Math.cos(this.fallAngle)
+      const scale=car.long/(bicycle?1.82:1.859)
+      const width=Math.max(this.width,(bicycle?1.14:1.296)*sin*scale+this.width*cos*.5)
+      const height=Math.min(car.height??1.55,((bicycle?1.15:1.3)*cos+.61*sin)*scale)
+      if(!this.reproject(car,next,traffic,width,height)){
+        this.fallAngle=previous
+        this.fallRate=Math.sign(previous)*.27
+      }
+    }
+    if(!this.speed&&!this.yawRate){this.settle(dt,grip);return 0}
+    const old=this.velocity,side=this.lateral
+    this.settle(dt,grip,!this.fallen)
+    if(this.fallen){
+      // A falling fork steers the front wheel towards the low side.
+      // Once on the ground, sliding friction acts in both axes together.
+      const steer=Math.sign(this.fallAngle)*Math.min(1.12,Math.abs(this.fallRate)*.29)*dt
+      this.rotateFrame(this.slideTurn)
+      this.slideTurn=0
+      this.rotateFrame(steer)
+      this.yawRate-=steer*2.4
+      const speed=this.speed
+      const k=Math.max(0,1-(5.3*grip/Math.max(.01,speed)+.012*speed)*dt)
+      this.velocity*=k;this.lateral*=k
+    }else{
+      // A tyre's longitudinal and lateral forces share one grip budget.
+      const brake=this.sinceHit<this.reactionTime?1.5:this.mass>5000?6.8:8.65
+      const room=Math.sqrt(Math.max(0,(9.45*grip*dt)**2-(side-this.lateral)**2))
+      const force=Math.min(room,brake*grip*dt)
+      this.velocity-=clamp(this.velocity,-force,force)
+    }
+    this.braking=this.sinceHit>=this.reactionTime
+    return this.move(car,next,dt,(old+this.velocity)*.5*dt,0,grip,traffic)
+  }
+  advance(car:Footprint,dt:number,turn:number,input:number,brake:boolean,wet:number,traffic:readonly Footprint[],afterStep?:AfterStep){
     this.beginFrame()
     if(this.rollover.rest&&!this.speed&&!this.yawRate&&!this.freeSpin){
       this.scrape=0
       return 0
     }
-    const p=car.center,grade=axleGrade(p,car.heading,sedan.front,sedan.rear).slope
+    const p=car.center,grade=this.detached?0:axleGrade(p,car.heading,sedan.front,sedan.rear).slope
     const grip=1-.255*clamp(wet)
-    const offRoad=nearestRoad(p,false,1,3).distance>1.4
+    const offRoad=!this.detached&&nearestRoad(p,false,1,3).distance>1.4
+    if(!this.rollover.tipped&&(!this.fallen||this.length!==car.long)){
+      this.width=car.width;this.length=car.long
+    }
     const limit=offRoad?5.58:roadSpeeds.car/3.6
     // Keep bumper motion close to 18 cm per collision test at high speeds.
     const n=Math.max(1,Math.ceil(dt*Math.max(this.rollover.active?240:120,this.speed/.18))),step=dt/n
@@ -298,13 +387,18 @@ export class Motorist extends RoadMotion{
     const lock=clamp(-turn,-1,1),pedal=clamp(input,-1,1)
     let travel=0
     for(let i=0;i<n;i++){
+      if(this.detached){
+        travel+=this.coast(car,next,step,grip,traffic)
+        continue
+      }
       if(this.rollover.tipped){
         travel+=this.slide(car,next,step,grip,traffic)
+        afterStep?.(step,car)
         continue
       }
       this.settle(step,grip)
       this.hold=Math.max(0,this.hold-step)
-      const old=this.velocity,stop=brake||this.hold>0
+      const old=this.velocity,stop=brake||this.hold>0||this.emergency>0
       if(stop||pedal>=-.06)this.delay=0
       else if(old>.02)this.delay=.29
       else this.delay=Math.max(0,this.delay-step)
@@ -329,6 +423,7 @@ export class Motorist extends RoadMotion{
       this.braking=brakeOn||this.brakingTime>0||this.recoiling
       this.roll=damp(this.roll,this.velocity**2*curvature*.007,6,step)
       this.pitch=damp(this.pitch,-acceleration*.0039,7.7,step)
+      afterStep?.(step,car)
     }
     return travel
   }

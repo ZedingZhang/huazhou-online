@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { fresh } from '../src/game/progress.ts'
 import { buildGrid, home, isClear, cameraClearance } from '../src/game/town.ts'
 import { layout } from '../src/game/layout.ts'
+import { furnishings, parkedSize } from '../src/game/furnishings.ts'
+import { propAt, roomFor } from '../src/game/physics.ts'
 import { greenery } from '../src/game/greenery.ts'
 import { Motion } from '../src/game/motion.ts'
 import { distance } from '../src/game/math.ts'
@@ -16,6 +18,19 @@ layout()
 greenery(()=>{})
 buildGrid()
 const stops=streetTargets()
+
+test('street parking leaves room for the full vehicle between signs, lamps and adjacent vehicles',()=>{
+  const vehicles=furnishings.filter(v=>['motor-scooter','city-bicycle','family-sedan'].includes(v.name))
+  assert.ok(vehicles.length>5000)
+  for(const v of vehicles){
+    const fixed=propAt(v)
+    assert.ok(fixed)
+    fixed.dynamic=true
+    try{
+      assert.ok(roomFor({center:v,heading:v.a,...parkedSize(v.name,v.k)}),v.name+' at '+v.x+', '+v.z)
+    }finally{fixed.dynamic=false}
+  }
+})
 
 test('all named street search results have walkable arrivals outside main traffic lanes',()=>{
   assert.equal(stops.size,306)

@@ -1,7 +1,7 @@
 import { clamp, damp, distance, angleDiff, type Point } from './math.ts'
 import { overlap, sidestep, type Footprint } from './contact.ts'
 import { Rider, constrainBike, cycle, frontHub, rearHub } from './riding.ts'
-import { axleGrade, carFits, doorSpace, Motorist, pickup, vehicleBody, type VehicleBody, type VehicleKind } from './driving.ts'
+import { axleGrade, carFits, doorSpace, Motorist, pickup, vehicleBody, type AfterStep, type VehicleBody, type VehicleKind } from './driving.ts'
 import { groundHeight } from './town.ts'
 import { constrain, isClear } from './physics.ts'
 import { Directions } from './roadRoute.ts'
@@ -31,6 +31,7 @@ export class Motion {
   protected lookHold=0
   traffic:readonly Footprint[]=[]
   streetUsers?:readonly Footprint[]
+  afterStep?:AfterStep
   readonly directions=new Directions()
   readonly motor=new Motorist()
   get parked(){return this.state.parked}
@@ -177,6 +178,7 @@ export class Motion {
   }
   private drive(dt:number,turn:number,throttle:number,brake:boolean){
     const s=this.state,p=s.position,r=this.rider
+    const bike=this.afterStep&&vehicleBody(r.bicycle?'bicycle':'scooter',p,s.heading)
     this.vx=this.vz=0
     const steps=Math.max(1,Math.ceil(dt*Math.max(90,r.speed/.15))),tick=dt/steps
     const grade=this.grade()
@@ -185,6 +187,7 @@ export class Motion {
       const delta=r.drive(tick,turn,throttle,brake,grade.slope)
       const x=p.x,z=p.z
       s.heading+=r.move(p,s.heading,delta,tick,this.traffic,throttle>.05)
+      if(bike){bike.heading=s.heading;this.afterStep!(tick,bike)}
       travelled+=Math.hypot(p.x-x,p.z-z)
     }
     s.totalMeters+=travelled
@@ -203,7 +206,7 @@ export class Motion {
     if(this.car){
       s.boost=Math.max(0,s.boost-dt)
       s.energy=clamp(s.energy+dt*12,0,100)
-      s.totalMeters+=this.motor.advance(this.car,dt,horizontal,forward,brake,this.rider.wetness,this.traffic)
+      s.totalMeters+=this.motor.advance(this.car,dt,horizontal,forward,brake,this.rider.wetness,this.traffic,this.afterStep)
       this.speed=this.motor.speed
       if(this.motor.dents)s.carDents=this.motor.dents
       if(this.motor.rollover.rest)s.carRest=this.motor.rollover.rest

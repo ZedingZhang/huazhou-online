@@ -1,5 +1,6 @@
 import type { Motorist } from './driving.ts'
 import type { Dents } from './damage.ts'
+import type { Reaction } from './pedestrian.ts'
 import { clamp, type Point } from './math.ts'
 
 // A vehicle carries its oriented footprint, separate from render visibility.
@@ -9,12 +10,12 @@ export type TrafficMotion={
   bump?:{age:number,pitch:number,roll:number}
   dents?:Dents
   motor?:Motorist
+  parked?:boolean
 }
 export type Footprint={center:Point,heading:number,width:number,long:number,height?:number,motion?:TrafficMotion}
 
 // Unit normal pointing out of the obstacle and signed yaw lever in metres.
-// Only moving traffic has a finite mass. Scenery, trains and protected
-// pedestrian footprints are never displaced by a player's collision.
+// People and wheeled traffic have finite mass. Scenery and trains stay fixed.
 export type Contact={nx:number,nz:number,arm:number,span?:number,runout?:number,height?:number,other?:Footprint,otherArm?:number}
 
 // Project the contacting bumper or corner onto the tangent (-nz,nx).
@@ -43,6 +44,18 @@ export function surface(hit:Contact,body:Footprint,nx:number,nz:number,lo=-Infin
 
 export function overlap(p:Point,r:number,car:Footprint,resolve=false){
   const x=p.x-car.center.x,z=p.z-car.center.z
+  if(isPedestrian(car)){
+    const limit=r+car.width*.5,dd=x*x+z*z
+    if(dd>=limit*limit)return false
+    if(resolve){
+      if(dd<1e-14)p.x+=limit
+      else{
+        const k=(limit+.00001)/Math.sqrt(dd)-1
+        p.x+=x*k;p.z+=z*k
+      }
+    }
+    return true
+  }
   const w=car.width*.5,l=car.long*.5
   if(Math.abs(x)>w+l+r||Math.abs(z)>w+l+r)return false
   const s=Math.sin(car.heading),c=Math.cos(car.heading)
@@ -63,6 +76,7 @@ export function overlap(p:Point,r:number,car:Footprint,resolve=false){
 // Separating axes of both vehicles. Negative values are penetration depths.
 // Rectangles include the front corners, which sweep out on a tight turn.
 export function clearance(a:Footprint,b:Footprint,hit?:Contact){
+  if(isPedestrian(b))return personGap(a,b,hit)
   const x=b.center.x-a.center.x,z=b.center.z-a.center.z
   const dx=Math.sin(a.heading),dz=Math.cos(a.heading),ux=Math.sin(b.heading),uz=Math.cos(b.heading)
   const c=Math.abs(dx*ux+dz*uz),s=Math.abs(dx*uz-dz*ux)
@@ -88,7 +102,30 @@ export function clearance(a:Footprint,b:Footprint,hit?:Contact){
   return gap
 }
 
-export type Pedestrian=Footprint&{vx:number,vz:number}
+export type Pedestrian=Footprint&{vx:number,vz:number,reaction?:Reaction}
+export function isPedestrian(v:Footprint):v is Pedestrian{return 'vx' in v&&'vz' in v}
+
+// A walking person's shoulders turn independently of their direction of
+// travel. A round contact also lets them slide off a bumper corner without
+// a change of pose abruptly flipping the collision normal.
+function personGap(car:Footprint,w:Pedestrian,hit?:Contact){
+  const x=w.center.x-car.center.x,z=w.center.z-car.center.z
+  const s=Math.sin(car.heading),c=Math.cos(car.heading)
+  const a=x*c-z*s,b=x*s+z*c
+  const u=Math.abs(a)-car.width*.5,v=Math.abs(b)-car.long*.5
+  const d=Math.hypot(Math.max(0,u),Math.max(0,v))
+  const gap=d+Math.min(0,Math.max(u,v))-w.width*.5
+  if(hit&&gap<0){
+    const left=(a<0?1:-1)*(d?Math.max(0,u)/d:u>v?1:0)
+    const front=(b<0?1:-1)*(d?Math.max(0,v)/d:u>v?0:1)
+    hit.nx=left*c+front*s;hit.nz=front*c-left*s
+    hit.arm=b*left-a*front
+    hit.span=hit.runout=0
+    hit.height=hit.otherArm=undefined
+    hit.other=w
+  }
+  return gap
+}
 
 // Project a pedestrian into the lane at the time the front bumper will
 // arrive. Someone walking along the pavement should not hold up traffic.

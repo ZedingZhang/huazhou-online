@@ -4,7 +4,7 @@ import { hill } from './sites.ts'
 import { clamp, type Point } from './math.ts'
 
 export type Obstacle=ReturnType<typeof extent>&{
-  p:Line, h:number, kind:'wall'|'plant'|'prop'|'water'|'ceiling',base:number
+  p:Line, h:number, kind:'wall'|'plant'|'prop'|'water'|'ceiling',base:number,dynamic?:boolean
 }
 export const obstacles:Obstacle[]=[]
 const index=new AreaIndex<Obstacle>(18)
@@ -50,6 +50,12 @@ function closest(p:Point,o:Obstacle,r:number){
 export function obstaclesNear(p:Point,r:number){
   return new Set(index.within(p.x,p.z,r))
 }
+// Parked vehicles and shopkeepers have a baked footprint for routing.
+// While nearby, their actual moving bodies replace that exact rectangle.
+export function propAt(p:Point){
+  return index.at(p.x,p.z).find(o=>o.kind==='prop'&&
+    Math.abs(o.x1+o.x2-p.x*2)<.002&&Math.abs(o.z1+o.z2-p.z*2)<.002)
+}
 export function sheltered(p:Point,y=1.68){
   for(const o of index.at(p.x,p.z)){
     if((o.kind==='wall'||o.kind==='ceiling')&&o.h>y&&inside(p.x,p.z,o.p))return true
@@ -58,7 +64,7 @@ export function sheltered(p:Point,y=1.68){
 }
 export function isClear(p:Point,r=.38) {
   if(p.x<bounds.west+r||p.x>bounds.east-r||p.z<bounds.north+r||p.z>bounds.south-r)return false
-  for(const o of index.at(p.x,p.z))if(!o.base&&closest(p,o,r)<r)return false
+  for(const o of index.at(p.x,p.z))if(!o.base&&!o.dynamic&&closest(p,o,r)<r)return false
   return true
 }
 export function constrain(p:Point,r=.34) {
@@ -67,7 +73,7 @@ export function constrain(p:Point,r=.34) {
     p.z=clamp(p.z,bounds.north+r,bounds.south-r)
     let moved=false
     for(const o of index.at(p.x,p.z)){
-      if(o.base)continue
+      if(o.base||o.dynamic)continue
       let d=closest(p,o,r)
       if(d>=r)continue
       if(Math.abs(d)<1e-7) {
@@ -118,9 +124,12 @@ export function roomFor(car:Footprint,hit?:Contact){
     return false
   }
   // A half-car fits within the 1.85 m margin of the obstacle bins.
+  // A released bus or van can span additional bins beyond those samples.
   const front=index.at(x+dx*h*.5,z+dz*h*.5),back=index.at(x-dx*h*.5,z-dz*h*.5)
-  for(let pass=0;pass<(front===back?1:2);pass++)for(const o of pass?back:front){
-    if(o.base>=(car.height??1.55)||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
+  const wide=long>5.74
+  const bins=wide?new Set(index.within(x,z,h+w)):undefined
+  for(let pass=0;pass<(bins||front===back?1:2);pass++)for(const o of bins??(pass?back:front)){
+    if(o.dynamic||o.base>=(car.height??1.55)||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
     const p=o.p
     if(inside(x,z,p)){
       if(hit){
@@ -162,7 +171,7 @@ export function cameraClearance(p:Point,y:number,dx:number,dy:number,dz:number){
       bin=index.at(probe.x,probe.z);bx=probe.x;bz=probe.z
     }
     for(const o of bin){
-      if(o.kind==='water'||cy>o.h+.16||cy<o.base-.16)continue
+      if(o.dynamic||o.kind==='water'||cy>o.h+.16||cy<o.base-.16)continue
       if(closest(probe,o,.19)<.19)return (j-1)/n
     }
   }

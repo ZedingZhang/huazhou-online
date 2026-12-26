@@ -1,6 +1,6 @@
 import { along, local, nearestRoad, streets } from '../geo/city.ts'
 import { type Point, distance, randomGenerator } from './math.ts'
-import { isClear, overhang, prop } from './physics.ts'
+import { isClear, overhang, prop, roomFor } from './physics.ts'
 import { byPath } from './riverside.ts'
 import { onAvenue } from './jucheng.ts'
 import { street, drum, places, cats, type Place, approach, hotel, civicSquare, orchard, pagoda } from './town.ts'
@@ -22,7 +22,25 @@ function fits(p:Point,angle:number,width:number,depth:number){
   }
   return true
 }
+export function parkedSize(name:string,scale:number){
+  const car=name==='family-sedan',bike=name==='city-bicycle'
+  return {width:(car?1.87:bike?.61:.72)*scale,long:(car?4.91:bike?1.82:1.859)*scale}
+}
 function place(name:string,p:Point,a:number,k:number,r:number,w:number,d:number,h:number,tint=0xffffff,road?:string){
+  if(name==='family-sedan'||name==='motor-scooter'||name==='city-bicycle'){
+    // A lamp post can fit between the nine sampling points above. Check
+    // the actual rotated vehicle so it starts free to move on impact.
+    const {width,long}=parkedSize(name,k)
+    const clear=(center:Point)=>roomFor({center,width,long,heading:a})
+    if(!clear(p)){
+      if(name!=='family-sedan')return
+      const next=[1.55,-1.55,3.06,-3.06].map(u=>local(p,a,0,u))
+        .find(v=>clear(v)&&fits(v,a,2.224,5.41))
+      if(!next)return
+      p=next
+    }
+    w=Math.max(w,width/k);d=Math.max(d,long/k)
+  }
   furnishings.push({name,...p,a,k,r,tint,road})
   prop(p.x,p.z,w*k,d*k,h*k,a)
 }

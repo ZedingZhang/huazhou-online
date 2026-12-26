@@ -1,6 +1,7 @@
 import { crush } from './damage.ts'
-import type { Contact } from './contact.ts'
+import { isPedestrian, type Contact } from './contact.ts'
 import { clamp } from './math.ts'
+import { knock, pedestrianMass } from './pedestrian.ts'
 
 // Damped body motion from a single velocity change. Evaluate by
 // elapsed time so suspension travel is independent of render rate.
@@ -27,6 +28,7 @@ export class RoadMotion{
   sway=0
   // A negative velocity from a frontal impact is not reverse gear.
   protected recoiling=false
+  protected emergency=0
   private elapsed=1
   private kickX=0
   private kickZ=0
@@ -36,13 +38,20 @@ export class RoadMotion{
     this.dip=this.sway=this.kickX=this.kickZ=0
     this.elapsed=1
     this.recoiling=false
+    this.emergency=0
   }
   beginFrame(){this.impact=0}
-  settle(dt:number,grip:number){
+  protected kick(x:number,z:number){
+    this.elapsed=0
+    this.kickX=clamp(x*.007,-.079,.079)
+    this.kickZ=clamp(-z*.005,-.052,.052)
+  }
+  settle(dt:number,grip:number,tyres=true){
+    this.emergency=Math.max(0,this.emergency-dt)
     // Sliding tyres recover at a bounded lateral acceleration. Wet
     // pavement lengthens both the skid and the recovery from yaw.
-    this.lateral-=clamp(this.lateral,-7.6*grip*dt,7.6*grip*dt)
-    this.yawRate=Math.abs(this.yawRate)<.002?0:this.yawRate*Math.exp(-4.5*grip*dt)
+    if(tyres)this.lateral-=clamp(this.lateral,-7.6*grip*dt,7.6*grip*dt)
+    this.yawRate=Math.abs(this.yawRate)<.002?0:this.yawRate*Math.exp(-(tyres?4.5:1.86)*grip*dt)
     this.scrape=Math.max(0,this.scrape-dt*3.6)
     if(this.elapsed<1){
       this.elapsed+=dt
@@ -63,14 +72,16 @@ export class RoadMotion{
     const s=Math.sin(heading),c=Math.cos(heading)
     const nx=hit.nx*c-hit.nz*s,nz=hit.nx*s+hit.nz*c
     const {other,arm}=hit,traffic=other?.motion
+    const person=other&&isPedestrian(other)?other:undefined
     const angle=other?other.heading-heading:0
     const along=traffic?nx*Math.sin(angle)+nz*Math.cos(angle):0
     const across=traffic?nx*Math.cos(angle)-nz*Math.sin(angle):0
-    const ratio=traffic?mass/traffic.mass:0
+    const ratio=traffic?mass/traffic.mass:person?mass/pedestrianMass:0
     const normal=this.lateral*nx+this.velocity*nz+this.yawRate*arm+turnRate*(arm-axle*nx)
     const motor=traffic?.motor,armB=hit.otherArm??0
     const side=motor?.detached?motor.lateral:0,speed=motor?.detached?motor.velocity:traffic?.speed??0
-    const closing=along*speed+across*side-armB*(motor?.yawRate??0)-normal
+    const closing=person?person.vx*hit.nx+person.vz*hit.nz-normal:
+      along*speed+across*side-armB*(motor?.yawRate??0)-normal
     if(closing<=0)return false
 
     // Solve the normal impulse at the bumper, including the moment of
@@ -81,20 +92,34 @@ export class RoadMotion{
     const spinRoom=Math.max(0,limit-Math.sign(arm)*this.yawRate)
     const turn=arm*arm/inertia,yawLimit=Math.abs(arm)*spinRoom
     const lane=ratio*along*along,room=Math.min(10,Math.max(0,21-speed))
-    const tangential=this.velocity*nx-this.lateral*nz-speed*across+side*along
+    const tangential=this.velocity*nx-this.lateral*nz-speed*across+side*along-
+      (person?person.vz*hit.nx-person.vx*hit.nz:0)
     let impulse=normalImpulse(separation,1,turn,yawLimit,lane,Math.abs(along)*(along>0?speed:room))
     const friction=impulse*.21*grip
     let drag=clamp(tangential/(1+ratio*across*across),-friction,friction)
-    if(traffic&&other&&motor&&(motor.detached||Math.abs(across)*closing*ratio/(1+ratio)>8)){
+    if(person){
+      impulse=normalImpulse(closing,1+ratio,turn,yawLimit,0,0)
+      const friction=impulse*(person.reaction?.035:.28)
+      drag=clamp(tangential/(1+ratio),-friction,friction)
+      if(!person.reaction&&closing>.22)this.emergency=clamp(.5+closing*.054,.59,1.51)
+      // At the rounded end of a bike the surface tangent may point
+      // straight along its path. Escape across the path of travel instead.
+      const out=Math.sign(Math.abs(nx)>.08?-nx:-arm*nz)||Math.sign(person.vx*c-person.vz*s)||1
+      knock(person,-ratio*(hit.nx*impulse+hit.nz*drag),-ratio*(hit.nz*impulse-hit.nx*drag),
+        {x:c*out,z:-s*out})
+    }else if(traffic&&other&&motor&&(motor.detached||traffic.parked||closing>.32)){
       const inertiaB=(other.width**2+other.long**2)/12
       const spinB=Math.max(0,1.75-Math.sign(armB)*motor.yawRate)
       impulse=normalImpulse(separation,1+ratio,turn,yawLimit,ratio*armB*armB/inertiaB,Math.abs(armB)*spinB)
-      drag=clamp(tangential/(1+ratio),-impulse*.21*grip,impulse*.21*grip)
+      const friction=impulse*(motor.fallen?.055:.21)*grip
+      drag=clamp(tangential/(1+ratio),-friction,friction)
+      if(motor.twoWheels&&!motor.fallen&&closing>1.2)this.emergency=clamp(.43+closing*.055,.58,1.64)
+      if(!motor.detached)motor.velocity=speed
       motor.dislodge(speed+ratio*(drag*across-impulse*along),-ratio*(impulse*across+drag*along),
-        clamp(impulse*ratio*armB/inertiaB,-spinB,spinB),grip)
+        clamp(impulse*ratio*armB/inertiaB,-spinB,spinB),grip,impulse*ratio,traffic.parked,arm)
       traffic.speed=motor.velocity
       traffic.bump=undefined
-      traffic.stopLight=.56
+      traffic.stopLight=1.24
     }else if(traffic){
       // Friction acts on both bodies. Its projection along the other
       // lane changes the closing speed before the normal impulse.
@@ -112,6 +137,7 @@ export class RoadMotion{
     }
     if(other&&traffic&&traffic.mass>=800&&hit.otherArm!==undefined){
       traffic.dents=crush(traffic.dents,other.width,other.long,-across,-along,hit.otherArm,hit.span??0,impulse*ratio)
+      if(motor)motor.dents=traffic.dents
     }
     const yaw=clamp(impulse*arm/inertia,-spinRoom,spinRoom)
     const x=nx*impulse+nz*drag,z=nz*impulse-nx*drag
@@ -119,19 +145,17 @@ export class RoadMotion{
     if(this.velocity>=0&&this.velocity+z<0)this.recoiling=true
     this.velocity+=z
     this.yawRate+=yaw
-    if(impulse>1.6)this.onImpact?.(hit,nx,nz,impulse,x,grip)
+    if(!person&&impulse>1.6)this.onImpact?.(hit,nx,nz,impulse,x,grip)
     if(!traffic?.speed&&this.speed<.055&&Math.abs(this.yawRate)<.025)this.velocity=this.lateral=this.yawRate=0
 
     // Latch the strongest impact through the render frame. A held pedal
     // against a kerb must not trigger a new shake or sound every substep.
-    const strength=clamp((impulse-.65)/12)
+    const strength=person?clamp((closing-.55)/28,0,.38):clamp((impulse-.65)/12)
     if(strength>this.impact&&(this.elapsed>.18||this.impact>0)){
       this.impact=strength
-      this.elapsed=0
-      this.kickX=clamp(x*.007,-.079,.079)
-      this.kickZ=clamp(-z*.005,-.052,.052)
+      this.kick(x,z)
     }
-    if(impulse>.012)this.scrape=Math.max(this.scrape,clamp((Math.abs(tangential)-1.5)/12)*clamp(impulse/.68))
+    if(!person&&impulse>.012)this.scrape=Math.max(this.scrape,clamp((Math.abs(tangential)-1.5)/12)*clamp(impulse/.68))
     return true
   }
 }

@@ -82,10 +82,11 @@ async function start(){
   const probe=new StreetProbe()
   await stage('准备街坊和车流',82)
   const fountain=new Fountain(town.world)
-  const life=new Life(town.world)
+  const life=new Life(town.world,s)
   const player=new Player(town.world,s)
   player.traffic=life.traffic.nearby
   player.streetUsers=life.traffic.streetUsers
+  player.afterStep=life.traffic.afterStep
   const camera=player.camera
   const weather=new Weather()
   const roadMirror=new RoadMirror()

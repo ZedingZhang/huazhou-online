@@ -7,6 +7,8 @@ import { marketWalk, sellerSites } from '../game/marketplaces.ts'
 import { shopPeople } from '../game/layout.ts'
 import { model } from './assets.ts'
 import type { Pedestrian } from '../game/contact.ts'
+import { pedestrian } from '../game/pedestrian.ts'
+import { propAt } from '../game/physics.ts'
 import { Person } from './people.ts'
 import { footShadow } from './geometry.ts'
 import { Headlights } from './headlights.ts'
@@ -14,11 +16,13 @@ import { FootShadows } from './footShadows.ts'
 import { Train } from './train.ts'
 import { Traffic } from './vehicles.ts'
 import type { World } from './builder.ts'
+import type { Progress } from '../game/progress.ts'
 
 type Segment=Point&{a:number,len:number,start:number}
 type Track={route:Segment[],len:number,r:number,rank:number,one:boolean,id:number,box:ReturnType<typeof extent>}
 type Sample={pos:Point,heading:number}
-type Walker={person:Person,body:Pedestrian,v:number,at:number,track?:Track,side:number,forward:number,turn:number,drift:number,aim:number,steer:number}
+type Walker={person:Person,body:Pedestrian,v:number,at:number,track?:Track,side:number,forward:number,turn:number,drift:number,aim:number,steer:number,returning?:boolean}
+type Resident={person:Person,body:Pedestrian,home:Point,bearing:number}
 const tracks:Track[]=[]
 function track(id:number,rank:number,r:number,one:number,line:number[]){
   const route:Segment[]=[]
@@ -86,7 +90,7 @@ function sidestep(w:Walker,p:Point,walkers:Walker[],traffic:Traffic){
 }
 export class Life {
   readonly train:Train
-  private people:{person:Person,pos:Point,bearing:number}[]=[]
+  private people:Resident[]=[]
   private walkers:Walker[]=[]
   private pedestrians:Pedestrian[]=[]
   readonly traffic:Traffic
@@ -95,13 +99,13 @@ export class Life {
   private pets:T.Group[]=[]
   private nextSearch=0
   private partyUntil=0
-  private guests:Person[]=[]
+  private guests:Resident[]=[]
   private scene:T.Scene
-  private sellers:Person[]=[]
+  private sellers:Resident[]=[]
   private rng=randomGenerator(47351)
   private last:Point={x:Infinity,z:Infinity}
   petTime=0
-  constructor(world:World){
+  constructor(world:World,state?:Progress){
     const scene=this.scene=world.scene
     this.train=new Train(scene)
     const characters={dessert:1,pier:4,market:5,cakes:0,noodles:6,grove:2,park:3}
@@ -111,7 +115,7 @@ export class Life {
       person.root.position.set(pos.x,groundHeight(pos)+.008,pos.z)
       const bearing=Math.atan2(q.x-pos.x,q.z-pos.z)
       person.root.rotation.y=bearing
-      this.people.push({person,pos,bearing})
+      this.people.push(this.resident(person,pos,bearing))
       scene.add(person.root)
     }
     for(let i=0;i<13;i++){
@@ -119,17 +123,15 @@ export class Life {
       const p=new Person(style,this.rng(.931,1.041),i%3+1,i,[5,3,0,7,6,1,3,5,2,4,6,3,0][i])
       p.root.visible=false
       scene.add(p.root)
-      const body={center:p.root.position,heading:0,width:.493,long:.458,vx:0,vz:0}
+      const body=pedestrian(p.root.position)
       this.walkers.push({person:p,body,v:this.rng(1.09,1.54),track:undefined,at:0,forward:1,side:0,turn:0,drift:0,aim:0,steer:0})
     }
     for(let i=0;i<4;i++){
       const p=new Person([1,4,2,0][i],.977,i===3?1:0,0,i===3?2:undefined)
       const [x,z]=[[-2.14,-1.19],[-.91,-2.48],[.44,-2.63],[1.298,-2.104]][i]
       const q=local(pavilion,0,x,z)
-      p.root.position.set(q.x,.008,q.z)
-      p.root.rotation.y=-x*.234
       p.root.visible=false
-      this.guests.push(p);scene.add(p.root)
+      this.guests.push(this.resident(p,q,-x*.234));scene.add(p.root)
     }
     for(const [i,p] of cats.entries()){
       const c=model('cat')
@@ -143,12 +145,61 @@ export class Life {
       this.pets.push(c)
       scene.add(c)
     }
-    this.shadows=new FootShadows([...this.people.map(p=>p.person),...this.walkers.map(w=>w.person),...this.guests],
+    this.shadows=new FootShadows([...this.people.map(p=>p.person),...this.walkers.map(w=>w.person),...this.guests.map(g=>g.person)],
       Math.max(...sellerSites.map(row=>row.length)))
     scene.add(this.shadows.mesh)
-    this.traffic=new Traffic(world)
+    this.traffic=new Traffic(world,state)
   }
   celebrate(t:number){this.partyUntil=t+42}
+  private resident(person:Person,home:Point,bearing:number){
+    const fixed=propAt(home)
+    if(fixed)fixed.dynamic=true
+    person.root.position.set(home.x,groundHeight(home)+.007,home.z)
+    person.root.rotation.y=bearing
+    return {person,body:pedestrian(person.root.position,bearing),home,bearing}
+  }
+  private resetResident({person,home,bearing,body}:Resident){
+    if(!body.reaction&&distance(home,body.center)<.045)return
+    person.root.position.set(home.x,groundHeight(home)+.007,home.z)
+    person.root.rotation.y=body.heading=bearing
+    body.reaction=undefined
+    body.vx=body.vz=0
+  }
+  private recovering(person:Person,body:Pedestrian,t:number,dt:number,eye:T.Vector3,q:number){
+    this.pedestrians.push(body)
+    person.setDetail(eye,q)
+    if(!body.reaction)return false
+    person.root.rotation.y=body.heading
+    person.root.position.y=groundHeight(body.center)+.007+body.reaction.lift
+    const speed=body.reaction.fall||body.reaction.age<.2?0:Math.hypot(body.vx,body.vz)
+    person.animate(t,dt,{speed,reaction:body.reaction})
+    return true
+  }
+  // Leave the route during a collision. Walk back towards a nearby point
+  // afterwards rather than snapping to the old sample on the next tick.
+  private returnTo(person:Person,body:Pedestrian,to:Point,t:number,dt:number,p:Point){
+    const pos=body.center,d=distance(pos,to)
+    body.vx=body.vz=0
+    if(d<.045)return false
+    const a=Math.atan2(to.x-pos.x,to.z-pos.z)
+    const step=Math.min(d,1.28*dt)
+    for(const turn of [0,.53,-.53,1.09,-1.09,1.56,-1.56]){
+      const next=local(pos,a+turn,0,step)
+      // Keep the same clearance used for the slide. At high frame rates
+      // a single walking step can be shorter than an extra safety margin.
+      const r=body.width*.5
+      if(!isClear(next,r)||distance(next,p)<Math.min(.67,distance(pos,p))||this.traffic.occupies(next,r)||
+        this.walkers.some(w=>w.body!==body&&w.track&&distance(w.body.center,next)<r+w.body.width*.5))continue
+      body.vx=(next.x-pos.x)/Math.max(.001,dt);body.vz=(next.z-pos.z)/Math.max(.001,dt)
+      pos.x=next.x;pos.z=next.z
+      body.heading+=angleDiff(body.heading,a+turn)*clamp(dt*6)
+      break
+    }
+    person.root.position.y=groundHeight(pos)+.007
+    person.root.rotation.y=body.heading
+    person.animate(t,dt,{speed:Math.hypot(body.vx,body.vz)})
+    return true
+  }
   private populate(p:Point,t:number,initial:boolean,q:number){
     const pool=nearbyRoads(p,134)
     const near=pool.map(track=>{
@@ -171,6 +222,8 @@ export class Life {
         if(d>81||d<(initial?6.8:42)||!isClear(s.pos,.46)||this.traffic.occupies(s.pos,.546))continue
         if(this.walkers.some(u=>u.track&&distance(s.pos,u.person.root.position)<3.61))continue
         w.track=track;w.at=start;w.side=side;w.forward=f;w.turn=t
+        w.body.reaction=undefined;w.returning=false
+        w.body.heading=s.heading
         w.drift=w.aim=w.steer=w.body.vx=w.body.vz=0
         w.person.root.position.set(s.pos.x,groundHeight(s.pos)+.005,s.pos.z)
         w.person.root.rotation.y=s.heading
@@ -194,46 +247,63 @@ export class Life {
     if(vendors&&this.sellers.length<vendors.length){
       const i=this.sellers.length
       const actor=new Person([0,6,1,0,1][i],.994+i*.011,i%3+1,i+11,[1,5,7,2,4][i])
-      this.sellers.push(actor)
+      this.sellers.push(this.resident(actor,vendors[i],vendors[i].a))
       this.scene.add(actor.root)
       this.shadows.track(actor)
     }
-    for(const [i,vendor] of this.sellers.entries()){
-      const pos=vendors?.[i],r=pos?distance(p,pos):Infinity
+    for(const [i,seller] of this.sellers.entries()){
+      const vendor=seller.person,pos=vendors?.[i]
+      if(pos&&pos!==seller.home)Object.assign(seller,this.resident(vendor,pos,pos.a))
+      const r=pos?distance(p,seller.body.center):Infinity
       vendor.root.visible=!!pos&&r<(q===1?55:32)
-      if(!pos||!vendor.root.visible)continue
-      vendor.root.position.set(pos.x,groundHeight(pos)+.007,pos.z)
+      if(!pos){this.resetResident(seller);continue}
+      if(!vendor.root.visible)continue
+      if(this.recovering(vendor,seller.body,t,dt,eye,q)||this.returnTo(vendor,seller.body,pos,t,dt,p))continue
       const turn=clamp(angleDiff(pos.a,Math.atan2(p.x-pos.x,p.z-pos.z)),-.86,.86)
       vendor.root.rotation.y=pos.a+.42*turn*clamp((5.2-r)*.64)
-      vendor.setDetail(eye,q)
+      seller.body.heading=vendor.root.rotation.y
       vendor.animate(t,dt,{speed:0})
       if(r<12)vendor.poseCounter(t,clamp((4.8-r)*.65))
     }
-    for(const {person,pos,bearing} of this.people){
-      const d=distance(p,pos)
+    for(const resident of this.people){
+      const {person,home:pos,bearing,body}=resident
+      const d=distance(p,body.center)
       person.root.visible=d<69
-      if(d>=69)continue
+      if(d>=69){
+        if(d>108&&distance(p,pos)>108)this.resetResident(resident)
+        continue
+      }
+      if(this.recovering(person,body,t,dt,eye,q)||this.returnTo(person,body,pos,t,dt,p))continue
       const a=d<7.5?Math.atan2(p.x-pos.x,p.z-pos.z):bearing
       person.root.rotation.y+=angleDiff(person.root.rotation.y,a)*clamp(5.77*dt)
-      person.setDetail(eye,q)
+      body.heading=person.root.rotation.y
       person.animate(t,dt,{speed:0,umbrella:true})
     }
     for(const w of this.walkers){
       const a=w.person
       a.root.visible=!!w.track
       if(!w.track)continue
+      if(distance(p,w.body.center)>93){w.track=undefined;a.root.visible=false;continue}
+      if(this.recovering(a,w.body,t,dt,eye,q)){
+        w.returning=true
+        continue
+      }
+      if(w.returning){
+        w.at=clamp(closest(w.track,w.body.center),1,w.track.len-1)
+        const home=sample(w.track,w.at,w.side,w.forward)
+        if(this.returnTo(a,w.body,home.pos,t,dt,p))continue
+        w.returning=false;w.steer=w.drift=w.aim=0;w.turn=t
+      }
       if(t>w.steer){w.steer=t+.151;w.aim=sidestep(w,p,this.walkers,this.traffic)}
       const offset=clamp(w.aim-w.drift,-dt*.906,dt*.906)
       const next=w.at+Math.sqrt(Math.max(0,(dt*w.v)**2-offset*offset))*w.forward
       const s=sample(w.track,next,w.side+w.drift+offset,w.forward)
       const d=distance(s.pos,p)
-      if(d>93){w.track=undefined;continue}
       const blocked=next<1||next>w.track.len-1||!isClear(s.pos,.333)||d<.776||
         this.traffic.occupies(s.pos,.326)||this.walkers.some(other=>other!==w&&other.track&&distance(other.body.center,s.pos)<.563)
       const {body}=w,dtSafe=Math.max(.001,dt)
       body.vx=blocked?0:clamp((s.pos.x-body.center.x)/dtSafe,-w.v,w.v)
       body.vz=blocked?0:clamp((s.pos.z-body.center.z)/dtSafe,-w.v,w.v)
-      this.pedestrians.push(body)
       if(blocked){
         if(t-w.turn>1.26){w.forward*=-1;w.turn=t;w.steer=0}
       }else{
@@ -251,8 +321,15 @@ export class Life {
       const heading=s.heading+Math.asin(clamp(offset/(dt*w.v),-.87,.87))*w.forward
       a.root.rotation.y+=angleDiff(a.root.rotation.y,heading)*clamp(dt*5.41)
       body.heading=a.root.rotation.y
-      a.setDetail(eye,q)
       a.animate(t,dt,{speed:blocked?0:w.v,umbrella:true})
+    }
+    for(const guest of this.guests){
+      const {person,body,home,bearing}=guest
+      person.root.visible=(view==='feast'||t<this.partyUntil||!!body.reaction)&&distance(p,pavilion)<35
+      if(!person.root.visible){this.resetResident(guest);continue}
+      if(this.recovering(person,body,t,dt,eye,q)||this.returnTo(person,body,home,t,dt,p))continue
+      person.root.rotation.y=body.heading+=angleDiff(body.heading,bearing)*clamp(5.77*dt)
+      person.animate(t,dt,{speed:0,wave:t>this.partyUntil-41.7&&t<this.partyUntil-40.1})
     }
     this.traffic.update(p,t,dt,night,view,eye,q,riding,this.pedestrians)
     this.headlights.update(eye,this.traffic.fleet,this.walkers,hero,night,
@@ -267,10 +344,6 @@ export class Life {
       c.visible=d<41
       if(d<3)c.rotation.y+=angleDiff(c.rotation.y,Math.atan2(p.x-c.position.x,p.z-c.position.z))*clamp(dt*3.68)
       c.rotation.z=d<3&&this.petTime>t?.048*Math.sin(t*6+i):0
-    }
-    for(const g of this.guests){
-      g.root.visible=(view==='feast'||t<this.partyUntil)&&distance(p,pavilion)<35
-      if(g.root.visible)g.animate(t,dt,{speed:0,wave:t>this.partyUntil-41.7&&t<this.partyUntil-40.1})
     }
   }
 }

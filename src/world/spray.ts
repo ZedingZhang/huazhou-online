@@ -163,7 +163,7 @@ export class RoadSpray{
     }else this.tyres.delete(player)
     for(const c of this.cars){
       const {position:q,visible}=c.car
-      if(!visible||c.motion.motor?.rollover.tipped||q.distanceToSquared(p)>(this.high?22:12)**2){this.tyres.delete(c);continue}
+      if(!visible||c.motion.motor?.rollover.tipped||c.motion.motor?.fallen||q.distanceToSquared(p)>(this.high?22:12)**2){this.tyres.delete(c);continue}
       this.tracks(c,q,q.y,c.heading,c.motion.speed,c.rider?rearHub:c.bus?-2.48:-c.long*.29,c.rider?0:c.width*.41)
     }
     if(this.last===t)this.pool.needsUpdate=true

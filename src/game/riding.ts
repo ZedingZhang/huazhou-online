@@ -49,7 +49,7 @@ export class Rider extends RoadMotion {
   drive(dt:number,turn:number,throttle:number,brake:boolean,grade:number){
     this.settle(dt,this.grip)
     this.hold=Math.max(0,this.hold-dt)
-    brake=brake||this.hold>0
+    brake=brake||this.hold>0||this.emergency>0
     if(throttle>=-.1||brake)this.reverseDelay=0
     else if(this.velocity>.05)this.reverseDelay=.24
     else this.reverseDelay=Math.max(0,this.reverseDelay-dt)
@@ -126,6 +126,8 @@ export function constrainBike(p:Point,heading:number,traffic:readonly Footprint[
       hit.nx=rx/depth;hit.nz=rz/depth
       hit.arm=u*(hit.nx*dz-hit.nz*dx)
       hit.other=wheel.x===x&&wheel.z===z?other:undefined
+      hit.height=hit.span=hit.runout=undefined
+      hit.otherArm=hit.other?(hit.other.center.z-p.z)*hit.nx-(hit.other.center.x-p.x)*hit.nz-hit.arm:undefined
     }
     p.x+=rx;p.z+=rz
   }

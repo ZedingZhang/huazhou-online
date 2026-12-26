@@ -12,6 +12,7 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { part } from './geometry.ts'
 import { model, rig } from './assets.ts'
 import { clamp, damp } from '../game/math.ts'
+import { reactionPose, type Reaction } from '../game/pedestrian.ts'
 
 export const outfits=[
   {name:'岩灰',shirt:0x999b9b,trim:0x717575},
@@ -20,7 +21,7 @@ export const outfits=[
   {name:'藏青',shirt:0x284360,trim:0x112e4d},
 ]
 const bodies=['man','woman-in-sweater','farmer-woman','business-woman','fisherman','hoodie-teen','chef-woman']
-type Motion={speed:number,plant?:boolean,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean}
+type Motion={speed:number,plant?:boolean,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean,reaction?:Reaction,helmet?:boolean}
 type Pose={node:T.Object3D,q:T.Quaternion,p:T.Vector3}
 const neutral=new T.Color(1,1,1)
 
@@ -160,8 +161,8 @@ export class Person {
     this.animate(0,.01,{speed:0})
   }
   get carryingUmbrella(){return this.opened}
-  setDetail(eye:T.Vector3,quality:number){
-    const d=eye.distanceTo(this.root.position)
+  setDetail(eye:T.Vector3,quality:number,position=this.root.position){
+    const d=eye.distanceTo(position)
     this.close=d<(quality===1?20:13)
     this.detail.update(d,quality===1?13.5:9)
   }
@@ -244,10 +245,38 @@ export class Person {
     this.reach(-1,grip(-.036,.014,.024),new T.Vector3(-.67,-1,-.21))
     this.reach(1,grip(.086,.083,.092),new T.Vector3(.786,-1,-.239))
   }
+  // Keep the hip over the physical centre during a fall. Hands brace
+  // behind the torso, knees bend and the feet tuck in during the rise.
+  private react(hit:Reaction){
+    const {brace,down,rise,step}=reactionPose(hit),k=this.body.scale.y
+    const squat=Math.sin(Math.PI*rise)
+    const angle=down*1.405+brace*(1-down)*.167
+    const hip=this.base*.01
+    this.body.rotation.x=-angle
+    this.body.position.z=k*(hip*Math.sin(angle)-.15*squat)
+    this.body.position.y+=k*(.056*down-.2*squat-.065*step)
+    this.chest.rotateX(.267*down+.67*squat+.12*brace)
+    this.head.rotateX(.21*down+.17*brace-.16*squat)
+    for(const s of [-1,1] as const){
+      const key=s===1?'Left':'Right'
+      const foot=new T.Vector3(s*(.139+.095*down),.102+.12*step*(s===1?1:0),
+        down*(s===1?.721:.597)-.118*squat+step*s*.24)
+      if(hit.fall||hit.age<.23){
+        this.seatFoot(s,foot.multiplyScalar(k))
+        this.rigByName[key+'Foot'].rotateX(.81*down)
+      }
+      if(!hit.fall&&brace<.1)continue
+      const arm=new T.Vector3(s*(.283+.18*down+.286*brace),.854-.731*down+.35*brace,
+        .104-.452*down+.29*brace+.486*squat)
+      this.reach(s,arm.multiplyScalar(k),new T.Vector3(s*.76,-.6+.84*down,-.64))
+    }
+  }
   animate(t:number,dt:number,opt:Motion){
     const ride=!!opt.ride,air=opt.air??0
-    this.lift=air
-    if(this.helmet)this.helmet.visible=ride
+    this.lift=opt.reaction?.lift??air
+    this.body.rotation.x=0
+    if(this.helmet)this.helmet.visible=ride||!!opt.helmet
+    if(opt.reaction&&(opt.reaction.fall||opt.reaction.age<.2))this.movement=this.riding=0
     this.movement=damp(this.movement,ride||air>.09?0:clamp(opt.speed/1.21),17,dt)
     const weight=this.movement<.002?0:this.movement
     this.fast=damp(this.fast,opt.run?1:0,15,dt)
@@ -326,6 +355,7 @@ export class Person {
     if(opt.wave&&!ride){
       this.reach(-1,new T.Vector3(-.338+.083*Math.sin(t*11),1.625,.199),new T.Vector3(-.88,-.419,-.127))
     }
+    if(opt.reaction)this.react(opt.reaction)
   }
 }
 let mounted:T.Group|undefined

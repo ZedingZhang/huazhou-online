@@ -137,6 +137,7 @@ test('a heavy side impact releases a traffic sedan to skid, roll and settle with
     const driver=new Motorist(),struck=new Motorist()
     const car=vehicleBody('car',local(road,heading,0,1220),heading)
     const other=vehicleBody('car',local(car.center,heading,0,3.4),heading+Math.PI*.5)
+    const origin={...other.center}
     other.motion={mass:1530,speed:0,stopLight:0,motor:struck}
     driver.velocity=kmh/3.6
     let max=0
@@ -148,7 +149,8 @@ test('a heavy side impact releases a traffic sedan to skid, roll and settle with
       }
       assert.ok(clearance(car,other)>=0)
     }
-    assert.equal(struck.detached,kmh>45)
+    assert.ok(struck.detached)
+    assert.ok(Math.hypot(other.center.x-origin.x,other.center.z-origin.z)>1)
     assert.ok(other.motion.dents[0].dx<0)
     assert.equal(struck.speed,0)
     assert.equal(struck.rollover.active,false)

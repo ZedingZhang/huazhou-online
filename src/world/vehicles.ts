@@ -1,32 +1,38 @@
 import * as T from 'three'
 import { axleGrade, Motorist, sedan } from '../game/driving.ts'
 import { suspension } from '../game/impact.ts'
+import { pedestrian, knock, riderLanding } from '../game/pedestrian.ts'
+import { StreetImpacts } from '../game/streetImpacts.ts'
 import { conditions } from './air.ts'
 import { clearance, crowds, crossingLimit, overlap, type Footprint, type Pedestrian, type TrafficMotion } from '../game/contact.ts'
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
+import { groundHeight } from '../game/town.ts'
 import { bridgeHeight } from '../game/bridges.ts'
 import { arms, bridgeHead, signalPhase } from '../game/jucheng.ts'
-import { advance, crossroads, pose, safeSpeed, signalColor, startDrive, startsAround, type Drive } from '../game/traffic.ts'
+import { advance, crossroads, pose, rejoin, safeSpeed, signalColor, startDrive, startsAround, type Drive } from '../game/traffic.ts'
 import { type Point, angleDiff, clamp, damp, distance, randomGenerator } from '../game/math.ts'
 import { local } from '../geo/city.ts'
-import { isClear } from '../game/physics.ts'
+import { isClear, roomFor } from '../game/physics.ts'
 import { roadFinish } from './reflections.ts'
 import { model } from './assets.ts'
-import { Chassis } from './chassis.ts'
+import { Chassis, fallenBike } from './chassis.ts'
 import { Bodywork } from './bodywork.ts'
+import { Parking } from './parking.ts'
 import { DetailLevel } from './detail.ts'
 import { Person, scooter } from './people.ts'
 import { footShadow, part } from './geometry.ts'
 import { signUV } from './signs.ts'
 import { vehiclePlates, type VehicleModel } from './numberPlates.ts'
 import type { World } from './builder.ts'
+import type { Progress } from '../game/progress.ts'
 
 type Vehicle=Footprint&{
   car:T.Group,headlamp:T.Vector3,shade:ReturnType<typeof footShadow>,
   motion:TrafficMotion,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
   tails:T.Mesh,indicators?:T.Mesh,bodywork?:Bodywork,chassis?:Chassis,spin:number,steer:number,
   mount?:{near:Scooter,far:T.Group},bus:boolean,rider?:Person,wheels:T.Mesh[],detail:DetailLevel,
+  spill?:Pedestrian,spillShade?:ReturnType<typeof footShadow>,hazard?:T.Mesh
 }
 
 class TrafficLights{
@@ -79,7 +85,7 @@ function build(world:World,id:VehicleModel,i:number,personalCoat?:number):Vehicl
   const bus=id==='city-bus',van=id==='delivery-van',bike=id==='motor-scooter'
   const width=bike?.72:bus?2.55:van?2.04:1.84,long=bike?1.859:bus?12:van?5.95:4.85
   const rider=bike?new Person(0,1,(i+2)%3+1,0,[2,1,5,0][i%4]):undefined
-  const car=rider?rider.root:model(id)
+  const car=rider?new T.Group():model(id)
   const wheels:T.Mesh[]=[]
   const detail=new DetailLevel()
   let mount:Vehicle['mount']
@@ -91,7 +97,7 @@ function build(world:World,id:VehicleModel,i:number,personalCoat?:number):Vehicl
       if(m instanceof T.Mesh&&m.name==='coating'){m.material=m.material.clone();m.material.color.setHex(tint[i])}
     })
     for(const m of bike.children)if(m instanceof T.Mesh)detail.add(m)
-    car.add(bike,mount.near.root)
+    car.add(bike,mount.near.root,rider.root)
     rider.animate(0,.5,{speed:0,ride:true})
   }else for(const child of car.children){
     if(!(child instanceof T.Mesh))continue
@@ -150,30 +156,66 @@ function build(world:World,id:VehicleModel,i:number,personalCoat?:number):Vehicl
   car.add(beam)
   car.visible=shade.visible=false
   world.scene.add(car,shade)
+  const mass=bike?184:bus?11400:van?2870:1530
   return {car,headlamp,rider,mount,shade,wheels,detail,width,long,target:0,lamps,tails,bus,beam,indicators,
     center:car.position,heading:0,spin:0,steer:0,
-    motion:{mass:bike?184:bus?11400:van?2870:1530,speed:0,stopLight:0,
-      motor:id==='family-sedan'?new Motorist():undefined}}
+    motion:{mass,speed:0,stopLight:0,motor:new Motorist(mass)}}
 }
 
 export class Traffic {
   readonly nearby:Footprint[]=[]
   readonly streetUsers:Footprint[]=[]
+  private impacts=new StreetImpacts(this.streetUsers)
+  readonly afterStep=(dt:number,body:Footprint)=>this.impacts.step(dt,conditions.value.z,body)
+  private parking:Parking
+  private scene:T.Scene
+  private actors:Pedestrian[]=[]
   playerBody?:Footprint
   private traffic:Vehicle[]
   get fleet():readonly Vehicle[]{return this.traffic}
   private lights:TrafficLights
   private rnd=randomGenerator(49863)
-  constructor(world:World){
+  constructor(world:World,state?:Progress){
+    this.scene=world.scene
+    this.parking=new Parking(world,state)
     this.lights=new TrafficLights(world)
     this.traffic=models.map((id,i)=>build(world,id,i))
   }
   occupies(p:Point,r:number){
-    return !!this.playerBody&&overlap(p,r,this.playerBody)||this.traffic.some(c=>c.drive&&overlap(p,r,c))
+    if(this.playerBody&&overlap(p,r,this.playerBody))return true
+    for(const v of this.parking.cars)if(overlap(p,r,v))return true
+    return this.traffic.some(c=>c.drive&&(overlap(p,r,c)||c.spill&&overlap(p,r,c.spill)))
+  }
+  private retire(c:Vehicle){
+    c.drive=undefined
+    c.motion.dents=c.motion.bump=undefined
+    c.motion.stopLight=c.motion.speed=0
+    c.car.visible=c.shade.visible=false
+    c.bodywork?.restore()
+    if(c.motion.motor?.detached){
+      c.motion.motor=new Motorist(c.motion.mass)
+      c.chassis?.hide()
+      c.center=c.car.position
+      if(c.motion.mass===1530)c.width=1.84
+      if(c.rider)c.width=.72
+      c.height=undefined;c.shade.material.opacity=.7
+      if(c.hazard)c.hazard.visible=false
+      if(c.rider&&c.spill){
+        if(c.spillShade)c.spillShade.visible=false
+        c.car.add(c.rider.root)
+        c.rider.root.position.set(0,0,0)
+        c.rider.root.rotation.set(0,0,0)
+        c.rider.animate(0,.5,{speed:0,ride:true})
+        c.spill=undefined
+      }
+    }
   }
   populate(p:Point,initial:boolean,q:number,walkers:Pedestrian[]){
     const choices=startsAround(p,initial),rnd=this.rnd
-    if(initial)for(const c of this.traffic)c.drive=undefined
+    if(initial){
+      this.streetUsers.length=this.nearby.length=0
+      for(const c of this.traffic)this.retire(c)
+    }
     if(!choices.length)return
     for(const [i,c] of this.traffic.entries()){
       if(c.drive||q<1&&i>7)continue
@@ -185,7 +227,7 @@ export class Traffic {
         if(!isClear(s,c.width*.557)||distance(p,s)<(initial?13:63))continue
         if(this.traffic.some(u=>u.drive&&distance(s,u.car.position)<(u.long+c.long)*.5+6.4))continue
         const start={width:c.width,long:c.long,center:s,heading:s.a}
-        if(this.playerBody&&clearance(this.playerBody,start)<3)continue
+        if(this.parking.overlaps(start)||this.playerBody&&clearance(this.playerBody,start)<3)continue
         if(!initial&&walkers.some(w=>overlap(w.center,.656,start)))continue
         c.drive=d
         c.target=c.rider?rnd(5.88,7.66):d.lane.rank===3?rnd(8.9,12.75):rnd(5.65,7.49)
@@ -193,66 +235,113 @@ export class Traffic {
         c.heading=c.car.rotation.y=s.a
         c.motion.bump=undefined
         c.motion.dents=undefined
-        c.bodywork?.restore()
-        if(c.motion.motor?.detached){
-          c.motion.motor=new Motorist()
-          c.chassis?.hide()
-          c.center=c.car.position
-          c.width=1.84;c.height=undefined
-          c.shade.material.opacity=.7
-        }
         c.car.rotation.z=c.steer=c.motion.stopLight=0
         c.car.position.set(s.x,.018,s.z)
         break
       }
     }
   }
-  private surroundings:Footprint[]=[]
-  private displaced(c:Vehicle,m:Motorist,p:Point,dt:number,night:number,walkers:Pedestrian[]){
-    const {car,shade,motion}=c
-    // Keep the collision centre separate from the rolling model origin.
-    if(c.center===car.position)c.center={x:car.position.x,z:car.position.z}
-    const objects=this.surroundings
-    objects.length=0
-    if(this.playerBody)objects.push(this.playerBody)
-    if(this.playerBody?.center!==p)objects.push({center:p,width:.82,long:.82,heading:0})
-    for(const actor of walkers)if(distance(actor.center,c.center)<8)objects.push(actor)
-    for(const other of this.traffic){
-      if(other!==c&&other.drive&&distance(other.center,c.center)<15)objects.push(other)
+  private spill(c:Vehicle,m:Motorist){
+    const others=[...this.streetUsers,...this.actors,...this.traffic.filter(v=>v.drive)]
+    if(this.playerBody)others.push(this.playerBody)
+    const landing=riderLanding(c,m.fallAngle,others)
+    if(!landing)return
+    const {p:at,side}=landing
+    const rider=c.rider!,p=rider.root.position
+    this.scene.add(rider.root)
+    if(!c.spillShade){
+      c.spillShade=footShadow(1.26,2.13)
+      this.scene.add(c.spillShade)
     }
-    m.dents=motion.dents
-    if(m.speed||m.yawRate||m.rollover.tipped)m.advance(c,dt,0,0,true,conditions.value.z,objects)
-    motion.dents=m.dents
-    motion.speed=m.velocity
+    p.set(at.x,0,at.z)
+    const w=c.spill=pedestrian(p,c.heading)
+    const v=local({x:0,z:0},c.heading,m.lateral*.62+side*1.83,m.velocity*.82)
+    knock(w,v.x,v.z,{x:Math.cos(c.heading)*side,z:-Math.sin(c.heading)*side},.46)
+  }
+  private displaced(c:Vehicle,m:Motorist,t:number,dt:number,night:number,eye:T.Vector3,q:number){
+    const {car,shade,motion}=c
+    // Keep the collision centre separate from the rotating model origin.
+    if(c.center===car.position)c.center={x:car.position.x,z:car.position.z}
     motion.stopLight=Math.max(0,motion.stopLight-dt)
     const grade=axleGrade(c.center,c.heading,sedan.front,sedan.rear)
+    const slope=-Math.atan(grade.slope)
     car.position.set(c.center.x,grade.height+.015,c.center.z)
-    car.rotation.set(-Math.atan(grade.slope),c.heading,0,'YXZ')
+    car.rotation.set(slope+m.dip,c.heading,m.sway,'YXZ')
     shade.position.set(c.center.x,grade.height+.042,c.center.z)
-    shade.rotation.set(car.rotation.x-Math.PI/2,c.heading,0,'YXZ')
+    shade.rotation.set(slope-Math.PI/2,c.heading,0,'YXZ')
+    c.steer=damp(c.steer,0,4,dt)
     for(const wheel of c.wheels){
-      wheel.rotation.x=m.spin
-      wheel.rotation.y=0
+      wheel.rotation.x=m.spin*sedan.radius/wheel.position.y
+      if(wheel.position.z>0)wheel.rotation.y=c.steer
     }
-    c.detail.update(0,1)
-    c.bodywork??=new Bodywork()
-    c.bodywork.update(car,m.dents)
-    c.chassis??=new Chassis()
-    c.chassis.apply(car,shade,m.rollover,c.bodywork)
-    if(m.rollover.tipped)c.beam.visible=false
-    c.lamps.visible=night>.21
-    c.tails.visible=night>.17||motion.stopLight>0
-    if(c.indicators)c.indicators.visible=false
+    if(c.mount&&c.rider){
+      const {near,far}=c.mount
+      near.root.visible=true;far.visible=false
+      near.update(m.spin*sedan.radius/tyreRadius,c.steer,!m.fallen,m.fallen?0:night)
+      if(m.fallen){
+        fallenBike(car,m.fallAngle)
+      }else{
+        c.rider.setDetail(eye,q,car.position)
+        c.rider.animate(t,dt,{speed:m.speed,ride:true,braking:true,steer:c.steer})
+      }
+    }else{
+      if(c.indicators){
+        if(!c.hazard){c.hazard=c.indicators.clone();car.add(c.hazard)}
+        c.indicators.position.x=c.width*.444
+        c.hazard.position.x=-c.indicators.position.x
+        c.indicators.visible=c.hazard.visible=m.sinceHit>.34&&m.sinceHit%.86<.44
+      }
+      c.detail.update(0,1)
+      c.bodywork??=new Bodywork(m.mass===1530)
+      c.bodywork.update(car,m.dents)
+      if(m.mass===1530){
+        c.chassis??=new Chassis()
+        c.chassis.apply(car,shade,m.rollover,c.bodywork)
+      }
+    }
+    if(m.rollover.tipped||m.fallen)c.beam.visible=false
+    c.lamps.visible=!c.rider&&night>.21
+    c.tails.visible=!c.rider&&(night>.17||motion.stopLight>0)
+    const red=c.tails.material as T.MeshBasicMaterial
+    red.color.setRGB(motion.stopLight>0?2.8:.69,.014,.003)
+  }
+  private resume(c:Vehicle,m:Motorist,d:Drive){
+    if(m.rollover.tipped||m.fallen||m.severity>3.5||m.sinceHit<2.2||m.speed||m.yawRate)return false
+    if(!rejoin(d,c))return false
+    c.center=c.car.position
+    c.motion.motor=new Motorist(c.motion.mass)
+    if(c.hazard)c.hazard.visible=false
+    return true
+  }
+  private addNearby(c:Footprint,p:Point){
     this.streetUsers.push(c)
     if(distance(c.center,p)<c.long*.5+7)this.nearby.push(c)
   }
-  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number,riding:boolean,walkers:Pedestrian[]){
+  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number,riding:boolean,pedestrians:Pedestrian[]){
     const player=this.playerBody
+    this.impacts.finish(dt,conditions.value.z,p,player,riding)
+    this.parking.update(p,q,view==='tower'||view==='aerial')
     this.nearby.length=this.streetUsers.length=0
-    for(const w of walkers){
-      this.streetUsers.push(w)
-      if(distance(p,w.center)<7)this.nearby.push(w)
+    for(const v of this.parking.cars)this.addNearby(v,p)
+    const walkers=this.actors
+    walkers.length=0
+    for(const w of pedestrians)walkers.push(w)
+    for(const c of this.traffic)if(c.drive&&c.rider&&c.motion.motor?.fallen){
+      if(!c.spill)this.spill(c,c.motion.motor)
+      if(!c.spill)continue
+      const w=c.spill,rider=c.rider
+      rider.root.position.y=groundHeight(w.center)+.01+(w.reaction?.lift??0)
+      rider.root.rotation.y=w.heading
+      rider.setDetail(eye,q)
+      rider.animate(t,dt,{speed:0,helmet:true,reaction:w.reaction})
+      const shade=c.spillShade!
+      shade.visible=true
+      shade.position.set(w.center.x,groundHeight(w.center)+.037,w.center.z)
+      shade.rotation.set(-Math.PI/2,w.heading,0,'YXZ')
+      shade.material.opacity=.58/(1+(w.reaction?.lift??0)*2)
+      walkers.push(w)
     }
+    for(const w of walkers)this.addNearby(w,p)
     const safety=riding?.956:.408
     this.lights.update(t)
     for(const [i,c] of this.traffic.entries()){
@@ -260,9 +349,12 @@ export class Traffic {
       a.visible=s.visible=!!d
       if(!d)continue
       const motor=c.motion.motor
-      if(motor?.detached){
-        if(distance(c.center,p)>152){c.drive=undefined;a.visible=s.visible=false}
-        else this.displaced(c,motor,p,dt,night,walkers)
+      if(motor?.detached&&!this.resume(c,motor,d)){
+        if(distance(c.center,p)>152)this.retire(c)
+        else {
+          this.displaced(c,motor,t,dt,night,eye,q)
+          this.addNearby(c,p)
+        }
         continue
       }
       const from=pose(d),range=distance(p,from)
@@ -287,6 +379,11 @@ export class Traffic {
         target=Math.min(target,crossingLimit(c,c.motion.speed,w,conditions.value.z))
         if(!near&&distance(from,w.center)<c.long*.5+2.14)near=true
       }
+      for(const v of this.parking.cars)if(v.motion.motor.detached&&distance(from,v.center)<19){
+        near=obstructed=true
+        const u=Math.abs(Math.cos(c.heading-v.heading)),cross=Math.abs(Math.sin(c.heading-v.heading))
+        brake(v.center,(v.width*u+v.long*cross)*.5,(v.long*u+v.width*cross)*.5,0)
+      }
       for(const [j,v] of this.traffic.entries())if(c!==v&&v.drive){
         const u=Math.abs(Math.cos(a.rotation.y-v.car.rotation.y))
         // Resolve crossing traffic in a stable order to avoid both cars waiting.
@@ -305,7 +402,7 @@ export class Traffic {
         damp(previous,target,target<previous?8.5:1.43,dt)
       // A player can step in from the side during a turn. Reject only an
       // encroaching step, never push the player along with a moving bus.
-      const old=near||bump?{...d}:undefined
+      const old=near||bump||d.merge?{...d}:undefined
       if(!advance(d,c.motion.speed*dt,this.rnd)){c.drive=undefined;a.visible=s.visible=false;continue}
       let pos=pose(d)
       const yaw=a.rotation.y
@@ -313,8 +410,9 @@ export class Traffic {
       if(old){
         const candidate={center:pos,heading:yaw+turn,width:c.width,long:c.long}
         const encroaches=player&&clearance(candidate,player)<.09&&clearance(candidate,player)<clearance(c,player)
-        // Do not pass an impulse on through the next stopped vehicle.
-        const queued=(bump||obstructed)&&this.traffic.some(v=>v!==c&&v.drive&&clearance(candidate,v)<0&&clearance(candidate,v)<clearance(c,v))
+        const blocks=(v:Footprint)=>v!==c&&clearance(candidate,v)<0&&clearance(candidate,v)<clearance(c,v)
+        const queued=(bump||obstructed||old.merge)&&(this.traffic.some(v=>v.drive&&blocks(v))||
+          this.streetUsers.some(v=>v.motion?.parked&&blocks(v))||old.merge&&!roomFor(candidate))
         if(encroaches||queued||crowds(p,safety,c,candidate)||walkers.some(w=>crowds(w.center,.316,c,candidate))){
           c.drive=old;c.motion.speed=0;pos=from;turn=0
         }
@@ -372,7 +470,7 @@ export class Traffic {
       }
       a.visible=s.visible=!blocked&&(view!=='talk'||range>6)&&(view!=='photo'||range>3.5)
       c.detail.update(a.position.distanceTo(eye),q===1?29:19)
-      c.rider?.setDetail(eye,q)
+      c.rider?.setDetail(eye,q,a.position)
       const detailed=!!c.mount?.near.root.visible
       c.lamps.visible=!detailed&&night>.21
       c.tails.visible=!detailed&&(night>.17||c.motion.stopLight>0)

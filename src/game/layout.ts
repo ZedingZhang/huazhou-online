@@ -4,7 +4,7 @@ import { dacheng, gardenBeds, lingxing } from './academy.ts'
 import { marketWalk, pitches, sellerSites } from './marketplaces.ts'
 import { parterres } from './civicGarden.ts'
 import { furnish } from './furnishings.ts'
-import { academyPools, drum, drumIsland, jetty, market, onStreet, orchard, pagoda, pavilion, street, temple, trees } from './town.ts'
+import { academyPools, civicSquare, drum, drumIsland, jetty, market, onStreet, orchard, pagoda, pavilion, street, temple, trees } from './town.ts'
 import { hill, monument, station, pavilions, eastSquare, platform, platformBoards, platformWall, stationTrees, stationTreesZ, stationParking } from './sites.ts'
 import { borders } from './riverside.ts'
 import { arms } from './jucheng.ts'
@@ -84,7 +84,10 @@ export function layout(){
       prop(-121+s*(15.68+i*5.91),-694+60.24,1.891,4.722,1.503,Math.PI*.916)
       prop(-121+s*(15.68+i*5.91),-694+48.292,.693,.694,5.307)
     }
-    for(let i=-2;i<=2;i++)prop(339.4+(43+i*5.4)*s,-1494.5+22.418,1.898,4.653,1.47,.478+s*1.57)
+    for(let i=-2;i<=2;i++){
+      const p=local(civicSquare,civicSquare.a,(43+i*5.4)*s,22.418)
+      prop(p.x,p.z,1.898,4.653,1.47,civicSquare.a+.478+s*1.57)
+    }
   }
   // Exclude the railway bridge from routing even on its dry approaches.
   // Bridge rails also keep the player inside the carriageway at abutments.

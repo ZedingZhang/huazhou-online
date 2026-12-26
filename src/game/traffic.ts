@@ -1,11 +1,13 @@
 import { AreaIndex, local, segments, streets } from '../geo/city.ts'
 import { crossingOn, signalPhase } from './jucheng.ts'
 import { angleDiff, clamp, distance, type Point } from './math.ts'
+import type { Footprint } from './contact.ts'
 
 type Junction=Point&{out:Lane[],incoming:Lane[],signal?:number}
 type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean,signalAt?:number,waitingBox?:boolean}
 type Entry=Point&{lane:Lane,at:number}
-export type Drive={prev?:Lane,lane:Lane,next?:Lane,at:number,bike:boolean}
+type Merge=Point&{yaw:number,metres:number,length:number}
+export type Drive={prev?:Lane,lane:Lane,next?:Lane,at:number,bike:boolean,merge?:Merge}
 export type RoadPose=Point&{a:number}
 const points=new AreaIndex<Junction>(8)
 const entries=new AreaIndex<Entry>(42)
@@ -104,10 +106,37 @@ function corner(a:Lane,b:Lane,d:number,bike:boolean):RoadPose{
   const dz=s*s*(z1-p.z)+2*s*t*(z2-z1)+t*t*(q.z-z2)
   return {x,z,a:Math.atan2(dx,dz)}
 }
-export function pose({lane,prev,next,at,bike}:Drive):RoadPose{
+function lanePose({lane,prev,next,at,bike}:Drive):RoadPose{
   if(prev&&at<ramp(lane))return corner(prev,lane,at,bike)
   if(next&&at>lane.len-ramp(lane))return corner(lane,next,at-lane.len,bike)
   return {...straight(lane,at,bike),a:lane.a}
+}
+
+// Reacquire the lane near the end of a minor skid. Preserve position and
+// yaw exactly on handoff. Fade the offset with distance driven, not time,
+// so waiting at a light cannot pull a stationary car sideways.
+export function rejoin(d:Drive,car:Footprint){
+  const next={...d,merge:undefined}
+  for(let i=0;i<3;i++){
+    const p=lanePose(next)
+    const shift=(car.center.x-p.x)*Math.sin(p.a)+(car.center.z-p.z)*Math.cos(p.a)
+    next.at=clamp(next.at+shift,0,d.lane.len-.01)
+  }
+  const p=lanePose(next),yaw=angleDiff(p.a,car.heading)
+  const offset=distance(car.center,p)
+  if(offset>1.72||Math.abs(yaw)>.6)return false
+  d.at=next.at
+  d.merge={x:car.center.x-p.x,z:car.center.z-p.z,yaw,metres:0,length:Math.max(5,offset*6,car.long)}
+  return true
+}
+export function pose(d:Drive):RoadPose{
+  const p=lanePose(d),m=d.merge
+  if(!m)return p
+  const t=m.metres/m.length,f=1-t*t*(3-2*t)
+  const lateral=m.x*Math.cos(p.a)-m.z*Math.sin(p.a)
+  p.a+=m.yaw*f-Math.atan(6*t*(1-t)*lateral/m.length)
+  p.x+=f*m.x;p.z+=f*m.z
+  return p
 }
 export function advance(d:Drive,meters:number,rnd:()=>number){
   // An outside lane covers more ground on a bend than its center line.
@@ -122,6 +151,11 @@ export function advance(d:Drive,meters:number,rnd:()=>number){
     if(ratio>1.04)meters/=ratio
   }
   d.at+=meters
+  if(d.merge){
+    const metres=d.merge.metres+meters
+    // The traffic solver may roll this step back to yield at a crossing.
+    d.merge=metres>=d.merge.length?undefined:{...d.merge,metres}
+  }
   while(d.at>=d.lane.len){
     if(!d.next)return false
     d.at-=d.lane.len

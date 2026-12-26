@@ -241,7 +241,7 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(fraction:numb
 }
 
 const poolSize=20
-export type Placement={x:number,z:number,y:number,mat:T.Matrix4,tint:T.Color,radius:number,plate?:number}
+export type Placement={x:number,z:number,y:number,mat:T.Matrix4,tint:T.Color,radius:number,plate?:number,released?:boolean}
 export class Props{
   private world:T.Scene
   private bins=new Map<string,AreaIndex<Placement>>()
@@ -260,6 +260,10 @@ export class Props{
     bin.add({x,z,y,mat,tint:new T.Color(tint),radius:r,plate},x,z)
   }
   placements(name:string){return this.bins.get(name)}
+  release(spot:Placement,released:boolean){
+    spot.released=released
+    this.lastX=Infinity
+  }
   active=new Set<Placement>()
   update(p:Point,q:number,high:boolean,plates:T.Material){
     const range=high?0:q===1?24:15
@@ -270,7 +274,7 @@ export class Props{
       const near=bin.within(p.x,p.z,150)
       const veg=/tree|shrub/.test(name)
       const d=(a:Placement)=>(p.x-a.x)**2+(p.z-a.z)**2
-      const ordered=near.filter(a=>d(a)<(veg?Math.min(range*1.6,a.radius):a.radius*(q===1?1:.77))**2)
+      const ordered=near.filter(a=>!a.released&&d(a)<(veg?Math.min(range*1.6,a.radius):a.radius*(q===1?1:.77))**2)
         .sort((a,b)=>d(a)-d(b)).slice(0,veg?q===1?10:6:poolSize)
       if(name==='family-sedan'||name==='motor-scooter'){
         const motor=name==='motor-scooter'
