@@ -1,0 +1,160 @@
+import * as T from 'three'
+import { skyline,sunlight,bakeHeights,distantShadow } from './skyline.ts'
+import { texture } from './assets.ts'
+import { obstacles } from '../game/physics.ts'
+import { type Point } from '../game/math.ts'
+
+const size=768, range=192
+const center={value:new T.Vector2(-1e5,-1e5)}
+const local=document.createElement('canvas')
+local.width=local.height=size
+const map=new T.CanvasTexture(local)
+map.generateMipmaps=false
+map.minFilter=T.LinearFilter
+map.flipY=false
+export const afterDark={value:0}
+
+// The light and ambient occlusion tile follows the camera. Red carries the
+// pools from real street and storefront lights. Green carries contact shadows.
+export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'store'|'stone'|'historic'|'glass'|'actor'='normal'){
+  const before=m.onBeforeCompile
+  m.onBeforeCompile=(s,r)=>{
+    before.call(m,s,r)
+    s.uniforms.streetLight={value:map}
+    s.uniforms.heightField=skyline;s.uniforms.solar=sunlight
+    if(lit==='stone'||lit==='historic'){
+      s.uniforms.masonry={value:texture('concrete_wall_004')}
+      s.fragmentShader='uniform sampler2D masonry;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec3 p=streetPos*.27;
+        vec3 g=abs(normalize(cross(dFdx(p),dFdy(p))));
+        g/=max(.0001,g.x+g.y+g.z);
+        float dust=dot(g,vec3(texture2D(masonry,p.zy).g,texture2D(masonry,p.xz).g,texture2D(masonry,p.xy).g));
+        float aggregate=texture2D(masonry,(p.xy+p.zz)*4.77).r;
+        diffuseColor.rgb*=clamp(.334+1.87*dust+.724*aggregate,.336,1.287);
+      `)
+    }
+    s.uniforms.lightCenter=center;s.uniforms.dark=afterDark
+    s.vertexShader='varying vec3 streetPos;\n'+s.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      streetPos=(modelMatrix*vec4(transformed,1.)).xyz;
+    `)
+    s.fragmentShader='varying vec3 streetPos;uniform sampler2D streetLight,heightField;uniform vec3 solar;uniform vec2 lightCenter;uniform float dark;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      ${distantShadow}
+      vec2 lightUV=(streetPos.xz-lightCenter)/${range}.0+.5;
+      vec2 info=texture2D(streetLight,clamp(lightUV,0.,1.)).rg;
+      info*=1.-smoothstep(.435,.498,max(abs(lightUV.x-.5),abs(lightUV.y-.5)));
+      outgoingLight*=1.-.64*info.g*(1.-smoothstep(.02,1.85,streetPos.y));
+      float falloff=1.-smoothstep(1.55,8.,streetPos.y);
+      outgoingLight+=info.r*vec3(.96,.621,.325)*dark*falloff*diffuseColor.rgb;
+      ${lit==='actor'?`
+      // Let overhead street lamps outline hands, hair and faces at night.
+      float upwards=max(0.,inverseTransformDirection(normal,viewMatrix).y);
+      outgoingLight+=dark*diffuseColor.rgb*vec3(.936,.742,.543)
+        *(.037+.43*upwards*info.r);
+      `:lit==='historic'?`
+      float h=streetPos.y;
+      float tower=step(900.,streetPos.x);
+      float archLight=smoothstep(.2,5.,h)*(.315+.35*pow(sin(h*1.23+.64),2.));
+      float tier=fract((h-2.126)/4.344);
+      float eaves=.276+.839*smoothstep(.16,.783,tier)+.198*pow(cos(h*.764),2.);
+      float light=mix(archLight,eaves*smoothstep(.6,4.,h),tower);
+      outgoingLight+=light*dark*diffuseColor.rgb*vec3(1.,.522,.221);
+      `:lit==='glass'?`
+      vec3 unit=floor((streetPos-vec3(1.,.2,1.))*vec3(.258,.288,.258));
+      float occupied=step(.61,fract(sin(dot(unit,vec3(17.25,3.772,13.1)))*585.151));
+      vec3 glow=mix(vec3(.9,.668,.321),vec3(.396,.572,.752),step(.78,fract(dot(unit,vec3(.153,.917,.447)))));
+      outgoingLight+=dark*glow*(.019+.438*occupied)*(.29+3.6*diffuseColor.g);
+      `:lit==='windows'?`
+      vec3 block=floor(streetPos*vec3(.2,.3195,.2));
+      float occupied=step(.709,fract(sin(dot(block,vec3(17.,1.23,6.4)))*298.994));
+      vec2 moduleUV=fract(vMapUv*4.);
+      float windowMask=smoothstep(.07,.132,moduleUV.y)*(1.-smoothstep(.804,.869,moduleUV.y));
+      windowMask*=smoothstep(.053,.132,moduleUV.x)*(1.-smoothstep(.857,.935,moduleUV.x));
+      float lumen=occupied*windowMask*max(0.,.128-diffuseColor.g)*smoothstep(.001,.029,diffuseColor.g)*1.75;
+      outgoingLight+=dark*lumen*vec3(.98,.66,.39);
+      `:lit==='store'?'outgoingLight+=dark*diffuseColor.rgb*vec3(.82,.74,.61);':''}
+      #include <opaque_fragment>
+    `)
+  }
+  m.customProgramCacheKey=()=>before.toString()+lit
+  return m
+}
+
+export class Lights {
+  private sources:{x:number,z:number,r:number,k:number}[]=[]
+  private dots:number[]=[]
+  private points?:T.Points
+  private screen={value:720}
+  source(p:T.Vector3,radius:number,power:number,glow:number) {
+    if(glow>0)this.dots.push(p.x,p.y,p.z,glow)
+    this.sources.push({x:p.x,z:p.z,r:radius,k:power})
+  }
+  finish(scene:T.Scene){
+    bakeHeights()
+    const g=new T.BufferGeometry(),b=new T.InterleavedBuffer(new Float32Array(this.dots),4)
+    g.setAttribute('position',new T.InterleavedBufferAttribute(b,3,0))
+    g.setAttribute('diameter',new T.InterleavedBufferAttribute(b,1,3))
+    const m=new T.ShaderMaterial({
+      uniforms:{screenSize:this.screen,dark:afterDark},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+      vertexShader:`
+        attribute float diameter; uniform float screenSize; varying float fade;
+        void main(){
+          vec4 v=modelViewMatrix*vec4(position,1.);
+          v.z+=.18;
+          gl_Position=projectionMatrix*v;
+          gl_PointSize=clamp(screenSize*diameter/max(-v.z,.4),3.,240.);
+          fade=1.-smoothstep(264.,589.,-v.z);
+        }`,
+      fragmentShader:`
+        uniform float dark; varying float fade;
+        void main(){
+          float d=length(gl_PointCoord-.5)*2.;
+          float alpha=pow(max(1.-d,0.),3.)*.58+exp(-d*16.)*1.15;
+          gl_FragColor=vec4(1.,.765,.475,dark*alpha*fade);
+        }`
+    })
+    this.points=new T.Points(g,m)
+    this.points.renderOrder=6
+    scene.add(this.points)
+  }
+  update(p:Point,night:number){
+    this.screen.value=innerHeight*Math.min(1.5,devicePixelRatio)
+    afterDark.value=night
+    if(this.points)this.points.visible=night>.008
+    const at=center.value
+    if(Math.abs(p.x-at.x)<24&&Math.abs(p.z-at.y)<24)return
+    at.set(Math.round(p.x),Math.round(p.z))
+    const ctx=local.getContext('2d')!,s=size/range
+    ctx.resetTransform()
+    ctx.fillStyle='#000';ctx.fillRect(0,0,size,size)
+    ctx.setTransform(s,0,0,s,size/2-at.x*s,size/2-at.y*s)
+    ctx.lineJoin='round'
+    const minX=at.x-range*.51,maxX=at.x+range*.51,minZ=at.y-range*.51,maxZ=at.y+range*.51
+    for(const o of obstacles){
+      if(o.kind==='water'||o.base>0||o.x2<minX||o.z2<minZ||o.x1>maxX||o.z1>maxZ)continue
+      const p=o.p
+      ctx.beginPath();ctx.moveTo(p[0],p[1])
+      for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1])
+      ctx.closePath()
+      const rad=o.kind==='wall'?2.8:.91
+      for(let i=6;i>=1;i--){
+        ctx.lineWidth=i*rad*.34
+        ctx.strokeStyle='rgba(0,243,0,'+(.03*(7-i)**1.21)+')'
+        ctx.stroke()
+      }
+      ctx.fillStyle='#00cb00';ctx.fill()
+    }
+    ctx.globalCompositeOperation='lighter'
+    for(const {x,z,r,k} of this.sources){
+      if(x<minX-r||x>maxX+r||z<minZ-r||z>maxZ+r)continue
+      const grad=ctx.createRadialGradient(x,z,0,x,z,r)
+      grad.addColorStop(0,'rgba(255,0,0,'+k+')')
+      grad.addColorStop(.5,'rgba(255,0,0,'+k*.41+')')
+      grad.addColorStop(1,'rgba(255,0,0,0)')
+      ctx.fillStyle=grad;ctx.fillRect(x-r,z-r,r*2,r*2)
+    }
+    ctx.globalCompositeOperation='source-over'
+    map.needsUpdate=true
+  }
+}

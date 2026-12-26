@@ -1,0 +1,5 @@
+numpy==2.3.5
+Pillow==13.0.0
+pyarrow==21.0.0
+shapely==2.1.2
+duckdb==1.4.3

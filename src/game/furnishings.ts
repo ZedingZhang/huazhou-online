@@ -1,0 +1,103 @@
+import { along, local, nearestRoad, streets } from '../geo/city.ts'
+import { type Point, distance, randomGenerator } from './math.ts'
+import { isClear, prop } from './physics.ts'
+import { street, drum, places, cats, type Place, approach, hotel, civicSquare, orchard, pagoda } from './town.ts'
+import { station } from './sites.ts'
+
+export type Item=Point&{name:string,a:number,k:number,r:number,tint:number,road?:string}
+export const furnishings:Item[]=[]
+const avoid=[...Object.values(places),...Object.keys(places).map(k=>approach(k as Place)),...cats]
+const colors=[0x7e8991,0x878686,0xf7f3e8,0xf0ece2,0x5a5653,0xc3cccc]
+const bikes=[0x98adae,0xfcebd7,0x4e5763,0x713b38,0xe9f0ee,0x48565b]
+function free(p:Point,r:number){
+  return isClear(p,r)&&nearestRoad(p).distance>.336&&!avoid.some(a=>distance(a,p)<r+3.8)
+}
+function fits(p:Point,angle:number,width:number,depth:number){
+  if(!free(p,.42))return false
+  for(const x of [-.5,0,.5])for(const z of [-.5,0,.5]){
+    const e=local(p,angle,width*x,depth*z)
+    if(!isClear(e,.194)||nearestRoad(e).distance<.116)return false
+  }
+  return true
+}
+function place(name:string,p:Point,a:number,k:number,r:number,w:number,d:number,h:number,tint=0xffffff,road?:string){
+  furnishings.push({name,...p,a,k,r,tint,road})
+  prop(p.x,p.z,w*k,d*k,h*k,a)
+}
+export function furnish(){
+  furnishings.length=0
+  const rnd=randomGenerator(71245)
+  const streetside=randomGenerator(79201)
+  for(const [id,road,rank,width,one,bridge,path] of streets){
+    if(bridge||id===1396734522)continue
+    const major=rank===3
+    const exclude=(p:Point)=>distance(p,street)<39||distance(p,drum)<19||distance(p,station)<37||
+      distance(p,hotel)<94||distance(p,civicSquare)<51||distance(p,orchard)<54||distance(p,pagoda)<33
+    let i=0
+    if(rank===1&&road&&width>=2.56){
+      // In residential lanes the space between the wall and carriageway
+      // is narrow. Keep poles on the verge and park bikes along the kerb.
+      along(path,28.39,10.09,(x,z,a)=>{
+        if(exclude({x,z}))return
+        const side=++i%2===1?-1:1
+        for(const s of [side,-side]){
+          const p=local({x,z},a,s*(width+.552),0)
+          if(!free(p,.216))continue
+          place('city-street-lamp',p,a-s*Math.PI/2,.642,78,.36,.36,9.1)
+          break
+        }
+      })
+      along(path,18.5,4.81,(x,z,a)=>{
+        if(exclude({x,z})||streetside()<.21)return
+        const s=streetside()<.5?-1:1
+        const p=local({x,z},a,s*(width+.664),0)
+        const yaw=a+(s<0?Math.PI:0)+streetside(-.155,.155)
+        if(!fits(p,yaw,.713,1.96))return
+        if(streetside()<.29)place('city-bicycle',p,yaw,1,51,.608,1.747,1.19)
+        else place('motor-scooter',p,yaw,.98,61,.71,1.872,1.206,bikes[Math.floor(streetside(0,bikes.length))])
+      })
+      continue
+    }
+    if(rank!==3&&rank!==2)continue
+    along(path,major?32.84:39.3,13,(x,z,a)=>{
+      const s=one?-1:(++i%2?1:-1)
+      const p=local({x,z},a,s*(width+1.041),0)
+      if(exclude(p)||!free(p,.467))return
+      const scale=major?1:.821
+      place('city-street-lamp',p,a-s*Math.PI/2,scale,144,.37,.37,9.1)
+      if(major&&rnd()<.113){
+        const stop=local(p,a,s*.42,8.946)
+        if(fits(stop,a,4.94,1.86))place('glass-bus-shelter',stop,a-s*Math.PI/2,1,101,4.66,1.68,2.5)
+      }
+    })
+    if(road)along(path,186.91,18.14,(x,z,a)=>{
+      for(const side of one?[-1]:[-1,1]){
+        const p=local({x,z},a,side*(width+1.051),0)
+        if(exclude(p)||!free(p,.753))continue
+        place('nameplate',p,a-side*Math.PI/2,1,117,.15,.15,3.08,0xffffff,road)
+        break
+      }
+    })
+    along(path,14.37,6.31,(x,z,a)=>{
+      if(exclude({x,z})||rnd()<(major?.48:.33))return
+      const side=one?-1:rnd()<.5?1:-1
+      const p=local({x,z},a,side*(width+1.47),0)
+      const tow=side===1?Math.PI:0
+      const yaw=a+tow
+      const choice=rnd()
+      if(choice<.409){
+        const k=rnd(.908,1.009)
+        if(fits(p,a,2.224,5.41))place('family-sedan',p,yaw+rnd(-.049,.049),k,99,1.919,4.9,1.53,colors[Math.floor(rnd()*colors.length)])
+      }else if(choice<.863){
+        const n=1+Math.floor(rnd()*3.82)
+        for(let j=0;j<n;j++){
+          const q=local(p,a,0,(j-.5*n)*1.052)
+          const angle=a-side*rnd(.911,1.646)
+          if(!fits(q,angle,.744,1.989))continue
+          if(rnd()<.15)place('city-bicycle',q,angle,1,59,.608,1.747,1.19)
+          else place('motor-scooter',q,angle,rnd(.941,1.022),64,.693,1.862,1.206,bikes[Math.floor(rnd()*bikes.length)])
+        }
+      }else if(free(p,.594))place('street-recycling-bin',p,a-side*1.571,1,47,.54,.43,.94)
+    })
+  }
+}

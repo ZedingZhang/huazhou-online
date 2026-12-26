@@ -1,0 +1,44 @@
+import { copyright, credits, ccby, license, derivedMap } from '../geo/attribution.ts'
+import { button } from './pages.ts'
+import notice from '../../NOTICE.md?raw'
+import software from '../../LICENSE?raw'
+import creative from '../../LICENSES/CC-BY-NC-4.0.txt?raw'
+import database from '../../LICENSES/ODbL-1.0.txt?raw'
+import assets from '../../docs/素材来源.md?raw'
+import engine from '../assets/engine-licenses.txt?raw'
+import font from '../assets/font-license.txt?raw'
+
+const link=(name:string,url:string)=>`<a target="_blank" rel="noopener noreferrer" href="${url}">${name}</a>`
+export function sources(){
+  const item=(n:number)=>link(copyright[n][0],copyright[n][1])
+  return `<div class="sources-body">
+    <h3>从中山路出发</h3>
+    <p>向北沿骑楼走到鼓楼，顺着民主路过罗江，到北岸看两江交汇。想坐在江边等天黑，可以去东堤的鉴江水秀观景点。</p>
+    <h4>城区地图</h4>
+    <p>可探索区域东西 4.82 公里，南北 4.92 公里。道路、河岸与铁路沿公开地图绘制。按外接框中心计，区域内有 12,390 个经裁切的参考建筑轮廓。另估算了 5,734 个临街轮廓和 10,332 个街区内部住宅轮廓。后者参考了建筑高度和地表分类栅格。</p>
+    <p>地图上深灰表示参考轮廓，较浅的两种灰色表示补建，褐色表示单独建模的地标。点「隐藏补建」可以只看参考轮廓，三维场景保持原样。点选建筑查看轮廓来源与估算层数。可搜索路名和 WGS 84 经纬度，例如 110.62749, 21.65611。航拍保留选点坐标，地面导航会避开楼房与江水。</p>
+    <p>地标参考照片重建，楼高、坡度、立面及部分绿地为估算。商铺、体验园、人物、列车班次和水秀时间均为游戏设定。请勿用于现实导航。</p>
+    <h4>非商业使用</h4>
+    <p>${link('化州漫游 · ZedingZhang','https://github.com/ZedingZhang/huazhou-online')} 的原创代码采用 ${link('PolyForm Noncommercial 1.0.0','https://polyformproject.org/licenses/noncommercial/1.0.0')}，原创美术、音频与文字采用 ${link('CC BY-NC 4.0','https://creativecommons.org/licenses/by-nc/4.0/')}。商业用途需另行授权。地图数据库和第三方资源沿用各自许可。</p>
+    <h4>地理数据与许可</h4>
+    <p>${item(0)}，${item(1)}。道路、水系和建筑经过投影、裁切、简化及补绘，衍生数据库按 ${link('ODbL 1.0',license)} 提供。</p>
+    <p>${item(2)}，${item(3)}，${item(4)}。上述素材按 ${link('CC BY 4.0',ccby)} 署名，已裁切、重采样并用于楼高估算和地表混合。</p>
+    <small>${credits[0]}</small>
+    <small>${item(5)} · ${credits[1]}</small>
+    ${button('export-map','导出地图数据 · JSON','sub')}
+    <h4>模型、材质和声音</h4>
+    <p>人物与猫来自 ${link('Grab3D','https://grab3d.com/') }，车辆、植物和街道设施来自 ${link('Tevy','https://tevy.dev/')}，街面与天空来自 ${link('Poly Haven','https://polyhaven.com/')}，均使用 CC0 素材。石狮采用 yoko3d 的 ${link('Lion Guardian','https://doi.org/10.5281/zenodo.10240557')}，经减面、缩放与材质替换，按 ${link('CC BY 4.0',ccby)} 署名。</p>
+    <p>商铺与住宅等局部材质使用图像生成工具制作。环境采样与配乐使用 Sound 生成。引擎为 Three.js，模型解码器为 meshoptimizer，题字使用马善政楷体子集。</p>
+    ${button('licenses','查看完整许可与资源清单','sub')}
+    ${button('menu','返回菜单','text-btn',true)}
+  </div>`
+}
+export function exportMap(){
+  const url=URL.createObjectURL(new Blob([derivedMap()],{type:'application/json;charset=utf-8'}))
+  const a=document.createElement('a')
+  a.href=url;a.download='化州城区-游戏地理数据-ODbL.json'
+  document.body.appendChild(a);a.click();a.remove()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+
+export function fullLicenses(){return [notice,assets,software,creative,database,engine,font].join('\n\n')}

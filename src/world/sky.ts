@@ -1,0 +1,179 @@
+import * as T from 'three'
+import { clamp, mix, TAU, type Point } from '../game/math.ts'
+import { hill } from '../game/sites.ts'
+import { distanceToBank } from '../geo/city.ts'
+import { sunlight } from './skyline.ts'
+import { texture } from './assets.ts'
+
+const skyShader=`
+varying vec3 ray;
+uniform sampler2D morning, golden, midnight;
+uniform float clock, sunset, night;
+uniform vec3 sun, haze;
+void main(){
+  vec3 d=normalize(ray);
+  vec2 uv=vec2(atan(d.z,d.x)/6.283185+.5+clock*.00023,asin(clamp(d.y,-1.,1.))/3.141593+.5);
+  vec3 c=mix(textureLod(morning,uv,0.).rgb,textureLod(golden,uv,0.).rgb,sunset);
+  c=mix(c,textureLod(midnight,uv,0.).rgb,night);
+  c=mix(haze,c,smoothstep(.004,.21,d.y)*.965);
+  c+=pow(max(0.,dot(d,sun)),256.)*(1.-night)*vec3(.97,.81,.59);
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`
+const waterShader=`
+varying vec3 point;
+varying vec4 lookup;
+uniform float clock,night,show,aerialFog;
+uniform sampler2D reflection;
+uniform vec3 haze,sun;
+float hash(vec2 p){
+  vec3 h=fract(vec3(p.xyx)*.1031);
+  h+=dot(h,h.yzx+33.33);
+  return fract((h.x+h.y)*h.z);
+}
+float noise(vec2 p){
+  vec2 a=floor(p),b=fract(p);
+  b=b*b*(3.-2.*b);
+  return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);
+}
+void main(){
+  vec3 view=normalize(cameraPosition-point);
+  float dist=length(cameraPosition-point);
+  vec2 p=point.xz;
+  vec2 drift=vec2(clock*.46,clock*.29);
+  vec2 waves=vec2(noise(p*vec2(.61,3.84)+drift),noise(p*vec2(2.73,.49)-drift))-.5;
+  waves+=.58*(vec2(noise(p*vec2(1.4,8.2)-drift),noise(p*vec2(4.6,1.39)+drift))-.5);
+  vec3 norm=normalize(vec3(waves.x*.194,1.,waves.y*.138));
+  vec2 uv=lookup.xy/lookup.w*.5+.5;
+  vec3 mirror=texture2D(reflection,clamp(uv+waves*vec2(.021,.052),.002,.998)).rgb;
+  float fres=.11+.75*pow(1.-max(0.,dot(view,norm)),3.);
+  float sunSpot=pow(max(0.,dot(reflect(-sun,norm),view)),420.)*(1.-night);
+  vec3 surface=mix(vec3(.052,.128,.115),vec3(.009,.018,.032),night);
+  surface*=(1.+.25*waves.y+.105*waves.x);
+  vec3 c=mix(surface,mirror,fres)+vec3(1.,.87,.61)*sunSpot;
+  if(show>.5){
+    vec2 delta=p-vec2(-47.,-496.);
+    vec2 eye=normalize(view.xz);
+    float across=dot(delta,vec2(eye.y,-eye.x))+waves.x*11.;
+    float along=dot(delta,eye);
+    float fleck=smoothstep(-.17,.46,waves.y+.55*waves.x);
+    float fall=smoothstep(-28.,4.,along)*(1.-smoothstep(36.,213.,along));
+    float bands=exp(-abs(across)*.19)+.412*exp(-across*across*.00043);
+    float k=.5+.5*sin(clock*.317+.059*across);
+    vec3 reflectionColor=mix(vec3(.06,.47,1.),vec3(1.,.38,.176),smoothstep(.31,.78,k));
+    c+=reflectionColor*bands*fall*fleck*fleck*.454;
+  }
+  float mist=mix(1.-exp(-dist*dist*.0000054),smoothstep(184.,879.,dist),aerialFog);
+  c=mix(c,haze,mist);
+  gl_FragColor=vec4(c,1.);
+  #include <colorspace_fragment>
+}`
+const ca=new T.Color(),cb=new T.Color()
+function tint(t:T.Color,d:number,s:number,n:number,f:number,k:number){t.setHex(d).lerp(ca.setHex(s),f).lerp(cb.setHex(n),k)}
+export const level=-2.64
+export class Sky {
+  private hemi=new T.HemisphereLight()
+  private key=new T.DirectionalLight()
+  private fog=new T.FogExp2(0xc9dce2,.00389)
+  private overheadFog=new T.Fog(0xc9dce2,184,879)
+  private u={aerialFog:{value:0},show:{value:0},clock:{value:0},night:{value:0},sunset:{value:0},sun:sunlight,haze:{value:this.fog.color}}
+  private mirror=new T.WebGLRenderTarget(640,360,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+  private cam=new T.PerspectiveCamera()
+  private look=new T.Vector3()
+  private matrix=new T.Matrix4()
+  private river=new T.Mesh(new T.PlaneGeometry(7600,7600),new T.ShaderMaterial({
+    uniforms:{...this.u,reflection:{value:this.mirror.texture},mirrorMatrix:{value:this.matrix}},
+    vertexShader:`
+      varying vec3 point;varying vec4 lookup;uniform mat4 mirrorMatrix;
+      void main(){
+        vec4 pos=modelMatrix*vec4(position,1.);
+        point=pos.xyz;lookup=mirrorMatrix*pos;gl_Position=projectionMatrix*viewMatrix*pos;
+      }`,
+    fragmentShader:waterShader,side:T.DoubleSide
+  }))
+  private lastReflect=-5
+  private environment:T.Scene
+  night=0
+  constructor(scene:T.Scene){
+    scene.fog=this.fog;this.environment=scene
+    const day=texture('day'),dusk=texture('sunset'),dark=texture('night')
+    day.wrapS=dusk.wrapS=dark.wrapS=T.RepeatWrapping
+    scene.environment=day.clone()
+    scene.environment.mapping=T.EquirectangularReflectionMapping
+    scene.environment.needsUpdate=true
+    const dome=new T.Mesh(new T.SphereGeometry(800,48,30),new T.ShaderMaterial({
+      side:T.BackSide,depthWrite:false,uniforms:{...this.u,morning:{value:day},golden:{value:dusk},midnight:{value:dark}},
+      vertexShader:`varying vec3 ray;
+        void main(){ray=position;gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.);gl_Position.z=gl_Position.w;}`,
+      fragmentShader:skyShader,
+    }))
+    dome.frustumCulled=false
+    dome.renderOrder=15
+    this.river.position.set(0,level,0)
+    this.river.rotation.x=-Math.PI/2
+    this.river.renderOrder=12
+    this.key.castShadow=true
+    const sh=this.key.shadow
+    sh.mapSize.set(2048,2048)
+    sh.camera.left=-36;sh.camera.right=36;sh.camera.top=36;sh.camera.bottom=-36
+    sh.camera.near=.1;sh.camera.far=210
+    sh.camera.updateProjectionMatrix()
+    sh.bias=-.000117;sh.normalBias=.031;sh.radius=1.6
+    scene.add(this.hemi,this.key,this.key.target,dome,this.river)
+  }
+  update(t:number,hour:number,p:Point,high=false,show=false,aerial=false) {
+    const a=(hour-6.15)*TAU/24,h=Math.sin(a)
+    const k=this.night=clamp((.039-h)*4.3)
+    const f=clamp(1-Math.abs(h)*2.02)**1.36
+    this.u.aerialFog.value=Number(aerial)
+    this.environment.fog=aerial?this.overheadFog:this.fog
+    this.u.show.value=show?1:0
+    this.u.clock.value=t;this.u.night.value=k;this.u.sunset.value=f
+    this.u.sun.value.set(Math.cos(a)*.88,.155+Math.abs(h)*1.015,.53).normalize()
+    this.key.target.position.set(Math.round(p.x),Math.round(hill(p.x,p.z)),Math.round(p.z))
+    // At street level reserve the shadow map for kerbs and pedestrians. An
+    // elevated camera needs the silhouettes of entire blocks on the ground.
+    const sh=this.key.shadow,radius=aerial?457:high?182:36
+    if(sh.camera.right!==radius){
+      const c=sh.camera
+      c.left=c.bottom=-radius;c.right=c.top=radius
+      c.far=radius*3+102
+      sh.normalBias=radius*.000738+.0045
+      c.updateProjectionMatrix()
+    }
+    this.key.position.copy(this.u.sun.value).multiplyScalar(1.5*radius+40).add(this.key.target.position)
+    this.key.intensity=mix(2.92,.23,k)-.72*f*(1-k)
+    this.hemi.intensity=mix(1.93,.61,k)-.16*f*(1-k)
+    this.environment.environmentIntensity=mix(.47,.045,k)
+    tint(this.key.color,0xffeed6,0xffab6b,0x91a7c5,f,k)
+    tint(this.hemi.color,0xddeaff,0xffdec2,0x91aacd,f,k)
+    tint(this.hemi.groundColor,0xf4e9d7,0xd69e80,0x947560,f,k)
+    tint(this.fog.color,0xcbdbe4,0xe8b391,0x20334e,f,k)
+    this.overheadFog.color.copy(this.fog.color)
+    this.fog.density=high?.00193+k*.00005:.00254+k*.00009
+  }
+  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,t:number,q:number) {
+    if(t-this.lastReflect<(q===1?.078:.23))return
+    const eye=camera.position
+    if(distanceToBank(eye,true)>(eye.y>105?370:152)&&this.lastReflect>0)return
+    this.lastReflect=t
+    const c=this.cam
+    camera.getWorldDirection(this.look)
+    c.position.copy(eye);c.position.y=level*2-eye.y
+    this.look.y*=-1
+    c.up.set(0,-1,0)
+    c.lookAt(this.look.add(c.position))
+    c.projectionMatrix.copy(camera.projectionMatrix)
+    c.updateMatrixWorld()
+    this.matrix.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
+    this.river.visible=false
+    const update=renderer.shadowMap.autoUpdate
+    renderer.shadowMap.autoUpdate=false
+    const last=renderer.getRenderTarget()
+    renderer.setRenderTarget(this.mirror)
+    renderer.render(scene,c)
+    renderer.setRenderTarget(last)
+    renderer.shadowMap.autoUpdate=update
+    this.river.visible=true
+  }
+}

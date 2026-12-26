@@ -1,0 +1,194 @@
+import * as T from 'three'
+import { bridgeHeight } from '../game/bridges.ts'
+import { advance, crossroads, pose, safeSpeed, signalColor, startDrive, startsAround, type Drive } from '../game/traffic.ts'
+import { type Point, angleDiff, clamp, damp, distance, randomGenerator } from '../game/math.ts'
+import { local } from '../geo/city.ts'
+import { isClear } from '../game/physics.ts'
+import { roadFinish } from './reflections.ts'
+import { model } from './assets.ts'
+import { Person, scooter } from './people.ts'
+import { footShadow, part } from './geometry.ts'
+import { signUV } from './signs.ts'
+import type { World } from './builder.ts'
+
+type Vehicle={
+  car:T.Group,shade:ReturnType<typeof footShadow>,width:number,long:number,
+  speed:number,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
+  bus:boolean,rider?:Person,wheels:T.Mesh[],
+}
+
+class TrafficLights{
+  private lights:{a:number,p:number,start:number}[]=[]
+  private signals=new T.InstancedMesh(new T.CircleGeometry(.157,16),new T.MeshBasicMaterial(),crossroads.length*36)
+  private palette=[0xfa280b,0xfead0a,0x27ff95,0x24272a].map(x=>new T.Color(x))
+  private previous=-1
+  constructor(world:World){
+    let i=0
+    for(const n of crossroads)for(const l of n.incoming){
+      const a=l.a+Math.PI
+      const q=local(n,l.a,l.r+1.16,10.86)
+      if(!isClear(q,.515))continue
+      world.props.add('traffic-signal-mast',q.x,q.z,a,1,135)
+      this.lights.push({a:l.a,p:n.signal!,start:i})
+      for(const side of [0,1])for(let k=0;k<3;k++){
+        const p=local(q,a,3.25+side*2.2,.149)
+        this.signals.setMatrixAt(i++,new T.Matrix4().makeRotationY(a).setPosition(p.x,5.432+side*.092-k*.33,p.z))
+      }
+    }
+    this.signals.count=i
+    world.scene.add(this.signals)
+  }
+  update(t:number){
+    if(t-this.previous<.11)return
+    this.previous=t
+    for(const {a,p,start} of this.lights){
+      const on=signalColor(t,p,a),k=on==='green'?2:on==='amber'?1:0
+      for(let i=0;i<6;i++)this.signals.setColorAt(start+i,this.palette[i%3===k?k:3])
+    }
+    if(this.signals.instanceColor)this.signals.instanceColor.needsUpdate=true
+  }
+}
+
+const models=['motor-scooter','family-sedan','city-bus','motor-scooter','delivery-van','family-sedan','family-sedan',
+  'motor-scooter','family-sedan','delivery-van','family-sedan','family-sedan','motor-scooter','family-sedan']
+const tint=[0x655650,0xd8dbdb,0xb2b7bd,0x8badaf,0x8b3429,0x3c4952,0xbbb7af,0xc6c6c7,0xf0efec,0x576169,0x243443,0x892f32,0x838480,0x889199]
+function build(world:World,id:string,i:number):Vehicle{
+  const bus=id==='city-bus',van=id==='delivery-van',bike=id==='motor-scooter'
+  const width=bike?.72:bus?2.55:van?2.04:1.84,long=bike?1.859:bus?12:van?5.95:4.85
+  const rider=bike?new Person(0,1,(i+2)%3+1,0,[2,1,5,0][i%4]):undefined
+  const car=rider?rider.root:model(id)
+  const wheels:T.Mesh[]=[]
+  if(rider){
+    const bike=scooter()
+    bike.traverse(m=>{
+      if(m instanceof T.Mesh&&m.name==='coating'){m.material=m.material.clone();m.material.color.setHex(tint[i])}
+    })
+    car.add(bike)
+    rider.animate(0,.5,{speed:0,ride:true})
+  }else for(const child of car.children){
+    if(!(child instanceof T.Mesh))continue
+    if(child.name==='axle'){
+      const g=child.geometry as T.BufferGeometry
+      g.computeBoundingBox()
+      g.boundingBox!.getCenter(child.position)
+      child.geometry=g.clone().translate(-child.position.x,-child.position.y,-child.position.z)
+      wheels.push(child)
+    }
+    if(child.name!=='coating')continue
+    child.material=child.material.clone()
+    roadFinish(child.material,false)
+    if(!bus&&!van){
+      if(i!==5){child.material.color.setHex(tint[i]);child.material.map=null}
+    }else if(van)child.material.color.setHex(i%2===1?0x737e87:0xadada9)
+  }
+  const face=bus?.813:van?.926:.759
+  const lamps=part(car,0,0,0,b=>{
+    if(bike){
+      b.oval(0,1.101,.376,.051,.05,.019,0xfff6e1)
+      b.box(0,.71,-.819,.164,.043,.044,0xff2c1f)
+    }else for(const s of [-1,1]){
+      b.box(width*.366*s,face,bus?5.973:van?2.858:2.331,bus?.46:.308,.056,.089,0xffefd0)
+      b.box((bus?1.21:van?.935:.71)*s,bus?.997:van?1.02:.96,-long*.492,van?.114:.291,van?.514:.071,.073,0xfa2217)
+    }
+  },new T.MeshBasicMaterial({vertexColors:true}))
+  if(!bike)part(car,0,0,0,b=>{
+    const name=['粤  K · 63D91','粤  K · 92F26','粤  K · 6B719','粤  K · 509L2'][i%4]
+    for(const s of [-1,1])b.plane(0,van?.516:.465,(long*.5+.008)*s,.446,.14,0xffffff,s===1?0:Math.PI,0,signUV(name))
+    if(bus)b.plane(0,2.615,6.019,1.81,.239,0xfeedd0,0,0,signUV('化州站  ⇄  河西'))
+  },world.m.signs)
+  const shade=footShadow(width*1.96,long*1.58)
+  shade.material.opacity=.7;shade.rotation.order='YXZ'
+  const beam=footShadow(bike?2.2:4.93,bike?6.78:9.09)
+  beam.material.color.setHex(0xffebcd)
+  beam.material.blending=T.AdditiveBlending
+  beam.position.set(0,.048,long*.46+(bike?2:3.66))
+  car.add(beam)
+  car.visible=shade.visible=false
+  world.scene.add(car,shade)
+  return {car,rider,shade,wheels,width,long,speed:0,target:0,lamps,bus,beam}
+}
+
+export class Traffic {
+  private traffic:Vehicle[]
+  private lights:TrafficLights
+  private rnd=randomGenerator(49863)
+  constructor(world:World){
+    this.lights=new TrafficLights(world)
+    this.traffic=models.map((id,i)=>build(world,id,i))
+  }
+  populate(p:Point,initial:boolean,q:number){
+    const choices=startsAround(p,initial),rnd=this.rnd
+    if(initial)for(const c of this.traffic)c.drive=undefined
+    if(!choices.length)return
+    for(const [i,c] of this.traffic.entries()){
+      if(c.drive||q<1&&i>7)continue
+      for(let j=0;j<32;j++){
+        const limit=initial&&i<2&&j<14?Math.min(choices.length,12):choices.length
+        const pick=choices[Math.floor(rnd()*limit)]
+        if(c.bus&&(pick.lane.rank!==3||pick.lane.len<28))continue
+        const d=startDrive(pick,!!c.rider,rnd),s=pose(d)
+        if(!isClear(s,c.width*.557)||distance(p,s)<(initial?13:63))continue
+        if(this.traffic.some(u=>u.drive&&distance(s,u.car.position)<(u.long+c.long)*.5+6.4))continue
+        c.drive=d
+        c.target=c.rider?rnd(5.88,7.66):d.lane.rank===3?rnd(8.9,12.75):rnd(5.65,7.49)
+        c.speed=safeSpeed(d,0,c.target,c.long)
+        c.car.rotation.y=s.a
+        c.car.position.set(s.x,.018,s.z)
+        break
+      }
+    }
+  }
+  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3){
+    this.lights.update(t)
+    for(const [i,c] of this.traffic.entries()){
+      const a=c.car,s=c.shade,d=c.drive
+      a.visible=s.visible=!!d
+      if(!d)continue
+      const pos=pose(d),range=distance(p,pos)
+      if(range>152){c.drive=undefined;continue}
+      const dx=Math.sin(pos.a),dz=Math.cos(pos.a)
+      let target=safeSpeed(d,t,c.target,c.long)
+      const brake=(other:Point,halfWidth:number,halfLength:number,velocity:number)=>{
+        const x=other.x-pos.x,z=other.z-pos.z
+        const forward=x*dx+z*dz
+        if(forward<=0||forward>17||Math.abs(x*dz-z*dx)>c.width*.5+halfWidth+.295)return
+        const gap=forward-halfLength-c.long*.5-.947
+        target=Math.min(target,Math.max(0,gap*1.233+velocity*.54))
+      }
+      brake(p,.496,.471,0)
+      for(const [j,v] of this.traffic.entries())if(c!==v&&v.drive){
+        const u=Math.abs(Math.cos(a.rotation.y-v.car.rotation.y))
+        // Resolve crossing traffic in a stable order to avoid both cars waiting.
+        if(u<.765&&j>i)continue
+        brake(v.car.position,(v.width*u+v.long*(1-u))*.5,(v.long*u+v.width*(1-u))*.5,v.speed*u)
+      }
+      c.speed=damp(c.speed,target,target<c.speed?8.5:1.43,dt)
+      for(const wheel of c.wheels)wheel.rotation.x+=c.speed*dt/wheel.position.y
+      if(!advance(d,c.speed*dt,this.rnd)){c.drive=undefined;continue}
+      a.rotation.y+=angleDiff(a.rotation.y,pos.a)*clamp(17.4*dt)
+      s.rotation.y=a.rotation.y
+      const h=bridgeHeight(pos)
+      if(h>.001||a.rotation.x!==0){
+        const slope=h>.001?Math.atan((bridgeHeight(local(pos,pos.a,0,1.1))-bridgeHeight(local(pos,pos.a,0,-1.1)))/2.2):0
+        a.rotation.order='YXZ';a.rotation.x=-slope
+        s.rotation.x=-Math.PI/2-slope
+      }
+      a.position.set(pos.x,h+.015,pos.z)
+      s.position.set(pos.x,h+.042,pos.z)
+      // Omit only cars in the boom of the follow camera. The traffic
+      // simulation still advances so the driver can move out of the way.
+      let blocked=false
+      if(range<19&&eye.y<h+4.66){
+        const ox=eye.x-p.x,oz=eye.z-p.z
+        const ex=eye.x-pos.x,ez=eye.z-pos.z
+        const near=(x:number,z:number,margin:number)=>
+          Math.abs(x*dz-z*dx)<c.width*.5+margin&&Math.abs(x*dx+z*dz)<c.long*.5+margin
+        blocked=near(ex,ez,1.49)||near(ex-ox*.43,ez-oz*.43,.87)||near(ex-ox*.77,ez-oz*.77,.425)
+      }
+      a.visible=s.visible=!blocked&&(view!=='talk'||range>6)&&(view!=='photo'||range>3.5)
+      c.lamps.visible=night>.21
+      c.beam.visible=night>.13
+      c.beam.material.opacity=night*.28
+    }
+  }
+}

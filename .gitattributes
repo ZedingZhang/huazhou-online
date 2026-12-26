@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.glb binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.mp3 binary
+*.woff2 binary
+src/geo/*.json linguist-generated=true

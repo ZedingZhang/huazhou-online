@@ -1,0 +1,189 @@
+import * as T from 'three'
+import { type Line } from '../geo/city.ts'
+import { Batch, paint, solid, type Paint } from './geometry.ts'
+import { bridgeHeight } from '../game/bridges.ts'
+import { Lights, townLight } from './lighting.ts'
+import { pavementAndFields } from './terrain.ts'
+import { Props,texture } from './assets.ts'
+import { makeSigns,signUV } from './signs.ts'
+import { type Point } from '../game/math.ts'
+
+export function materials(){
+  const flat=(name:string,lit:'windows'|'normal'|'store'='normal')=>townLight(new T.MeshLambertMaterial({
+    map:texture(name),vertexColors:true,side:T.DoubleSide,
+  }),lit)
+  const aged=flat('worn_asphalt')
+  aged.color.setRGB(.962,1.414,2.095)
+  const stone=flat('concrete_wall_004')
+  const signs=townLight(new T.MeshLambertMaterial({map:makeSigns(),vertexColors:true,side:T.DoubleSide}),'store')
+  const asphalt=townLight(new T.MeshStandardMaterial({map:texture('asphalt_02'),roughness:.93,vertexColors:true,
+    normalMap:texture('asphalt_02_normal'),normalScale:new T.Vector2(.55,.55),side:T.DoubleSide}))
+  const pavement=townLight(new T.MeshStandardMaterial({map:texture('concrete_pavement_02'),vertexColors:true,roughness:.94,side:T.DoubleSide,
+    normalMap:texture('concrete_pavement_02_normal'),normalScale:new T.Vector2(.33,.33)}))
+  return {
+    base:solid,detail:solid,stone,aged,
+    cuisine:flat('cuisine'),
+    flowers:new T.MeshLambertMaterial({map:texture('flowers'),vertexColors:true,alphaTest:.41,side:T.DoubleSide}),
+    trim:new T.MeshLambertMaterial({vertexColors:true,emissive:0xffbd75,emissiveIntensity:0}),
+    glazing:townLight(new T.MeshStandardMaterial({map:texture('civic'),roughness:.254,metalness:.27,vertexColors:true,side:T.DoubleSide}),'glass'),
+    historic:townLight(new T.MeshLambertMaterial({vertexColors:true}),'historic'),
+    pond:new T.MeshStandardMaterial({vertexColors:true,roughness:.18,metalness:.1,side:T.DoubleSide}),signs,asphalt,pavement,flats:flat('flats','windows'),apartments:flat('apartments','windows'),shops:flat('shops','store'),
+    civic:flat('civic','windows'),
+    soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving'),
+    markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),
+    glass:new T.MeshStandardMaterial({color:0x67818a,metalness:.54,roughness:.24,transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide}),
+  }
+}
+export type Materials=ReturnType<typeof materials>
+export type Slot=keyof Materials
+const surfaces:Slot[]=['asphalt','pavement','ground','park','slabs','markings']
+export class World {
+  scene:T.Scene
+  m=materials()
+  lamps=new Lights()
+  props:Props
+  private sections:{g:T.Object3D,x:number,z:number,r:number,far:boolean}[]=[]
+  constructor(scene:T.Scene){this.scene=scene;this.props=new Props(scene)}
+  add(o:T.Object3D,x:number,z:number,r:number,far=false){
+    this.scene.add(o)
+    this.sections.push({g:o,x,z,r,far})
+  }
+  capture(make:()=>void){
+    const start=this.sections.length
+    make()
+    return this.sections.slice(start).map(s=>s.g)
+  }
+  release(expired:Set<T.Object3D>){
+    if(!expired.size)return
+    this.sections=this.sections.filter(s=>!expired.has(s.g))
+    for(const m of expired){
+      this.scene.remove(m)
+      if(m instanceof T.Mesh)m.geometry.dispose()
+    }
+  }
+  update(p:Point,night:number,q:number,high:boolean){
+    for(const a of this.sections){
+      const d=(a.x-p.x)**2+(a.z-p.z)**2
+      const r=a.r*(q===1?1:.81)
+      a.g.visible=d<r*r&&(!a.far||d>120**2)||high&&a.r>=300&&d<844**2
+      if(a.g.visible&&a.g instanceof T.Mesh)a.g.castShadow=d<(high?567:99)**2&&!a.g.userData.noCast
+    }
+    this.m.trim.emissiveIntensity=night*1.27
+    this.props.update(p,q)
+    this.lamps.update(p,night)
+  }
+}
+export class TownBuilder{
+  world:World
+  readonly base=new Batch()
+  readonly detail=new Batch()
+  private layers=new Map<Slot,Batch>()
+  private historic:boolean
+  constructor(world:World,historic=false){
+    this.world=world;this.historic=historic
+    this.layers.set('base',this.base);this.layers.set('detail',this.detail)
+  }
+  layer(slot:Slot){
+    if(!this.layers.has(slot))this.layers.set(slot,new Batch())
+    const b=this.layers.get(slot)!
+    b.transform=this.base.transform
+    return b
+  }
+  local(x:number,y:number,z:number,yaw:number,build:()=>void,scale=1){
+    this.base.at(x,y,z,yaw,()=>{
+      this.detail.transform=this.base.transform
+      build()
+    },scale)
+    this.detail.transform=this.base.transform
+  }
+  sign(name:string,x:number,y:number,z:number,w:number,h:number,a=0,background=true){
+    if(background)this.base.box(x-.055*Math.sin(a),y,z-.055*Math.cos(a),w+.045,h+.045,.102,0x383834,a)
+    this.layer('signs').plane(x,y,z,w,h,0xffffff,a,0,signUV(name))
+  }
+  prop(id:string,x:number,z:number,a=0,s=1,r=58,y=.014,tint=0xffffff){
+    const p=this.base.world(x,y,z)
+    const m=this.base.transform.elements
+    this.world.props.add(id,p.x,p.z,a+Math.atan2(m[8],m[10]),s,r,p.y,tint)
+  }
+  lamp(x:number,y:number,z:number,r:number,k:number,g:number){
+    this.world.lamps.source(this.base.world(x,y,z),r,k,g)
+  }
+  flush(x:number,z:number,r=432,detailRadius=94){
+    for(const [key,b] of this.layers){
+      if(!b.count)continue
+      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'
+      const historic=this.historic&&(key==='base'||key==='detail')
+      const mesh=b.mesh(this.world.m[historic?'historic':key],shadow,true)
+      mesh.userData.noCast=!shadow
+      mesh.name=key
+      const radius=key==='detail'||key==='cuisine'||key==='glass'?detailRadius:r
+      if(r>5000)this.world.scene.add(mesh)
+      else this.world.add(mesh,x,z,radius)
+    }
+  }
+}
+
+// One indexed batch per surface type, with UVs in world metres. Adjacent
+// street segments therefore meet without a seam in the asphalt aggregate.
+export class Surface{
+  elevated=false
+  private p:number[]=[]
+  private uv:number[]=[]
+  private rgb:number[]=[]
+  private idx:number[]=[]
+  private add(x:number,z:number,y:number,c:T.Color,s:number) {
+    this.p.push(x,this.elevated?y+bridgeHeight({x,z},3.31):y,z);this.rgb.push(c.r,c.g,c.b);this.uv.push(x/s,-z/s)
+  }
+  quad(x:number,z:number,u:number,v:number,r:number,y:number,color:Paint,s:number,extend=.02){
+    const len=Math.hypot(u-x,v-z)
+    if(!len)return
+    if(this.elevated&&len>4.4){
+      const a=(x+u)*.5,b=(z+v)*.5
+      this.quad(x,z,a,b,r,y,color,s,extend)
+      this.quad(a,b,u,v,r,y,color,s,extend)
+      return
+    }
+    const dx=(u-x)/len,dz=(v-z)/len
+    const a=this.p.length/3,c=paint(color)
+    x-=dx*extend;z-=dz*extend;u+=dx*extend;v+=dz*extend
+    this.add(x-dz*r,z+dx*r,y,c,s)
+    this.add(u-dz*r,v+dx*r,y,c,s)
+    this.add(u+dz*r,v-dx*r,y,c,s)
+    this.add(x+dz*r,z-dx*r,y,c,s)
+    this.idx.push(a,a+1,a+2,a,a+2,a+3)
+  }
+  disc(x:number,z:number,r:number,y:number,color:Paint,s:number,n=14){
+    const a=this.p.length/3,c=paint(color)
+    this.add(x,z,y,c,s)
+    for(let i=0;i<=n;i++){
+      const t=i*Math.PI*2/n
+      this.add(x+Math.sin(t)*r,z+Math.cos(t)*r,y,c,s)
+      if(i>0)this.idx.push(a,a+i,a+i+1)
+    }
+  }
+  polygon(p:Line,y:number,color:Paint,s:number,holes:Line[]=[]){
+    function vec(line:Line){
+      const a:T.Vector2[]=[]
+      for(let i=0;i<line.length;i+=2)a.push(new T.Vector2(line[i],line[i+1]))
+      return a
+    }
+    const outer=vec(p),inner=holes.map(vec)
+    const faces=T.ShapeUtils.triangulateShape(outer,inner)
+    const a=this.p.length/3,c=paint(color)
+    for(const path of [outer,...inner])for(const v of path)this.add(v.x,v.y,y,c,s)
+    for(const f of faces)this.idx.push(a+f[0],a+f[2],a+f[1])
+  }
+  done(mat:T.Material,scene:T.Scene){
+    if(!this.idx.length)return
+    const g=new T.BufferGeometry(),norm=new Float32Array(this.p.length)
+    for(let i=1;i<norm.length;i+=3)norm[i]=1
+    g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
+    g.setAttribute('normal',new T.BufferAttribute(norm,3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
+    g.setAttribute('color',new T.Float32BufferAttribute(this.rgb,3))
+    g.setIndex(this.idx)
+    const m=new T.Mesh(g,mat)
+    m.receiveShadow=true
+    scene.add(m)
+  }
+}

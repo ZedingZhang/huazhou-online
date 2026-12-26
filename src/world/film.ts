@@ -1,0 +1,136 @@
+import * as T from 'three'
+
+// World-space radius, sampled in the depth of the rendered frame. This
+// keeps contacts at feet, balconies and window recesses tied to real geometry.
+const vertexShader=`
+varying vec2 screenUv;
+void main(){
+  screenUv=uv;
+  gl_Position=vec4(position.xy,0.,1.);
+}`
+
+const obscurance=`
+varying vec2 screenUv;
+uniform highp sampler2D depthTex;
+uniform vec2 texel, focal, clipRange;
+float viewDepth(vec2 uv){
+  float d=textureLod(depthTex,uv,0.).x;
+  return clipRange.x*clipRange.y/(clipRange.y-d*(clipRange.y-clipRange.x));
+}
+vec3 surface(vec2 uv){
+  float z=viewDepth(uv);
+  return vec3((2.*uv-1.)/focal,-1.)*z;
+}
+vec3 shortDelta(vec3 p, vec2 delta){
+  vec3 a=surface(screenUv+delta)-p;
+  vec3 b=p-surface(screenUv-delta);
+  return abs(a.z)<abs(b.z)?a:b;
+}
+void main(){
+  vec3 p=surface(screenUv);
+  float z=-p.z;
+  if(z>98.){
+    gl_FragColor=vec4(1.,1.,0.,1.);return;
+  }
+  vec3 s=shortDelta(p,vec2(texel.x,0.));
+  vec3 t=shortDelta(p,vec2(0.,texel.y));
+  vec3 normal=normalize(cross(s,t));
+  float radius=clamp(.602+.047*z,.62,2.71);
+  float r2=radius*radius;
+  vec2 rad=min(vec2(86.)*texel,radius*.5*focal/z);
+  float noise=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+  float a=noise*6.283185;
+  vec2 ray=vec2(cos(a),sin(a));
+  float sum=0.;
+  mat2 rotate=mat2(-.737368,.67549,-.67549,-.737368);
+  for(int i=0;i<14;i++){
+    float k=(float(i)+noise+.63)/14.;
+    vec2 uv=clamp(screenUv+ray*rad*(.032+.948*k*k),texel,1.-texel);
+    vec3 q=surface(uv)-p;
+    float l2=max(dot(q,q),.00003);
+    float cosTheta=(dot(normal,q)-max(.006,.001*z))*inversesqrt(l2);
+    float weight=max(0.,1.-l2/r2);
+    sum+=max(0.,cosTheta-.068)*weight*weight;
+    ray=rotate*ray;
+  }
+  float occlusion=min(.64,sum*.166)*(1.-smoothstep(46.,98.,z));
+  gl_FragColor=vec4(1.-occlusion,min(1.,log2(z+1.)*.149),0.,1.);
+}`
+
+const finish=`
+varying vec2 screenUv;
+uniform highp sampler2D depthTex;
+uniform sampler2D image,shade;
+uniform vec2 texel,clipRange;
+uniform float darkness;
+void main(){
+  float raw=texture2D(depthTex,screenUv).x;
+  float z=clipRange.x*clipRange.y/(clipRange.y-raw*(clipRange.y-clipRange.x));
+  float ref=min(1.,log2(z+1.)*.149);
+  vec3 color=texture2D(image,screenUv).rgb;
+  float weight=.004,total=.004;
+  if(z<98.){
+    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+      vec2 gatherAO=textureLod(shade,screenUv+texel*vec2(i,j)*1.716,0.).rg;
+      float k=1.-smoothstep(.002,.014,abs(gatherAO.g-ref));
+      k*=1.-.159*float(i*i+j*j);
+      weight+=k;
+      total+=k*gatherAO.r;
+    }
+    float ao=total/weight;
+    color*=mix(vec3(.11,.159,.207),vec3(1.),ao);
+  }
+  vec2 centered=screenUv-.5;
+  float luma=dot(color,vec3(.213,.715,.072));
+  vec3 base=mix(vec3(luma),color,1.-.068*(1.-darkness));
+  // Lift sunlit stone without washing out shadows in the arcade.
+  color=mix(base*vec3(.925,.956,.994),base*vec3(1.072,1.052,1.016),smoothstep(.01,.36,luma));
+  color*=1.-.221*dot(centered,centered);
+  gl_FragColor=vec4(color,1.);
+  #include <colorspace_fragment>
+}`
+
+export class Film {
+  private target=new T.WebGLRenderTarget(1,1,{
+    colorSpace:T.SRGBColorSpace,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType),samples:2,
+    minFilter:T.LinearFilter,magFilter:T.LinearFilter,
+  })
+  private mask=new T.WebGLRenderTarget(1,1,{
+    depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter,
+  })
+  private size=new T.Vector2()
+  private stage=new T.Scene()
+  private screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  private inputs={
+    texel:{value:new T.Vector2()},focal:{value:new T.Vector2()},clipRange:{value:new T.Vector2()},
+    depthTex:{value:this.target.depthTexture},image:{value:this.target.texture},shade:{value:this.mask.texture},darkness:{value:0},
+  }
+  private ao=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:obscurance,depthTest:false,depthWrite:false})
+  private grade=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:finish,depthTest:false,depthWrite:false})
+  private quad=new T.Mesh(new T.PlaneGeometry(2,2),this.ao)
+  constructor(){this.quad.frustumCulled=false;this.stage.add(this.quad)}
+  render(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,night:number,enabled:boolean){
+    if(!enabled){
+      renderer.render(scene,camera)
+      return
+    }
+    const {x:w,y:h}=renderer.getDrawingBufferSize(this.size)
+    if(w!==this.target.width||h!==this.target.height){
+      this.target.setSize(w,h)
+      this.mask.setSize(Math.max(1,Math.ceil(.583*w)),Math.max(1,Math.ceil(.583*h)))
+      this.inputs.texel.value.set(1/w,1/h)
+    }
+    const proj=camera.projectionMatrix.elements
+    this.inputs.focal.value.set(proj[0],proj[5])
+    this.inputs.clipRange.value.set(camera.near,camera.far)
+    this.inputs.darkness.value=night
+    renderer.setRenderTarget(this.target)
+    renderer.render(scene,camera)
+    renderer.setRenderTarget(this.mask)
+    this.quad.material=this.ao
+    renderer.render(this.stage,this.screen)
+    renderer.setRenderTarget(null)
+    this.quad.material=this.grade
+    renderer.render(this.stage,this.screen)
+  }
+}

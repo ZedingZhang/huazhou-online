@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#122024">
+  <title>化州漫游 · 城区生活模拟</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='9' fill='%23132127'/%3E%3Cpath d='m24 4 14 37-14-8-14 8z' fill='%23e6c591'/%3E%3C/svg%3E">
+  <style>
+    *{box-sizing:border-box}body{margin:0;overflow:hidden;background:#111c22}
+    #boot{position:fixed;inset:0;background:radial-gradient(ellipse at 45% 54%,#263338,#0c151b 92%);display:grid;place-content:center;justify-items:center;font-family:system-ui,sans-serif;color:#f5f3ea;z-index:20;transition:opacity .4s;pointer-events:none}
+    #boot b{font:clamp(38px,7vh,74px) Ink,KaiTi,serif;letter-spacing:.14em;text-indent:.14em}
+    #boot span{font-size:13px;max-width:85vw;text-align:center;letter-spacing:.07em;color:#c4cecd}
+    #boot i{width:230px;height:2px;background:#ffffff23;margin:28px 0 15px}
+    #boot i:before{content:"";display:block;width:var(--loaded,3%);height:100%;background:#e4ca93;transition:width .17s}
+    #boot small{font-size:10px;letter-spacing:.36em;color:#e4ca93;margin:0 0 13px}
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="化州漫游，第三人称城市模拟游戏"></canvas>
+  <div id="ui"></div>
+  <div id="boot"><small>GUANGDONG · HUAZHOU</small><b>化州漫游</b><i></i><span>正在加载化州城区</span></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+@font-face{font-family:Ink;font-display:swap;src:url('../assets/ink.woff2') format('woff2')}
+:root{--paper:#faf8f2;--ink:#1e2d31;--pine:#294d50;--gold:#efc585;--bg:#111b22c7;--frame:#ffffff2e;--pad:clamp(17px,2.5vw,43px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+body,html{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body,button,input{font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+body{user-select:none;color:var(--ink);font-size:15px}
+h2,h3,h4,p,figure{margin:0}
+button{border:0;padding:0;margin:0;font:inherit;color:inherit;background:none;cursor:pointer;pointer-events:auto;touch-action:manipulation;transition:background .14s ease,color .14s ease,opacity .2s ease}
+button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+svg{display:block;flex-shrink:0}
+#scene{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#ui,#hud,#flash{position:fixed;inset:0;pointer-events:none}
+#hud{color:white;background:linear-gradient(180deg,#07111941,transparent 23%,transparent 79%,#08101753);--top:max(env(safe-area-inset-top),var(--pad));--bottom:max(env(safe-area-inset-bottom),var(--pad))}
+.top-left,.top-right,#map-button,#under,#keys,#ride-status,#touch-keys,#stick{position:absolute}
+.top-left{left:var(--pad);top:var(--top);display:grid;justify-items:start;gap:14px;max-width:42vw}
+.location,.town-title,.time,#quest,.top-right,#wallet,.round,#keys,#keys>*,#ride-status,#auto,#prompt,#toast{display:flex;align-items:center}
+.location{color:#fff;gap:20px;text-shadow:0 1px 7px #020b19b0;max-width:100%;border-radius:6px;padding:8px 15px 8px 12px;background:#10192099;border:1px solid #faf8f21a;backdrop-filter:blur(12px)}
+.town-title{gap:12px;min-width:0}
+.town-title strong{font:31px/1.17 Ink,KaiTi,serif;white-space:nowrap;letter-spacing:.06em}
+.town-title i{height:19px;width:1px;background:#ffffff5c;flex-shrink:0}
+#area{font-size:15px;letter-spacing:.06em;max-width:10em;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.time{font-size:12px;gap:7px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock{font-size:14px;font-weight:600}
+#sun{color:#ffda97}
+#day{opacity:.82}
+#quest{gap:11px;padding:5px 17px 6px 0;background:linear-gradient(90deg,#0c161dbf,#0d19219c 70%,transparent);min-width:218px;max-width:100%;text-align:left;text-shadow:0 1px 4px #09131b}
+.mission-line{width:3px;height:43px;flex-shrink:0;background:var(--gold)}
+#task-name{color:#ffda9e;letter-spacing:.115em;font-size:12px;font-weight:600}
+#task-hint{font-size:15px;margin-top:4px;letter-spacing:.04em;font-weight:500}
+#quest em{margin-left:auto;opacity:.76}
+.top-right{top:var(--top);right:var(--pad);gap:8px}
+.round,#wallet,#touch-keys button,#auto,#prompt,#ride-status,#toast{color:#fff;background:var(--bg);border:1px solid var(--frame);box-shadow:0 3px 12px #06101a24;backdrop-filter:blur(9px);border-radius:6px}
+.round{width:43px;height:43px;justify-content:center;position:relative}
+.round svg{width:21px;height:21px}
+.round span{display:none;position:absolute;right:-2px;top:calc(100% + 7px);background:var(--bg);font-size:12px;white-space:nowrap;padding:5px 8px;border-radius:4px}
+.round small{margin-left:7px;color:var(--gold)}
+#cash{font:600 15px system-ui;font-variant-numeric:tabular-nums}
+#wallet{height:43px;gap:9px;padding:0 15px;color:#ffdb9b}
+#map-button{left:var(--pad);bottom:var(--bottom);background:#253136;padding:0;border:2px solid #d5dbd6ab;border-radius:8px;width:clamp(164px,15.6vw,240px);aspect-ratio:1.46;overflow:hidden;box-shadow:0 5px 24px #020b135e}
+#minimap{display:block;width:100%;height:100%;opacity:.94}
+.mini-n,#map-button kbd,.tap-expand{position:absolute;display:grid;place-items:center;font:600 11px system-ui}
+.mini-n{top:6px;left:9px;text-shadow:0 1px 3px #000}
+.mini-n:before{content:"";border:4px solid transparent;border-bottom-color:white;margin-top:-3px}
+#map-button kbd,.tap-expand{right:6px;bottom:6px;background:#10191ec9;width:23px;height:21px;border:1px solid #ffffff73;color:#fff;border-radius:3px}
+.tap-expand{display:none}
+#waypoint,#direction{position:absolute;left:0;top:0;will-change:transform}
+#waypoint{filter:drop-shadow(0 1px 3px #0008)}
+#tag{width:13px;height:13px;margin:-6.5px;border:2px solid #ffda86;rotate:45deg;background:#3327139c;box-shadow:0 0 0 1px #172021b5}
+#tag:before{content:"";position:absolute;inset:2px;background:#ffdd8c}
+#meters{position:absolute;bottom:14px;left:0;translate:-50%;font:600 12px system-ui;white-space:nowrap;color:#fff2d6;background:#101820ac;padding:2px 6px;border-radius:3px}
+#direction{left:50%;top:50%;margin:-14px;color:#ffe1a1;background:#101b22bd;border-radius:50%;padding:4px}
+#keys{right:var(--pad);bottom:var(--bottom);gap:17px;padding:10px 15px;background:#0d171ea8;backdrop-filter:blur(7px);border-radius:5px;box-shadow:0 3px 10px #0715211a;white-space:nowrap}
+#keys>*{gap:6px;font-size:12px;font-weight:500}
+#keys b{font-weight:500}
+#keys svg{width:18px;height:19px}
+kbd{font:600 11px/1.52 system-ui;background:#ffffff17;letter-spacing:.02em;min-width:20px;text-align:center;padding:1px 5px;border:1px solid #ffffff73;border-radius:3px;color:white}
+#under{bottom:max(12%,calc(var(--bottom) + 57px));left:50%;translate:-50%;display:grid;gap:12px;justify-items:center}
+#auto,#prompt{gap:10px;white-space:nowrap;font-size:14px;padding:11px 16px}
+#prompt kbd{color:#1c292e;background:var(--gold);border-color:var(--gold);font-size:14px}
+#stamina{background:#0e191d99;height:4px;width:165px}
+#stamina span{display:block;height:100%}
+#ride-status{bottom:calc(var(--bottom) + 58px);right:var(--pad);gap:7px;padding:7px 14px;font-size:12px}
+#kmh{font:600 23px system-ui}
+#toast{position:absolute;left:50%;top:8.5%;translate:-50% 0;max-width:88vw;justify-content:center;gap:8px;padding:11px 16px;z-index:8;font-size:14px;white-space:nowrap}
+#toast svg{color:var(--gold)}
+#flash{background:white;opacity:0;z-index:10}
+#touch-keys,#stick{display:none}
+@media(hover:hover){.round:hover span{display:flex}.location:hover,.round:hover,#wallet:hover,#prompt:hover,#auto:hover{background:#0a161dec;border-color:#e9c38399}#quest:hover p,#keys button:hover{color:#ffdb9b}#map-button:hover{border-color:var(--gold)}}
+.touch #keys,.touch #map-button kbd{display:none}
+.touch .tap-expand{display:grid}
+.touch #stick,.touch #touch-keys{display:flex;pointer-events:auto}
+.touch #hud[hidden]~#stick{display:none}
+.touch #hud[hidden]~#overlay.aerial:not([hidden])~#stick{display:flex;bottom:calc(var(--pad) + 114px);width:clamp(66px,20dvh,101px);height:clamp(66px,20dvh,101px)}
+.touch #overlay.aerial:not([hidden])~#stick>div{width:38%;height:38%}
+.touch #stick{bottom:calc(max(env(safe-area-inset-bottom),var(--pad)) + 10px);left:calc(var(--pad) + 9px);width:110px;height:110px;border:1px solid #ffffff96;border-radius:50%;background:#0b151d63;align-items:center;justify-content:center;touch-action:none}
+#stick>div{width:44px;height:44px;border-radius:50%;background:#ffffffa6;border:2px solid #ffffffca}
+#touch-keys{right:var(--pad);bottom:var(--bottom);gap:10px;align-items:flex-end}
+#touch-keys button{display:grid;place-items:center;width:47px;height:47px;border-radius:50%}
+#touch-keys .on{color:#ffda9e;border-color:#ffda9e}
+#touch-keys button:last-child{width:60px;height:60px}
+.touch #map-button{bottom:calc(var(--bottom) + 146px);width:134px}
+.touch #ride-status{bottom:calc(var(--bottom) + 75px)}
+@media(max-width:900px){#keys{gap:11px}#keys>span:nth-child(2),#keys>span:nth-child(4){display:none}#day,.time i{display:none}.top-left{max-width:51vw}}
+@media(max-width:680px),(max-height:485px){
+  :root{--pad:13px}
+  .top-left{gap:8px;max-width:calc(100% - 174px)}
+  .location{flex-wrap:wrap;gap:3px 10px;padding:6px 9px}
+  .town-title{gap:7px}.town-title strong{font-size:23px}.town-title i{height:13px}
+  #area{font-size:13px}.time{gap:5px}#clock{font-size:12px}#sun svg{width:14px}
+  .top-right{gap:5px}.round{width:34px;height:35px}.round svg{width:17px;height:17px}
+  #wallet{height:35px;gap:5px;padding:0 8px}#wallet svg{width:15px}#cash{font-size:12px}
+  #quest{min-width:0;gap:8px;padding-right:12px}.mission-line{height:36px}
+  #task-name{font-size:11px}#task-hint{font-size:13px;margin-top:2px}
+  #map-button,.touch #map-button{width:113px}#keys{gap:8px;padding:8px}#keys>span{display:none}
+  #under{bottom:22%}#toast{top:26%;white-space:normal;width:max-content;font-size:12px}
+  #auto,#prompt{padding:9px 12px;font-size:13px}#ride-status{font-size:11px}#kmh{font-size:18px}
+}
+@media(max-height:530px){
+  .touch #map-button{width:98px;bottom:auto;top:calc(var(--top) + 44px);right:var(--pad);left:auto}
+  .touch #stick{width:90px;height:90px}#under{bottom:12%}
+  #map-button{width:130px}
+}
+@media(max-width:395px){.time{display:none}.top-left{max-width:calc(100% - 181px)}#quest em{display:none}#touch-keys{gap:6px}#touch-keys button{width:41px;height:41px}#touch-keys button:last-child{width:52px;height:52px}}

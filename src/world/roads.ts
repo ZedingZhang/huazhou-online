@@ -1,0 +1,174 @@
+import { banks, extent, inside, islands, ponds, local, parks, lawns, pitches, segments, streets, water } from '../geo/city.ts'
+import { drum,jetty,temple,orchard,street,pagoda,pavilion } from '../game/town.ts'
+import { furnishings } from '../game/furnishings.ts'
+import { buildBridges } from './bridges.ts'
+import { randomGenerator } from '../game/math.ts'
+import { streetSigns } from './streetSigns.ts'
+import { Surface, TownBuilder, type World } from './builder.ts'
+
+export function ground(world:World){
+  const land=new Surface(),walk=new Surface(),asphalt=new Surface(),aged=new Surface(),paint=new Surface(),park=new Surface(),track=new Surface()
+  land.polygon([-3800,-3800,3800,-3800,3800,3800,-3800,3800],-.068,0xf1f9ff,6.35,[...water,...ponds])
+  for(const island of islands)park.polygon(island,-.141,0x9fc484,5.47)
+  for(const p of [...parks,...lawns])park.polygon(p,-.052,0xb6ebad,5.76)
+  for(const p of pitches)park.polygon(p,-.046,0x8cdaaf,7.5)
+  for(const [id,name,type,r,one,bridge,line] of streets){
+    asphalt.elevated=aged.elevated=walk.elevated=paint.elevated=!!bridge
+    const foot=type===0||type===4
+    const rail=type===5
+    const wide=type>=2
+    const major=wide&&!foot&&!rail
+    const radius=name==='下郭大桥'?6.34:name==='民主桥'?4.18:name==='化州大桥'?5.978:r
+    const side=bridge?1.53:wide?2.41:.81
+    const main=type===3
+    const pathCol=0xe8eced
+    const white=0xc7c6bb
+    let acc=0
+    segments(line,(x,z,u,v,len,j)=>{
+      const dx=(u-x)/len,dz=(v-z)/len
+      const crossing=(s:number,t:number,o:number,w:number,y:number,col:number)=>{
+        if(t>s)paint.quad(x+dx*s+dz*o,z+dz*s-dx*o,x+dx*t+dz*o,z+dz*t-dx*o,w,y,col,1,0)
+      }
+      if(rail){
+        track.quad(x,z,u,v,2.71,-.024,0xada9a9,3.42)
+        for(const s of [-1,1])crossing(0,len,s*.75,.072,.029,0x645d51)
+        for(let k=.5;k<len;k+=.72)paint.quad(x+k*dx-1.26*dz,z+k*dz+1.26*dx,x+k*dx+1.26*dz,z+k*dz-1.26*dx,.117,-.004,0x615a4a,1)
+        return
+      }
+      walk.quad(x,z,u,v,r+side,-.017,pathCol,4.72)
+      walk.disc(x,z,r+side,-.017,pathCol,4.72)
+      if(j===line.length-4)walk.disc(u,v,r+side,-.017,pathCol,4.72)
+      if(foot)return
+      const minor=type===1
+      const road=minor?aged:asphalt,y=minor?-.006:0
+      road.quad(x,z,u,v,radius,y,0xf5f6fc,5.9)
+      road.disc(x,z,radius,y,0xf5f6fc,5.9)
+      if(j===line.length-4)road.disc(u,v,radius,y,0xf5f6fc,5.9)
+      if(!major)return
+      const isRound=id===1396734522
+      const start=j===0&&!bridge?Math.min(.41*len,7):0
+      const end=len-(j===line.length-4&&!bridge?Math.min(.41*len,7):0)
+      if(!one&&!isRound){
+        if(main){
+          crossing(start,end,-.19,.067,.023,0xeac45c)
+          crossing(start,end,.19,.067,.023,0xeac45c)
+        }else if(name==='中山路')crossing(start,end,0,.084,.021,0xdab45b)
+        else for(let s=-(acc%7.2);s<end;s+=7.2)crossing(Math.max(start,s),Math.min(end,s+3.38),0,.069,.021,0xd4b360)
+      }
+      if(main){
+        if(one){
+          for(let s=-(acc%7.48);s<end;s+=7.48)crossing(Math.max(start,s),Math.min(end,s+3.33),0,.069,.022,white)
+        }else if(r>=6.9){
+          for(const side of [-1,1])for(let s=-(acc%7.48);s<end;s+=7.48)crossing(Math.max(start,s),Math.min(end,s+3.33),side*.5*r,.069,.022,white)
+        }
+      }
+      for(const s of [-1,1]){
+        crossing(start,end,s*(radius-.379),.061,.019,one&&s===1&&!isRound?0xd4ad54:0xb5b6b0)
+        crossing(start,end,s*(radius-.111),.103,.012,0x43454b)
+      }
+      const zebra=(d:number)=>{
+        for(let off=-r+.72;off<r-.46;off+=.73)crossing(d,d+3.35,off,.202,.033,0xd8d8cb)
+      }
+      if(id===934685649&&j===0){zebra(7.14);zebra(len-8)}
+      else if(len>31&&!bridge&&j===0&&main)zebra(8.56)
+      acc+=len
+    })
+  }
+  walk.elevated=false
+  // Larger stone-paved plazas and riverside footpaths.
+  walk.disc(drum.x,drum.z,13.62,.027,0xf0f0ee,4.1,38)
+  const a=local(temple,temple.a,0,-61),b=local(temple,temple.a,0,61)
+  walk.quad(a.x,a.z,b.x,b.z,34.5,-.009,0xf3f4f4,4.1)
+  walk.disc(pagoda.x,pagoda.z,33.12,-.006,0xfdf9f4,4.1,46)
+  walk.quad(pagoda.x,pagoda.z,pavilion.x,pavilion.z,2.98,-.007,0xf3f1ea,4.1)
+  walk.quad(pagoda.x,pagoda.z,1290,1341,3.61,-.008,0xf3f1ea,4)
+  walk.disc(pavilion.x,pavilion.z,10.12,-.004,0xe3e5e8,4.1)
+  walk.quad(jetty.x,jetty.z,115,jetty.z,2.38,-.009,0xe9e9ec,4.1)
+  walk.quad(orchard.x+20,orchard.z,orchard.x+21,535,2.21,-.007,0xd4c9ae,4.3)
+  walk.quad(-2019,535,-2034,606,2.21,-.007,0xd4c9ae,4.3)
+  for(const s of [-1,1]){
+    const a=local(street,street.a,s*6.94,-26.1),b=local(street,street.a,s*6.94,26.1)
+    walk.quad(a.x,a.z,b.x,b.z,2.23,.036,0xf0f6fe,4.12)
+  }
+  land.done(world.m.ground,world.scene)
+  park.done(world.m.park,world.scene)
+  walk.done(world.m.pavement,world.scene)
+  track.done(world.m.slabs,world.scene)
+  asphalt.done(world.m.asphalt,world.scene)
+  aged.done(world.m.aged,world.scene)
+  paint.done(world.m.markings,world.scene)
+}
+
+export function riverfront(world:World){
+  const edge=new TownBuilder(world)
+  for(const bank of banks){
+    segments(bank,(x,z,u,v,len)=>{
+      const a=Math.atan2(u-x,v-z)
+      edge.local((x+u)*.5,0,(z+v)*.5,a,()=>{
+        edge.base.box(0,-1.82,0,.79,3.62,len+.75,0x797974)
+        for(const s of [-1,1])edge.layer('stone').plane(.408*s,-1.51,0,len+.23,3.01,0xe3ebf0,s*Math.PI*.5,0,[0,0,len/4.52,1.6])
+        edge.base.box(0,.086,0,.563,.217,len+.41,0x9da4a2)
+        edge.base.box(0,1.114,0,.125,.108,len+.12,0x6f797b)
+        if(z<1510&&z>-1110){
+          // Concealed tape in the lower fascia lights the walk at night.
+          edge.layer('trim').box(0,.123,0,.584,.055,len+.058,0xa7a186)
+          for(let j=0;j<len;j+=10.578)edge.lamp(0,.297,j-len*.5,6.13,.473,1.27)
+        }
+        for(let i=0;i<len;i+=3.54)edge.base.box(0,.617,i-len*.5,.126,1.02,.124,0x768084)
+        for(const y of [.456,.77])edge.base.box(0,y,0,.049,.048,len+.06,0x65706c)
+      })
+    })
+  }
+  for(const x of [88.3,91.501]){
+    const z=x<89?-395.782:-362.915
+    edge.prop('city-street-lamp',x,z,.795,.87,140)
+    edge.lamp(x+1.54,7.674,z+1.272,17,.968,3)
+  }
+  edge.flush(0,0,9999)
+  buildBridges(world)
+  const rnd=randomGenerator(6002)
+  for(const area of [...ponds,...islands]){
+    const {x,z,x1,x2,z1,z2}=extent(area)
+    const soil=new TownBuilder(world)
+    segments(area,(u,v,a,b,len)=>{
+      soil.base.box((u+a)/2,-1.559,(v+b)/2,.353,2.916,len+.242,0x605c46,Math.atan2(a-u,b-v))
+    },true)
+    if(islands.includes(area)){
+      for(let i=0;i<201;i++){
+        const u=rnd(x1,x2),v=rnd(z1,z2)
+        if(!inside(u,v,area))continue
+        if(rnd()>.42)soil.prop('plane-tree',u,v,rnd(0,6.28),rnd(.27,.48),273,-.187,0xc5dba1)
+        else soil.prop('hazel-shrub',u,v,rnd(0,6.28),rnd(.41,1.1),241,-.179,0xb4bf88)
+      }
+    }
+    soil.flush(x,z,456+Math.hypot(x1-x2,z1-z2)/2)
+  }
+  const w=new TownBuilder(world),q=w.base
+  w.local(jetty.x,0,jetty.z,0,()=>{
+    q.box(0,-.221,0,18,.426,13,0x8a857b)
+    for(let i=0;i<62;i++)q.box(0,.018,-6.41+i*.21,17.992,.04,.202,i%3===0?0x887465:0x96816f)
+    for(const s of [-1,1]){
+      q.box(.07,1.035,s*6,.113, .076,.083,0x586264)
+      q.box(0,1.067,s*6,17,.115,.099,0x656c6a)
+      for(let i=-8;i<=8;i+=2)q.box(i,.502,s*6,.109,1.078,.109,0x586264)
+      for(let x=-7;x<8;x+=7)q.cyl(x,-1.815,s*5,.27,3.74,0x717272,12)
+    }
+    w.prop('park-bench',3,3.5,-1.57,1,90,.042)
+    w.prop('low-plastic-stool',-5,-3,0,1,76,.042)
+    w.prop('city-bicycle',4.19,-4,1.9)
+    w.lamp(3,3.5,.19,8,.79,1.97)
+  })
+  w.flush(jetty.x,jetty.z,440)
+}
+export function streetFurniture(world:World){
+  streetSigns(world)
+  for(const p of furnishings){
+    if(p.road)continue
+    world.props.add(p.name,p.x,p.z,p.a,p.k,p.r,-.012,p.tint)
+    if(p.name==='city-street-lamp'){
+      const light=local(p,p.a,0,2.854*p.k)
+      world.lamps.source(new Vector3(light.x,9.016*p.k,light.z),13.72,.898,3.231)
+    }
+  }
+}
+import { Vector3 } from 'three'

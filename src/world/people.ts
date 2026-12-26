@@ -1,0 +1,239 @@
+import * as T from 'three'
+import { townLight } from './lighting.ts'
+import { fitHead } from './portraits.ts'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { footShadow, part } from './geometry.ts'
+import { model, rig } from './assets.ts'
+import { clamp, damp } from '../game/math.ts'
+
+export const outfits=[
+  {name:'岩灰',shirt:0x999b9b,trim:0x717575},
+  {name:'松柏绿',shirt:0x357363,trim:0x2b504c},
+  {name:'赤陶',shirt:0xa75b45,trim:0x743d32},
+  {name:'藏青',shirt:0x284360,trim:0x112e4d},
+]
+const bodies=['man','woman-in-sweater','farmer-woman','business-woman','fisherman','hoodie-teen','chef-woman']
+type Motion={speed:number,air?:number,run?:boolean,ride?:boolean,wave?:boolean}
+type Pose={node:T.Object3D,q:T.Quaternion,p:T.Vector3}
+const neutral=new T.Color(1,1,1)
+
+export class Person {
+  readonly root=new T.Group()
+  readonly shadow=footShadow(1.15,.85)
+  private body:T.Object3D
+  private mixer:T.AnimationMixer
+  private walk:T.AnimationAction
+  private run:T.AnimationAction
+  private movement=0
+  private fast=0
+  private pose:Pose[]=[]
+  private seated:Pose[]=[]
+  private riding=0
+  private tint={value:new T.Color()}
+  private helmet?:T.Mesh
+  private phase:number
+  private head:T.Object3D
+  private chest:T.Object3D
+  private hips:T.Object3D
+  private rigByName:Record<string,T.Object3D>={}
+  private base=0
+  constructor(style=0,scale=1,clothes=0,variant=0,face?:number){
+    this.phase=variant+style*.85
+    const gltf=rig(bodies[style%bodies.length])
+    const source=this.body=clone(gltf.scene)
+    this.root.add(source)
+    source.scale.setScalar(scale)
+    source.traverse(item=>{
+      this.rigByName[item.name]=item
+      if(item instanceof T.SkinnedMesh){
+        item.castShadow=item.receiveShadow=true
+        item.frustumCulled=false
+        const m=item.material=item.material.clone() as T.MeshStandardMaterial
+        m.roughness=.89
+        m.side=T.DoubleSide
+        if(m.map)m.map.anisotropy=6
+        m.normalScale.setScalar(.6)
+        if(!style){
+          m.onBeforeCompile=shader=>{
+            shader.uniforms.shirtTint=this.tint
+            shader.vertexShader='varying float garment;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+              #include <begin_vertex>
+              garment=smoothstep(-.047,-.004,position.y)*(1.-smoothstep(.688,.718,position.y));
+            `)
+            shader.fragmentShader='uniform vec3 shirtTint; varying float garment;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+              #include <map_fragment>
+              float skinTone=smoothstep(.012,.064,diffuseColor.r-diffuseColor.b);
+              diffuseColor.rgb*=mix(vec3(1.),shirtTint,garment*(1.-skinTone));
+            `)
+          }
+          m.customProgramCacheKey=()=> 'playerTop'
+        }else m.color.setHex([0xffffff,0xf6ede1,0xe4edff,0xf3e0d5,0xe0ede1][Math.abs(variant)%5])
+        townLight(m,'actor')
+      }
+    })
+    const get=(key:string)=>this.rigByName[key]!
+    this.hips=get('Hips');this.chest=get('Spine02');this.head=get('Head')
+    fitHead(source,bodies[style%bodies.length],this.head,face)
+    const capture=()=>Object.values(this.rigByName).filter(x=>x instanceof T.Bone)
+      .map(node=>({node,q:node.quaternion.clone(),p:node.position.clone()}))
+    const align=(node:T.Object3D,end:T.Object3D,x:number,y:number,z:number)=>{
+      const dir=end.getWorldPosition(new T.Vector3()).sub(node.getWorldPosition(new T.Vector3())).normalize()
+      const q=new T.Quaternion().setFromUnitVectors(dir,new T.Vector3(x,y,z).normalize())
+      q.multiply(node.getWorldQuaternion(new T.Quaternion()))
+      node.quaternion.copy(node.parent!.getWorldQuaternion(new T.Quaternion()).invert().multiply(q))
+      node.updateMatrixWorld(true)
+    }
+    source.updateMatrixWorld(true)
+    for(const s of [-1,1]){
+      const limb=(key:string)=>get((s===1?'Left':'Right')+key)
+      align(limb('Arm'),limb('ForeArm'),s*(style===1||style===2?.228:.169),-1,-.056)
+      align(limb('ForeArm'),limb('Hand'),-s*.063,-1,.35)
+    }
+    this.pose=capture()
+    this.base=this.hips.position.y
+    if(style===0){
+      // Sit on the saddle, feet on the floorboard, elbows slightly open.
+      this.hips.position.y-=14.8
+      this.hips.position.z-=12.5
+      this.chest.rotateX(.105)
+      for(const s of [-1,1]){
+        const limb=(key:string)=>get((s===1?'Left':'Right')+key)
+        align(limb('UpLeg'),limb('Leg'),s*.22,-.11,1)
+        align(limb('Leg'),limb('Foot'),-s*.068,-1,.025)
+        align(limb('Foot'),limb('ToeBase'),s*.085,-.62,1)
+        align(limb('Arm'),limb('ForeArm'),s*.37,-.82,.86)
+        align(limb('ForeArm'),limb('Hand'),s*.06,-.085,1)
+      }
+      // Metres measured at the two grips of the scooter model. Capture the
+      // solved pose once, so blending when getting on and off stays smooth.
+      for(const side of [-1,1] as const){
+        this.reach(side,new T.Vector3(.274*side,1.112,.082),new T.Vector3(side*.89,-1,-.27))
+      }
+      this.seated=capture()
+      for(const b of this.pose){b.node.quaternion.copy(b.q);b.node.position.copy(b.p)}
+    }
+    if(style===0){
+      const helmet=this.helmet=part(source,0,1.684,-.021,b=>{
+        const shell=0xe8e5d7
+        b.loft(0,0,0,[[-.043,.098,.116],[-.02,.105,.126],[.03,.106,.123],[.073,.093,.102],
+          [.101,.065,.077],[.117,.032,.037],[.12,0,0]],shell,32)
+        b.loft(0,0,0,[[-.047,.099,.118],[-.04,.101,.121]],0x231f21,32)
+        b.oval(0,.002,.095,.11,.006,.074,0x34312b)
+        for(const s of [-1,1]){
+          b.rod([s*.084,-.028,.017],[s*.047,-.168,.038],.006,0x312e2a,6)
+          b.oval(s*.079,-.045,-.002,.022,.043,.057,0x232325)
+          b.oval(s*.096,-.031,-.009,.005,.015,.014,0x8c8281)
+        }
+        b.rod([-.048,-.168,.039],[.048,-.116,.039],.008,0x332d2d)
+      },new T.MeshStandardMaterial({vertexColors:true,roughness:.32,metalness:.18}))
+      this.head.attach(helmet)
+      helmet.visible=false
+    }
+    this.mixer=new T.AnimationMixer(source)
+    const action=(name:string)=>this.mixer.clipAction(gltf.animations.find(a=>a.name===name)!).setEffectiveWeight(0).play()
+    this.walk=action('walk')
+    this.run=action('run')
+    this.dress(clothes)
+    this.animate(0,.01,{speed:0})
+  }
+  dress(i:number) {
+    if(i===0)this.tint.value.copy(neutral)
+    else this.tint.value.setHex(outfits[i]?.shirt??0xffffff).multiplyScalar(3.7)
+  }
+  // Analytic two-link inverse kinematics in the avatar's frame. A pole vector
+  // bends each elbow outwards and down even as the body turns or leans.
+  private reach(side:1|-1,wrist:T.Vector3,pole:T.Vector3){
+    const name=side===1?'Left':'Right'
+    const arm=this.rigByName[name+'Arm'],fore=this.rigByName[name+'ForeArm'],hand=this.rigByName[name+'Hand']
+    const origin=arm.getWorldPosition(new T.Vector3())
+    const current=fore.getWorldPosition(new T.Vector3())
+    const l1=current.distanceTo(origin),l2=current.distanceTo(hand.getWorldPosition(new T.Vector3()))
+    const dir=this.root.localToWorld(wrist).sub(origin)
+    const distance=clamp(dir.length(),Math.abs(l1-l2)+.003,l1+l2-.002)
+    dir.normalize()
+    const forward=(l1*l1-l2*l2+distance*distance)/(2*distance)
+    pole.transformDirection(this.root.matrixWorld)
+    pole.addScaledVector(dir,-dir.dot(pole)).normalize()
+    const elbow=origin.clone().addScaledVector(dir,forward).addScaledVector(pole,Math.sqrt(Math.max(0,l1*l1-forward*forward)))
+    const orient=(bone:T.Object3D,child:T.Object3D,dest:T.Vector3)=>{
+      const pos=bone.getWorldPosition(new T.Vector3())
+      const was=child.getWorldPosition(new T.Vector3()).sub(pos).normalize()
+      const q=new T.Quaternion().setFromUnitVectors(was,dest.clone().sub(pos).normalize())
+      q.multiply(bone.getWorldQuaternion(new T.Quaternion()))
+      bone.quaternion.copy(bone.parent!.getWorldQuaternion(new T.Quaternion()).invert().multiply(q))
+      bone.updateMatrixWorld(true)
+    }
+    orient(arm,fore,elbow)
+    orient(fore,hand,origin.addScaledVector(dir,distance))
+  }
+  poseFishing(t:number,cast:number,pull:number,handle:T.Vector3,angle:number){
+    const raise=cast+.839*pull
+    this.chest.rotateX(.084+.011*Math.sin(t*2)-raise*.129)
+    this.head.rotateX(.193-.125*raise)
+    this.head.rotateY(-.084)
+    const grip=(x:number,offset:number,lower:number)=>new T.Vector3(
+      handle.x+x,handle.y+offset*Math.sin(-angle)-lower,handle.z+offset*Math.cos(angle)-.073)
+    this.reach(-1,grip(-.036,.014,.024),new T.Vector3(-.67,-1,-.21))
+    this.reach(1,grip(.086,.083,.092),new T.Vector3(.786,-1,-.239))
+  }
+  animate(t:number,dt:number,opt:Motion){
+    const ride=!!opt.ride,air=opt.air??0
+    if(this.helmet)this.helmet.visible=ride
+    this.movement=damp(this.movement,ride||air>.09?0:clamp(opt.speed/1.21),17,dt)
+    const weight=this.movement<.002?0:this.movement
+    this.fast=damp(this.fast,opt.run?1:0,15,dt)
+    this.walk.setEffectiveWeight(weight*(1-this.fast))
+    this.run.setEffectiveWeight(weight*this.fast)
+    this.walk.timeScale=clamp(opt.speed/1.48,.55,1.57)
+    this.run.timeScale=clamp(opt.speed/4.24,.68,1.4)
+    this.mixer.update(dt)
+    this.riding=damp(this.riding,ride?1:0,21,dt)
+    const rest=(1-weight)*(1-this.riding)
+    const f=t+this.phase
+    for(let i=0;i<this.pose.length;i++){
+      const b=this.pose[i]
+      if(!weight){b.node.position.copy(b.p);b.node.quaternion.copy(b.q)}
+      else if(weight<.999){
+        // AnimationMixer already blended with its captured rest pose.
+        if(b.node===this.hips)b.node.position.y=T.MathUtils.lerp(this.base,b.node.position.y,weight)
+      }
+      if(this.riding>.001&&this.seated.length){
+        b.node.quaternion.slerp(this.seated[i].q,this.riding)
+        b.node.position.lerp(this.seated[i].p,this.riding)
+      }
+    }
+    this.body.position.y=rest*(.0012*Math.sin(f*2.6)-.007)-weight*(.019-.011*this.fast)
+    this.chest.rotateX(rest*(.025+Math.sin(f*2.33)*.014))
+    this.chest.rotateZ(rest*.016*Math.sin(f*1.16))
+    this.head.rotateY(Math.sin(f*.825)*.117*rest)
+    this.head.rotateX(.026*Math.cos(f*1.56)*rest)
+    if(air>.025){
+      this.rigByName.LeftUpLeg.rotateX(-air*.59)
+      this.rigByName.LeftLeg.rotateX(air*.52)
+      this.rigByName.RightLeg.rotateX(air*.78)
+      for(const side of [-1,1] as const)this.reach(side,new T.Vector3(.40*side,1.09+air*.22,.266),new T.Vector3(side,-.53,-.58))
+    }
+    if(opt.wave&&!ride){
+      this.reach(-1,new T.Vector3(-.338+.083*Math.sin(t*11),1.625,.199),new T.Vector3(-.88,-.419,-.127))
+    }
+    this.shadow.scale.set(ride?1.36:.98,ride?2.46:.76,1)
+    this.shadow.rotation.order='YXZ';this.shadow.rotation.y=this.root.rotation.y
+  }
+}
+export function scooter(){
+  const root=model('motor-scooter')
+  // Fold up the parking stand on the rideable instance only.
+  root.traverse(o=>{
+    if(!(o instanceof T.Mesh))return
+    const g=o.geometry as T.BufferGeometry,ix=g.index!,p=g.attributes.position
+    const out=[]
+    for(let i=0;i<ix.count;i+=3){
+      const a=ix.getX(i),b=ix.getX(i+1),c=ix.getX(i+2)
+      const y=(p.getY(a)+p.getY(b)+p.getY(c))/3
+      const z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3
+      if(y>.193||Math.abs(z)>.331)out.push(a,b,c)
+    }
+    o.geometry=g.clone().setIndex(out)
+  })
+  return root
+}
