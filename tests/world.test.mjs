@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, load, nearby, readState, slot } from '../src/game/progress.ts'
 import { allPlaces, approach, buildGrid, cameraClearance, cats, drum, groundHeight, home, isClear, onStreet, pagoda, places, route, streetName, trees } from '../src/game/town.ts'
+import { previewRoute } from '../src/game/navigation.ts'
 import { layout } from '../src/game/layout.ts'
 import { greenery } from '../src/game/greenery.ts'
 import { Motion } from '../src/game/motion.ts'
@@ -36,6 +37,29 @@ test('published footprint totals distinguish both estimated layers from source p
   }
   assert.deepEqual(total,[14982,7195,11929])
   assert.deepEqual(playable,[12390,5734,10332])
+})
+
+test('map previews yield, switch destinations and reuse only matching routes',()=>{
+  const start={...home},to={...places.grove}
+  const expected=route(start,to)
+  assert.ok(expected.length>2)
+  route(start,places.dessert)
+  assert.equal(previewRoute(start,to,0),undefined)
+  let result
+  for(let i=0;i<2000&&!result;i++)result=previewRoute(start,to,0)
+  assert.deepEqual(result,expected)
+  result[0].x+=10
+  assert.deepEqual(previewRoute({...start},{...to},0),expected)
+
+  start.x+=.5
+  assert.equal(previewRoute(start,to,0),undefined)
+  Object.assign(to,places.pier)
+  assert.equal(previewRoute(start,to,0),undefined)
+  const resumed=route(start,to)
+  assert.deepEqual(resumed[0],start)
+  assert.ok(distance(resumed.at(-1),to)<2)
+  assert.deepEqual(route(start,{x:bounds.west-20,z:0}),[])
+  assert.deepEqual(route(home,places.grove),expected)
 })
 
 test('only road decks allow crossing the two rivers',()=>{

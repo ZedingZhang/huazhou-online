@@ -1,10 +1,9 @@
-import { AreaIndex, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,rectangle,streets,water,schoolLot,marketLot,type Line } from '../geo/city.ts'
+import { blocks, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,rectangle,streets,water,schoolLot,marketLot,type Line } from '../geo/city.ts'
 import { eastPaths, hillPaths, station, monument, platform } from '../game/sites.ts'
 import { drum, pagoda, street, temple, onStreet } from '../game/town.ts'
 import type { Point } from '../game/math.ts'
 
 type C=CanvasRenderingContext2D
-const rows=new AreaIndex<{p:Line,k:number}>(96)
 const plots=[
   rectangle(drum,16.3,11.4,drum.a),rectangle(pagoda,28,28),
   rectangle(onStreet(-16,0),15,52,street.a),rectangle(onStreet(16,0),15,52,street.a),
@@ -15,7 +14,21 @@ const plots=[
   rectangle({x:temple.x-20*Math.sin(temple.a),z:temple.z-20*Math.cos(temple.a)},26,14,temple.a),rectangle({x:-676,z:-309},26,13,.38),
 ]
 export function onLandmark({x,z}:Point){return plots.some(p=>inside(x,z,p))}
-for(const b of buildings)rows.add({p:b.p,k:b.inferred},b.x,b.z)
+// Keep each fill local. One city-wide path makes the canvas rasterizer
+// intersect tens of thousands of unrelated outlines on every frame.
+type Block={x1:number,x2:number,z1:number,z2:number,polygons:Line[],path?:Path2D}
+const layers=Array.from({length:3},()=>new Map<number,Block>())
+for(const b of buildings){
+  const layer=layers[b.inferred],key=blocks(b.x,b.z,160)
+  const block=layer.get(key)
+  if(!block){
+    layer.set(key,{x1:b.x1,x2:b.x2,z1:b.z1,z2:b.z2,polygons:[b.p]})
+  }else{
+    block.x1=Math.min(block.x1,b.x1);block.x2=Math.max(block.x2,b.x2)
+    block.z1=Math.min(block.z1,b.z1);block.z2=Math.max(block.z2,b.z2)
+    block.polygons.push(b.p)
+  }
+}
 const dark={
   land:'#273033',building:'#3d4748',infill:'#363f40',estimated:'#303a3b',heritage:'#777361',park:'#344d40',water:'#215267',
   alley:'#646f71',road:'#a1a7a2',border:'#161d21',track:'#737b80',
@@ -24,7 +37,7 @@ const light={
   land:'#dfddd5',building:'#c1c0b9',infill:'#cbc9c2',estimated:'#d3d2cb',heritage:'#ae8f68',park:'#b3c9a4',water:'#8bbed4',
   alley:'#f5f4ef',road:'#fffef8',border:'#bbb7ac',track:'#727b7b',
 }
-function shape(c:C,p:Line,closed=true){
+function shape(c:C|Path2D,p:Line,closed=true){
   c.moveTo(p[0],p[1])
   for(let j=2;j<p.length;j+=2)c.lineTo(p[j],p[j+1])
   if(closed)c.closePath()
@@ -43,11 +56,16 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
   if(!hideInfill)fill([marketLot],color.infill)
   fill([...water,...ponds],color.water)
   fill(islands,color.park)
-  const visible=rx<871&&rz<871?rows.within(p.x,p.z,Math.max(rx,rz)+29):buildings
   for(let f=0;f<=(hideInfill?0:2);f++){
-    c.beginPath()
-    for(const b of visible)if(('k' in b?b.k:b.inferred)===f)shape(c,b.p)
-    c.fillStyle=f===2?color.estimated:f?color.infill:color.building;c.fill()
+    c.fillStyle=f===2?color.estimated:f?color.infill:color.building
+    for(const block of layers[f].values()){
+      if(block.x1>p.x+rx||block.x2<p.x-rx||block.z1>p.z+rz||block.z2<p.z-rz)continue
+      if(!block.path){
+        block.path=new Path2D()
+        for(const poly of block.polygons)shape(block.path,poly)
+      }
+      c.fill(block.path)
+    }
   }
   c.lineCap='round';c.lineJoin='round'
   const lanes=routes.filter(t=>t.x1<p.x+rx+18&&t.z1<p.z+rz+18&&t.x2>p.x-rx-18&&t.z2>p.z-rz-18)

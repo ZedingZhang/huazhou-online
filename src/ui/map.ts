@@ -1,4 +1,5 @@
-import { allPlaces, bounds, isClear, places, route, streetName, type Place } from '../game/town.ts'
+import { allPlaces, bounds, isClear, places, streetName, type Place } from '../game/town.ts'
+import { previewRoute } from '../game/navigation.ts'
 import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
 import { profiles } from '../game/bridges.ts'
@@ -10,6 +11,7 @@ import { icon } from './icons.ts'
 
 type Target={key:Place|null,point:Point,name:string,desc:string,yaw?:number,focus?:Point,airOnly?:boolean}
 const destination=(key:Place):Target=>({key,point:places[key],name:places[key].name,desc:places[key].desc})
+const mapDpr=()=>Math.min(2,Math.max(devicePixelRatio,1.3))
 const mid={x:(bounds.west+bounds.east)/2,z:(bounds.north+bounds.south)/2}
 const dictionary:Target[]=allPlaces.map(destination)
 function custom(point:Point,name=streetName(point),desc='自选位置，沿附近可通行的道路和步道前往。'):Target{
@@ -43,6 +45,8 @@ export class Maps{
   private pins:{x:number,z:number,index:number}[]=[]
   private path:Point[]=[]
   private ro?:ResizeObserver
+  private frame=0
+  private planning=0
   private reject:()=>void=()=>{}
   choice=destination('dessert')
   constructor(mini:HTMLCanvasElement,state:Progress){
@@ -101,7 +105,19 @@ export class Maps{
       </section>
     </div>`
   }
-  release(){this.ro?.disconnect()}
+  release(){
+    this.ro?.disconnect()
+    cancelAnimationFrame(this.frame)
+    clearTimeout(this.planning)
+    this.frame=this.planning=0
+  }
+  private queueDraw(){
+    if(this.frame)return
+    this.frame=requestAnimationFrame(()=>{
+      this.frame=0
+      this.draw()
+    })
+  }
   drawLarge(k:Place|Point,reject:()=>void){
     this.release()
     this.reject=reject
@@ -138,18 +154,18 @@ export class Maps{
     }
     suggestions()
     const action=(id:string,cb:()=>void)=>document.getElementById(id)!.onclick=cb
-    action('map-me',()=>{this.center={...this.state.position};this.factor=9;this.draw()})
+    action('map-me',()=>{this.center={...this.state.position};this.factor=9;this.queueDraw()})
     action('reference',()=>{
       this.hideInfill=!this.hideInfill
       const btn=document.getElementById('reference')!
       btn.textContent=this.hideInfill?'显示补建':'隐藏补建'
       btn.setAttribute('aria-pressed',String(this.hideInfill))
-      this.draw()
+      this.queueDraw()
     })
     action('map-plus',()=>this.zoom(1.6))
     action('map-minus',()=>this.zoom(.625))
-    action('whole',()=>{this.center={...mid};this.factor=1;this.draw()})
-    action('detail',()=>{this.center={...this.focus};this.factor=14;this.draw()})
+    action('whole',()=>{this.center={...mid};this.factor=1;this.queueDraw()})
+    action('detail',()=>{this.center={...this.focus};this.factor=14;this.queueDraw()})
     canvas.onwheel=e=>{
       e.preventDefault()
       this.zoom(Math.exp(-clamp(e.deltaY,-180,180)*.0037),e.offsetX,e.offsetY)
@@ -176,7 +192,7 @@ export class Maps{
       const a=this.scale()
       this.center.x=clamp(this.center.x+(old.x-pos.x)/a,bounds.west,bounds.east)
       this.center.z=clamp(this.center.z+(old.z-pos.z)/a,bounds.north,bounds.south)
-      old=pos;this.draw()
+      old=pos;this.queueDraw()
     }
     canvas.onpointerup=e=>{
       touches.delete(e.pointerId)
@@ -193,7 +209,11 @@ export class Maps{
       else old=[...touches.values()][0]
     }
     canvas.onpointercancel=()=>{old=anchor=undefined;touches.clear()}
-    this.ro=new ResizeObserver(()=>this.draw())
+    this.ro=new ResizeObserver(()=>{
+      // The initial notification often follows the first draw at the same size.
+      const dpr=mapDpr()
+      if(canvas.width!==Math.round(canvas.clientWidth*dpr)||canvas.height!==Math.round(canvas.clientHeight*dpr))this.queueDraw()
+    })
     this.ro.observe(canvas)
     this.factor=1;this.center={...mid}
     this.select(typeof k==='string'?destination(k):custom(k),false)
@@ -207,7 +227,7 @@ export class Maps{
       this.center.z+=delta*(y-this.map.clientHeight/2)
     }
     if(this.factor===1)this.center={...mid}
-    this.draw()
+    this.queueDraw()
   }
   private scale(){return Math.min(this.map.clientWidth/((bounds.east-bounds.west)*1.094),this.map.clientHeight/((bounds.south-bounds.north)*1.092))*this.factor}
   get focus(){return this.choice.focus??this.choice.point}
@@ -225,20 +245,15 @@ export class Maps{
       this.factor=Math.min(14,Math.max(1,2200/Math.max(50,Math.abs(p.x-b.x),Math.abs(p.z-b.z))))
       this.center={x:(p.x+b.x)/2,z:(p.z+b.z)/2}
     }
-    this.path=spot?route(p,b):[]
     for(const btn of document.querySelectorAll<HTMLButtonElement>('.map-choices button:not(#return-goal)'))btn.disabled=!spot
     const air=document.querySelector<HTMLButtonElement>('.range-switch [data-action="aerial"]')!
     if(!spot)air.setAttribute('data-primary','')
     else air.removeAttribute('data-primary')
     air.classList.toggle('air-only',!spot)
-    let meters=0
-    for(let j=1;j<this.path.length;j++)meters+=distance(this.path[j-1],this.path[j])
     const el=(id:string)=>document.getElementById(id)!
     el('spot-name').textContent=t.name
     el('spot-info').classList.toggle('inspection',!!t.focus)
     el('spot-info').textContent=t.focus?inspectPoint(t.focus,spot,onLandmark(t.focus)):t.desc
-    el('spot-distance').textContent=!spot?'仅可航拍':(t.key?(this.state.visited.includes(t.key)?'已到访':'未到访'):'自选地点')+
-      (this.path.length?'  ·  路程 '+(meters>999?(meters/1000).toFixed(2)+' 公里':Math.ceil(meters)+' 米'):'  ·  暂无步行路线')
     const co=coords(this.focus)
     el('coordinates').textContent=co.lat.toFixed(5)+'° N   '+co.lon.toFixed(5)+'° E'
     el('pin-choice').textContent=this.isPinned?'取消导航':'标记地点'
@@ -246,15 +261,41 @@ export class Maps{
       const it=dictionary[Number(btn.dataset.spot)]??(t.name==='坐标选点'?t:null)
       btn.classList.toggle('selected',it?.name===t.name)
     }
-    this.draw()
+    this.updateRoute(el('spot-distance'))
+    this.queueDraw()
+  }
+  private updateRoute(status:HTMLElement){
+    clearTimeout(this.planning)
+    this.path=[]
+    const {point,key,airOnly}=this.choice
+    if(airOnly){status.textContent='仅可航拍';return}
+
+    const tag=key?(this.state.visited.includes(key)?'已到访':'未到访'):'自选地点'
+    const plan=()=>{
+      const path=previewRoute(this.state.position,point,4)
+      if(!path){
+        this.planning=window.setTimeout(plan,0)
+        return
+      }
+      this.planning=0
+      this.path=path
+      let meters=0
+      for(let j=1;j<path.length;j++)meters+=distance(path[j-1],path[j])
+      const length=meters>999?(meters/1000).toFixed(2)+' 公里':Math.ceil(meters)+' 米'
+      status.textContent=tag+'  ·  '+(path.length?'路程 '+length:'暂无步行路线')
+      this.queueDraw()
+    }
+    status.textContent=tag+'  ·  正在规划路线…'
+    plan()
   }
   get isPinned(){return this.choice.key?this.state.pin===this.choice.key:!!this.state.waypoint&&distance(this.state.waypoint,this.choice.point)<1}
   private draw(){
-    const canvas=this.map,w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(2,Math.max(devicePixelRatio,1.3))
+    const canvas=this.map,w=canvas.clientWidth,h=canvas.clientHeight,dpr=mapDpr()
     if(!w||!h)return
-    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr)
+    if(canvas.width!==Math.round(w*dpr))canvas.width=Math.round(w*dpr)
+    if(canvas.height!==Math.round(h*dpr))canvas.height=Math.round(h*dpr)
     const c=canvas.getContext('2d')!
-    c.scale(dpr,dpr)
+    c.setTransform(dpr,0,0,dpr,0,0)
     const s=this.scale(),p=this.center
     const screen=(q:Point)=>({x:w/2+(q.x-p.x)*s,z:h/2+(q.z-p.z)*s})
     base(c,p,s,w,h,false,this.hideInfill)

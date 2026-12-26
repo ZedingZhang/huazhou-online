@@ -14,6 +14,9 @@ const came=new Uint8Array(cells)
 const score=new Float32Array(cells)
 const touched:number[]=[]
 let ready=false
+// Only one search can own the grid and heap. Keep the most recent one so
+// selecting Go or reopening the same map can resume or reuse its preview.
+let search:{from:Point,to:Point,steps:Generator<void,Point[]>,path?:Point[]}|undefined
 function paintLine(x:number,z:number,u:number,v:number,r:number,weight:number){
   const L=Math.hypot(u-x,v-z)
   if(L<.001)return
@@ -51,6 +54,7 @@ function fillShape(p:Line,north:number,south:number){
   }
 }
 export function buildGrid(){
+  search=undefined
   costs.fill(20)
   for(const r of streets){
     if(r[2]===5)continue
@@ -112,15 +116,20 @@ function pop(){
   ids[j]=end;rank[j]=v
   return best
 }
-export function route(from:Point,to:Point):Point[]{
-  if(!ready)buildGrid()
+function* findPath(from:Point,to:Point):Generator<void,Point[]>{
+  // A replacement search may interrupt even the cleanup of a long route.
+  for(let j=0;j<touched.length;j++){
+    came[touched[j]]=0
+    if((j&0xffff)===0xffff)yield
+  }
+  ids.length=rank.length=touched.length=0
   const first=freeCell(from,to),last=freeCell(to,from)
   if(first<0||last<0)return []
-  for(const id of touched)came[id]=0
-  ids.length=rank.length=touched.length=0
   const tx=last%stride,tz=(last/stride)|0
   came[first]=9;score[first]=0;touched.push(first);push(first,0)
+  let count=0
   while(ids.length){
+    if(++count%2048===0)yield
     const i=pop()
     if(i===last)break
     if(came[i]>9)continue
@@ -150,6 +159,7 @@ export function route(from:Point,to:Point):Point[]{
     let allow=costs[path[i]]>10
     while(i+1<path.length&&visible(a,decode(path[i+1]),allow||costs[path[i+1]]>10)){
       i++;allow=allow||costs[path[i]]>10
+      if(i%128===0)yield
     }
     points.push(decode(path[i]))
   }
@@ -167,4 +177,26 @@ export function route(from:Point,to:Point):Point[]{
     if(end!==lastPoint)points.push(end)
   }
   return points
+}
+
+// Advance A* in short slices. An unfinished route is distinct from an
+// unreachable destination ([]). The player position can mutate between calls.
+export function previewRoute(from:Point,to:Point,budgetMs:number):Point[]|undefined{
+  if(!ready)buildGrid()
+  if(!search||search.from.x!==from.x||search.from.z!==from.z||search.to.x!==to.x||search.to.z!==to.z){
+    const start={x:from.x,z:from.z},end={x:to.x,z:to.z}
+    search={from:start,to:end,steps:findPath(start,end)}
+  }
+  if(!search.path){
+    const until=performance.now()+budgetMs
+    do{
+      const step=search.steps.next()
+      if(step.done){search.path=step.value;break}
+    }while(performance.now()<until)
+  }
+  return search.path?.map(p=>({...p}))
+}
+
+export function route(from:Point,to:Point):Point[]{
+  return previewRoute(from,to,Infinity)!
 }
