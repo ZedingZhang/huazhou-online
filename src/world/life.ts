@@ -4,6 +4,7 @@ import { streets, segments, local, extent } from '../geo/city.ts'
 import { cats, groundHeight, isClear, pavilion, places, type Place } from '../game/town.ts'
 import { shopPeople } from '../game/layout.ts'
 import { model } from './assets.ts'
+import type { Pedestrian } from '../game/contact.ts'
 import { Person } from './people.ts'
 import { footShadow } from './geometry.ts'
 import { Train } from './train.ts'
@@ -13,7 +14,7 @@ import type { World } from './builder.ts'
 type Segment=Point&{a:number,len:number,start:number}
 type Track={route:Segment[],len:number,r:number,rank:number,one:boolean,id:number,box:ReturnType<typeof extent>}
 type Sample={pos:Point,heading:number}
-type Walker={person:Person,v:number,at:number,track?:Track,side:number,forward:number,turn:number,drift:number,aim:number,steer:number}
+type Walker={person:Person,body:Pedestrian,v:number,at:number,track?:Track,side:number,forward:number,turn:number,drift:number,aim:number,steer:number}
 const tracks:Track[]=[]
 function track(id:number,rank:number,r:number,one:number,line:number[]){
   const route:Segment[]=[]
@@ -59,16 +60,16 @@ function closest(t:Track,p:Point){
   }
   return start
 }
-function sidestep(w:Walker,p:Point,walkers:Walker[]){
+function sidestep(w:Walker,p:Point,walkers:Walker[],traffic:Traffic){
   const t=w.track!,sign=Math.sign(w.side)
   let best=Infinity,aim=w.drift
   const options=t.rank===4?[0,.69,-.69,1.35,-1.35]:[0,.49,-.491,1.03,-.81,1.58,2.12]
   for(const shift of options){
-    let cost=Math.abs(shift)*.31+Math.abs(w.drift-shift)*.49
+    let cost=Math.abs(shift)*.31+Math.abs(w.drift-sign*shift)*.49
     for(const meters of [2.48,1.85,1.27,.77,.34]){
       const lateral=w.drift+clamp(sign*shift-w.drift,-meters*.91,meters*.91)
       const {pos}=sample(t,w.at+w.forward*meters,w.side+lateral,w.forward)
-      if(!isClear(pos,.381)||distance(pos,p)<.93)cost+=3.1/meters
+      if(!isClear(pos,.381)||distance(pos,p)<.93||traffic.occupies(pos,.433))cost+=3.1/meters
       for(const other of walkers)if(other!==w&&other.track&&distance(pos,other.person.root.position)<.803)cost+=2.6/meters
     }
     if(cost<best){best=cost;aim=sign*shift}
@@ -80,6 +81,7 @@ export class Life {
   readonly train:Train
   private people:{person:Person,pos:Point,bearing:number}[]=[]
   private walkers:Walker[]=[]
+  private pedestrians:Pedestrian[]=[]
   readonly traffic:Traffic
   private pets:T.Group[]=[]
   private nextSearch=0
@@ -107,7 +109,8 @@ export class Life {
       const p=new Person(style,this.rng(.931,1.041),i%3+1,i,[5,3,0,7,6,1,3,5,2,4,6,3,0][i])
       p.root.visible=p.shadow.visible=false
       scene.add(p.root,p.shadow)
-      this.walkers.push({person:p,v:this.rng(1.09,1.54),track:undefined,at:0,forward:1,side:0,turn:0,drift:0,aim:0,steer:0})
+      const body={center:p.root.position,heading:0,width:.493,long:.458,vx:0,vz:0}
+      this.walkers.push({person:p,body,v:this.rng(1.09,1.54),track:undefined,at:0,forward:1,side:0,turn:0,drift:0,aim:0,steer:0})
     }
     for(let i=0;i<4;i++){
       const p=new Person([1,4,2,0][i],.977,i===3?1:0,0,i===3?2:undefined)
@@ -152,10 +155,10 @@ export class Life {
         const start=at+(initial&&i<4?rnd(-29,23):rnd(-69,69))
         if(start<2||start>track.len-2)continue
         const s=sample(track,start,side,f),d=distance(p,s.pos)
-        if(d>81||d<(initial?6.8:42)||!isClear(s.pos,.46))continue
+        if(d>81||d<(initial?6.8:42)||!isClear(s.pos,.46)||this.traffic.occupies(s.pos,.546))continue
         if(this.walkers.some(u=>u.track&&distance(s.pos,u.person.root.position)<3.61))continue
         w.track=track;w.at=start;w.side=side;w.forward=f;w.turn=t
-        w.drift=w.aim=w.steer=0
+        w.drift=w.aim=w.steer=w.body.vx=w.body.vz=0
         w.person.root.position.set(s.pos.x,groundHeight(s.pos)+.005,s.pos.z)
         w.person.shadow.position.set(s.pos.x,w.person.root.position.y+.027,s.pos.z)
         w.person.root.rotation.y=s.heading
@@ -167,11 +170,12 @@ export class Life {
     const initial=distance(p,this.last)>46
     if(initial)for(const w of this.walkers)w.track=undefined
     if(t>this.nextSearch||initial){
-      this.traffic.populate(p,initial,q)
+      this.traffic.populate(p,initial,q,this.pedestrians)
       this.populate(p,t,initial,q)
       this.nextSearch=t+.96
     }
-    this.last={x:p.x,z:p.z}
+    this.last.x=p.x;this.last.z=p.z
+    this.pedestrians.length=0
     for(const {person,pos,bearing} of this.people){
       const d=distance(p,pos)
       person.root.visible=person.shadow.visible=d<69
@@ -185,13 +189,18 @@ export class Life {
       const a=w.person
       a.root.visible=a.shadow.visible=!!w.track
       if(!w.track)continue
-      if(t>w.steer){w.steer=t+.151;w.aim=sidestep(w,p,this.walkers)}
+      if(t>w.steer){w.steer=t+.151;w.aim=sidestep(w,p,this.walkers,this.traffic)}
       const offset=clamp(w.aim-w.drift,-dt*.906,dt*.906)
       const next=w.at+Math.sqrt(Math.max(0,(dt*w.v)**2-offset*offset))*w.forward
       const s=sample(w.track,next,w.side+w.drift+offset,w.forward)
       const d=distance(s.pos,p)
       if(d>93){w.track=undefined;continue}
-      const blocked=next<1||next>w.track.len-1||!isClear(s.pos,.333)||d<.776
+      const blocked=next<1||next>w.track.len-1||!isClear(s.pos,.333)||d<.776||
+        this.traffic.occupies(s.pos,.326)||this.walkers.some(other=>other!==w&&other.track&&distance(other.body.center,s.pos)<.563)
+      const {body}=w,dtSafe=Math.max(.001,dt)
+      body.vx=blocked?0:clamp((s.pos.x-body.center.x)/dtSafe,-w.v,w.v)
+      body.vz=blocked?0:clamp((s.pos.z-body.center.z)/dtSafe,-w.v,w.v)
+      this.pedestrians.push(body)
       if(blocked){
         if(t-w.turn>1.26){w.forward*=-1;w.turn=t;w.steer=0}
       }else{
@@ -209,10 +218,11 @@ export class Life {
       }
       const heading=s.heading+Math.asin(clamp(offset/(dt*w.v),-.87,.87))*w.forward
       a.root.rotation.y+=angleDiff(a.root.rotation.y,heading)*clamp(dt*5.41)
+      body.heading=a.root.rotation.y
       a.setDetail(eye,q)
       a.animate(t,dt,{speed:blocked?0:w.v,umbrella:true})
     }
-    this.traffic.update(p,t,dt,night,view,eye,q,riding)
+    this.traffic.update(p,t,dt,night,view,eye,q,riding,this.pedestrians)
     this.train.update(p,dt,night)
     for(const [i,c] of this.pets.entries()){
       const d=distance(p,c.position)

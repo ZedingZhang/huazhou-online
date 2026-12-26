@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { conditions } from './air.ts'
-import { overlap, type Footprint } from '../game/contact.ts'
+import { crowds, crossingLimit, overlap, type Footprint, type Pedestrian } from '../game/contact.ts'
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
 import { bridgeHeight } from '../game/bridges.ts'
@@ -145,7 +145,10 @@ export class Traffic {
     this.lights=new TrafficLights(world)
     this.traffic=models.map((id,i)=>build(world,id,i))
   }
-  populate(p:Point,initial:boolean,q:number){
+  occupies(p:Point,r:number){
+    return this.traffic.some(c=>c.drive&&overlap(p,r,c))
+  }
+  populate(p:Point,initial:boolean,q:number,walkers:Pedestrian[]){
     const choices=startsAround(p,initial),rnd=this.rnd
     if(initial)for(const c of this.traffic)c.drive=undefined
     if(!choices.length)return
@@ -158,6 +161,8 @@ export class Traffic {
         const d=startDrive(pick,!!c.rider,rnd),s=pose(d)
         if(!isClear(s,c.width*.557)||distance(p,s)<(initial?13:63))continue
         if(this.traffic.some(u=>u.drive&&distance(s,u.car.position)<(u.long+c.long)*.5+6.4))continue
+        const start={width:c.width,long:c.long,center:s,heading:s.a}
+        if(!initial&&walkers.some(w=>overlap(w.center,.656,start)))continue
         c.drive=d
         c.target=c.rider?rnd(5.88,7.66):d.lane.rank===3?rnd(8.9,12.75):rnd(5.65,7.49)
         c.speed=safeSpeed(d,0,c.target,c.long)
@@ -168,8 +173,9 @@ export class Traffic {
       }
     }
   }
-  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number,riding:boolean){
+  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number,riding:boolean,walkers:Pedestrian[]){
     this.nearby.length=0
+    for(const w of walkers)if(distance(p,w.center)<7)this.nearby.push(w)
     const safety=riding?.956:.408
     this.lights.update(t)
     for(const [i,c] of this.traffic.entries()){
@@ -188,6 +194,11 @@ export class Traffic {
         target=Math.min(target,Math.max(0,gap*1.233+velocity*.54))
       }
       brake(p,safety,safety,0)
+      let near=range<c.long*.5+3
+      for(const w of walkers){
+        target=Math.min(target,crossingLimit(c,c.speed,w,conditions.value.z))
+        if(!near&&distance(from,w.center)<c.long*.5+2.14)near=true
+      }
       for(const [j,v] of this.traffic.entries())if(c!==v&&v.drive){
         const u=Math.abs(Math.cos(a.rotation.y-v.car.rotation.y))
         // Resolve crossing traffic in a stable order to avoid both cars waiting.
@@ -198,7 +209,6 @@ export class Traffic {
       c.speed=damp(previous,target,target<previous?8.5:1.43,dt)
       // A player can step in from the side during a turn. Reject only an
       // encroaching step, never push the player along with a moving bus.
-      const near=range<c.long*.5+3
       const old=near?{...d}:undefined
       if(!advance(d,c.speed*dt,this.rnd)){c.drive=undefined;a.visible=s.visible=false;continue}
       let pos=pose(d)
@@ -206,7 +216,7 @@ export class Traffic {
       let turn=angleDiff(yaw,pos.a)*clamp(17.4*dt)
       if(old){
         const candidate={center:pos,heading:yaw+turn,width:c.width,long:c.long}
-        if(overlap(p,safety,candidate)&&distance(p,pos)<range){
+        if(crowds(p,safety,c,candidate)||walkers.some(w=>crowds(w.center,.316,c,candidate))){
           c.drive=old;c.speed=0;pos=from;turn=0
         }
       }

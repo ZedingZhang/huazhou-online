@@ -23,6 +23,39 @@ export function overlap(p:Point,r:number,car:Footprint,resolve=false){
   return true
 }
 
+export type Pedestrian=Footprint&{vx:number,vz:number}
+
+// Project a pedestrian into the lane at the time the front bumper will
+// arrive. Someone walking along the pavement should not hold up traffic.
+export function crossingLimit(car:Footprint,speed:number,actor:Pedestrian,wet:number){
+  const x=actor.center.x-car.center.x,z=actor.center.z-car.center.z
+  if(x*x+z*z>24*24)return Infinity
+  const dx=Math.sin(car.heading),dz=Math.cos(car.heading)
+  const depth=x*dx+z*dz
+  if(depth<=0)return Infinity
+  const across=x*dz-z*dx,side=actor.vx*dz-actor.vz*dx,along=actor.vx*dx+actor.vz*dz
+  const gap=depth-car.long*.5-actor.long*.5
+  const horizon=clamp(gap/Math.max(2.3,speed-along),0,1.28)
+  const margin=car.width*.5+actor.width*.5+.191
+  if(Math.abs(across)>margin&&Math.abs(across+side*horizon)>margin&&across*(across+side*horizon)>0)return Infinity
+  const wait=Math.max(0,gap-.941-.593*wet)
+  return Math.max(0,Math.min(wait*1.218,Math.sqrt(2*wait*(5.94-1.44*wet)))+.61*along)
+}
+
+// Minimise corner penetration during turns as well as forward movement.
+// A bus can sweep into a bystander even while its centre moves away.
+export function crowds(p:Point,r:number,before:Footprint,after:Footprint){
+  if(!overlap(p,r,after))return false
+  if(!overlap(p,r,before))return true
+  const depth=(car:Footprint)=>{
+    const dx=p.x-car.center.x,dz=p.z-car.center.z
+    const co=Math.cos(car.heading),si=Math.sin(car.heading)
+    const x=Math.abs(co*dx-si*dz)-car.width*.5,z=Math.abs(si*dx+co*dz)-car.long*.5
+    return Math.hypot(Math.max(x,0),Math.max(z,0))+Math.min(0,Math.max(x,z))
+  }
+  return depth(after)<depth(before)-1e-7
+}
+
 // A short local detour around a stopped vehicle. Keep the original street
 // route so the next waypoint takes over again once the side clears.
 export function sidestep(p:Point,dx:number,dz:number,r:number,car:Footprint){
