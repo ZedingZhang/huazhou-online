@@ -1,15 +1,16 @@
-import { bounds, streets, segments, type Line } from '../geo/city.ts'
-import { clamp, distance, type Point } from './math.ts'
+import { bounds, streets, type Line } from '../geo/city.ts'
+import { distance, type Point } from './math.ts'
 import { hillPaths, eastPaths } from './sites.ts'
 import { currentShop, exitPath } from './interiors.ts'
 import { isClear, obstacles } from './physics.ts'
+import { rasterize, type GridPlan } from './raster.ts'
 
 // The static cost grid has one byte per square metre.
 const stride=bounds.east-bounds.west+1
 const cells=stride*(bounds.south-bounds.north+1)
 const encode=(x:number,z:number)=>x-bounds.west+(z-bounds.north)*stride
 const decode=(i:number)=>({x:i%stride+bounds.west,z:Math.floor(i/stride)+bounds.north})
-const costs=new Uint8Array(cells)
+let costs:Uint8Array
 // A* only needs scores and backlinks where it actually walks. Reuse
 // 64x64 pages between queries without a full-grid clear or a touched list.
 const bits=6,size=1<<bits,mask=size-1
@@ -34,60 +35,60 @@ let ready=false
 // Only one search can own the grid and heap. Keep the most recent one so
 // selecting Go or reopening the same map can resume or reuse its preview.
 let search:{from:Point,to:Point,steps:Generator<void,Point[]>,path?:Point[]}|undefined
-function paintLine(x:number,z:number,u:number,v:number,r:number,weight:number){
-  const L=Math.hypot(u-x,v-z)
-  if(L<.001)return
-  const dx=(u-x)/L,dz=(v-z)/L
-  const z0=Math.max(bounds.north,Math.ceil(Math.min(z,v)-r))
-  const z1=Math.min(bounds.south,Math.floor(Math.max(z,v)+r))
-  for(let j=z0;j<=z1;j++){
-    let start=Math.min(x,u)-r,end=Math.max(x,u)+r
-    if(Math.abs(dz)>.001){
-      const mid=x+dx*(j-z)/dz,half=r/Math.abs(dz)
-      start=Math.max(start,mid-half);end=Math.min(end,mid+half)
-    }
-    const x0=Math.max(bounds.west,Math.ceil(start))
-    const x1=Math.min(bounds.east,Math.floor(end))
-    for(let i=x0;i<=x1;i++){
-      const k=clamp((i-x)*dx+(j-z)*dz,0,L)
-      if((x+k*dx-i)**2+(z+k*dz-j)**2<r*r)costs[encode(i,j)]=weight
-    }
+
+// Two headers (coordinate count and road radius) per path. Radius zero
+// denotes a closed obstacle. Avoid cloning over 90,000 JS objects.
+function gridPlan():GridPlan{
+  const paths=[...hillPaths,...eastPaths],steps=[-488,183.53,-571,183.53]
+  let size=steps.length+2
+  for(const r of streets)if(r[2]!==5)size+=r[6].length+2
+  for(const p of paths)size+=p.length+2
+  for(const o of obstacles)size+=o.p.length+2
+  const lines=new Float64Array(size)
+  let i=0
+  function add(p:Line,r:number){
+    lines[i++]=p.length;lines[i++]=r
+    lines.set(p,i);i+=p.length
   }
-}
-function fillShape(p:Line,north:number,south:number){
-  const cuts:number[]=[]
-  const max=Math.min(bounds.south,Math.floor(south))
-  for(let z=Math.max(bounds.north,Math.ceil(north));z<=max;z++){
-    cuts.length=0
-    for(let i=0,j=p.length-2;i<p.length;j=i,i+=2){
-      if((p[i+1]>z)===(p[j+1]>z))continue
-      cuts.push(p[i]+(p[j]-p[i])*(z-p[i+1])/(p[j+1]-p[i+1]))
-    }
-    cuts.sort((a,b)=>a-b)
-    for(let k=1;k<cuts.length;k+=2){
-      const a=Math.max(bounds.west,Math.ceil(cuts[k-1])),b=Math.min(bounds.east,Math.floor(cuts[k]))
-      if(a<=b)costs.fill(0,encode(a,z),encode(b,z)+1)
-    }
-  }
-}
-export function buildGrid(){
-  search=undefined
-  costs.fill(20)
-  for(const r of streets){
-    if(r[2]===5)continue
-    segments(r[6],(x,z,u,v)=>paintLine(x,z,u,v,r[3]+1.65,10))
-  }
-  for(const p of [...hillPaths,...eastPaths])segments(p,(x,z,u,v)=>paintLine(x,z,u,v,1.99,10))
-  paintLine(-488,183.53,-571,183.53,3.5,10)
+  for(const r of streets)if(r[2]!==5)add(r[6],r[3]+1.65)
+  for(const p of paths)add(p,1.99)
+  add(steps,3.5)
   for(const o of obstacles){
     if(o.base||o.x2<bounds.west-1||o.x1>bounds.east+1||o.z2<bounds.north-1||o.z1>bounds.south+1)continue
-    fillShape(o.p,o.z1,o.z2)
-    segments(o.p,(x,z,u,v)=>paintLine(x,z,u,v,1.22,0),true)
+    add(o.p,0)
   }
-  costs.fill(0,0,stride);costs.fill(0,cells-stride)
-  for(let i=stride;i<cells;i+=stride){costs[i]=0;costs[i-1]=0}
+  return {bounds,lines:lines.subarray(0,i)}
+}
+function installGrid(grid:Uint8Array){
+  search=undefined
+  costs=grid
   connect()
   ready=true
+}
+export function buildGrid(){
+  installGrid(rasterize(gridPlan()))
+}
+
+export async function prepareGrid(createWorker:()=>Worker){
+  let worker:Worker|undefined,timer:ReturnType<typeof setTimeout>|undefined
+  let grid:Uint8Array|undefined
+  try{
+    const task=worker=createWorker()
+    const plan=gridPlan()
+    grid=await new Promise<Uint8Array>((resolve,reject)=>{
+      task.onmessage=event=>resolve(event.data)
+      task.onerror=task.onmessageerror=reject
+      timer=setTimeout(reject,6000)
+      task.postMessage(plan,[plan.lines.buffer])
+    })
+  }catch{
+    // Local files, restricted WebViews and some CSPs disallow workers.
+  }finally{
+    clearTimeout(timer)
+    worker?.terminate()
+  }
+  if(grid instanceof Uint8Array&&grid.length===cells)installGrid(grid)
+  else buildGrid()
 }
 // A shelf or rail can leave a few valid cells isolated from the street.
 // Reject these at the endpoint, before A* floods the rest of the city.

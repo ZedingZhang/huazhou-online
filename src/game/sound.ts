@@ -9,12 +9,21 @@ import ambience from '../assets/river.mp3'
 import theme from '../assets/theme.mp3'
 import type { Progress } from './progress.ts'
 
+// Browser audio needs a user gesture. Leave the street, river, rail and
+// music streams idle until sync() has permission to play each of them.
+function track(url:string){
+  const sound=new Audio()
+  sound.preload='none'
+  sound.src=url
+  return sound
+}
+
 export class Soundscape {
   private state:Progress
-  private ambience=new Audio(ambience)
-  private street=new Audio(town)
-  private rail=new Audio(railway)
-  private music=new Audio(theme)
+  private ambience=track(ambience)
+  private street=track(town)
+  private rail=track(railway)
+  private music=track(theme)
   private context?:AudioContext
   private buffer?:AudioBuffer
   private active=false

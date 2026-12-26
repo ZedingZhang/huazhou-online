@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, load, nearby, readState, slot } from '../src/game/progress.ts'
 import { allPlaces, approach, buildGrid, cameraClearance, cats, drum, groundHeight, home, isClear, onStreet, pagoda, places, route, streetName, trees } from '../src/game/town.ts'
-import { previewRoute } from '../src/game/navigation.ts'
+import { prepareGrid, previewRoute } from '../src/game/navigation.ts'
+import { rasterize } from '../src/game/raster.ts'
 import { layout } from '../src/game/layout.ts'
 import { greenery } from '../src/game/greenery.ts'
 import { Motion } from '../src/game/motion.ts'
@@ -37,6 +38,26 @@ test('published footprint totals distinguish both estimated layers from source p
   }
   assert.deepEqual(total,[14982,7195,11929])
   assert.deepEqual(playable,[12390,5734,10332])
+})
+
+test('transferred and local grids produce the same walk and a blocked worker falls back',async()=>{
+  const path=route(home,places.pier)
+  assert.ok(path.length>2)
+  let delivered=false,closed=false,detached=false
+  await prepareGrid(()=>({
+    postMessage(plan,transfer){
+      const job=structuredClone(plan,{transfer})
+      detached=plan.lines.byteLength===0
+      const costs=rasterize(job)
+      this.onmessage({data:structuredClone(costs,{transfer:[costs.buffer]})})
+      delivered=costs.byteLength===0
+    },
+    terminate(){closed=true},
+  }))
+  assert.ok(delivered&&closed&&detached)
+  assert.deepEqual(route(home,places.pier),path)
+  await prepareGrid(()=>{throw new Error('worker blocked')})
+  assert.deepEqual(route(home,places.pier),path)
 })
 
 test('map previews yield, switch destinations and reuse only matching routes',()=>{

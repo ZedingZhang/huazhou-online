@@ -1,0 +1,129 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { bodyTriangles, sockets } from '../src/world/tailor.ts'
+import { distantMesh } from '../src/world/detail.ts'
+import { unusedPart } from '../src/world/modelParts.ts'
+import { MeshBuffer } from '../src/world/meshBuffer.ts'
+import { Color } from 'three'
+import sharp from 'sharp'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { readFileSync, readdirSync } from 'node:fs'
+import { prepareModel } from '../scripts/rig-assets.mjs'
+
+const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+// Decode with the same meshopt implementation and Three.js GLTF loader as
+// the game. Leave image checks to sharp so no browser canvas is required.
+async function parse(data){
+  const copy=Buffer.from(data),len=copy.readUInt32LE(12)
+  const json=JSON.parse(copy.toString('utf8',20,len+20))
+  json.materials=json.materials.map(({name})=>({name}))
+  copy.fill(32,20,len+20)
+  copy.write(JSON.stringify(json),20)
+  const gltf=await loader.parseAsync(copy.buffer.slice(copy.byteOffset,copy.byteOffset+copy.length),'')
+  const parts=[]
+  gltf.scene.traverse(node=>{if(node.isMesh)parts.push(node)})
+  gltf.scene.updateMatrixWorld(true)
+  return {parts,gltf}
+}
+
+const dir=new URL('../src/assets/city/',import.meta.url)
+
+function surface(g){
+  const keys=Object.keys(g.attributes).sort(),vertices=[]
+  for(let i=0;i<g.attributes.position.count;i++){
+    const row=[]
+    for(const key of keys){
+      const a=g.attributes[key]
+      row.push(a.getX(i),a.getY(i))
+      if(a.itemSize>=3)row.push(a.getZ(i))
+      if(a.itemSize===4)row.push(a.getW(i))
+    }
+    vertices.push(row.join(','))
+  }
+  return vertices
+}
+function sameTriangles(before,after,expected,actual){
+  assert.equal(expected.count,actual.count)
+  for(let i=0;i<actual.count;i+=3){
+    // meshopt may rotate the start corner, but never reverse winding.
+    const [a,b,c]=[0,1,2].map(k=>before[expected.getX(i+k)])
+    const [p,q,r]=[0,1,2].map(k=>after[actual.getX(i+k)])
+    assert.ok(a===p&&b===q&&c===r||a===q&&b===r&&c===p||a===r&&b===p&&c===q,'face '+i/3)
+  }
+}
+function albedo(glb){
+  const len=glb.readUInt32LE(12),json=JSON.parse(glb.toString('utf8',20,20+len))
+  const i=json.materials[0].pbrMetallicRoughness.baseColorTexture.index
+  const image=json.images[json.textures[i].extensions.EXT_texture_webp.source]
+  const view=json.bufferViews[image.bufferView]
+  const start=28+len+view.byteOffset
+  return glb.subarray(start,start+view.byteLength)
+}
+
+test('web character models match the original animated body at both distances',async()=>{
+  for(const id of Object.keys(sockets)){
+    const name=id+'.glb',data=readFileSync(new URL(name,dir))
+    const {file,original}=await prepareModel({name,data})
+    assert.ok(file.data.length<data.length)
+    assert.deepEqual(original.data,albedo(data))
+    assert.equal((await sharp(albedo(file.data)).metadata()).format,'webp')
+    const before=await parse(data),after=await parse(file.data)
+    const source=before.parts[0],baked=after.parts[0]
+    assert.deepEqual(baked.skeleton.bones.map(b=>b.name),source.skeleton.bones.map(b=>b.name))
+    assert.deepEqual(baked.skeleton.boneInverses,source.skeleton.boneInverses)
+    const clips=asset=>asset.gltf.animations.map(({name,duration,tracks})=>({name,duration,tracks}))
+    assert.deepEqual(clips(after),clips(before))
+
+    const g=source.geometry,body=baked.geometry
+    g.setIndex(bodyTriangles(id,g.attributes.position,g.index))
+    const near=surface(g),web=surface(body)
+    assert.ok(web.length<near.length)
+    sameTriangles(near,web,g.index,body.index)
+    const parser=after.gltf.parser
+    const low=await parser.getDependency('accessor',parser.json.meshes[0].extras.distantIndices)
+    sameTriangles(near,web,distantMesh(g).index,low)
+  }
+})
+
+test('optimized props retain visible parts, transforms and their original textures',async()=>{
+  for(const name of readdirSync(dir).filter(n=>n.endsWith('.glb'))){
+    const id=name.slice(0,-4)
+    if(sockets[id])continue
+    const data=readFileSync(new URL(name,dir))
+    const {file,original}=await prepareModel({name,data})
+    if(file.data===data)continue
+    if(original)assert.deepEqual(original.data,albedo(data))
+    const expected=(await parse(data)).parts.filter(node=>!unusedPart(id,node.material.name))
+    const {parts}=await parse(file.data)
+    assert.equal(parts.length,expected.length,name)
+    for(const [i,node] of parts.entries()){
+      const a=expected[i]
+      assert.equal(a.material.name,node.material.name)
+      assert.deepEqual(a.matrixWorld,node.matrixWorld)
+      assert.deepEqual(a.geometry.index.array,node.geometry.index.array)
+      for(const [k,attr] of Object.entries(a.geometry.attributes))
+        assert.deepEqual(node.geometry.attributes[k].array,attr.array)
+    }
+  }
+})
+
+test('street batches grow past 16-bit indices and can be reused without changing the first mesh',()=>{
+  const batch=new MeshBuffer(true),c=new Color(1,.5,.25)
+  for(let i=0;i<66000;i+=3){
+    batch.reserve(3,3)
+    for(let j=i;j<i+3;j++)batch.vertex(j,2,-j,0,1,0,c,j,-j)
+    batch.triangle(i,i+1,i+2)
+  }
+  const g=batch.finish()
+  assert.equal(batch.count,0)
+  batch.reserve(3,3)
+  for(let j=0;j<3;j++)batch.vertex(3,1,1,1,0,0,c)
+  batch.triangle(0,1,2)
+  assert.ok(batch.finish().index.array instanceof Uint16Array)
+  assert.equal(g.index.getX(65999),65999)
+  assert.equal(g.attributes.position.getX(0),0)
+  assert.equal(g.attributes.uv.getY(65000),-65000)
+  assert.equal(g.attributes.normal.getY(4),1)
+  assert.equal(g.attributes.color.getZ(4),.25)
+})

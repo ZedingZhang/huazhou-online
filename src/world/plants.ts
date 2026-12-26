@@ -3,7 +3,6 @@ import { Grass } from './grass.ts'
 import { conditions, seconds } from './air.ts'
 import { type Point, distance, randomGenerator } from '../game/math.ts'
 import { orchard, trees } from '../game/town.ts'
-import { greenery } from '../game/greenery.ts'
 import { model, type Props } from './assets.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { orchardStand,soil } from './produce.ts'
@@ -82,7 +81,6 @@ export class Plants{
     this.grass=new Grass(world.scene)
     this.props=world.props
     const rnd=randomGenerator(96043)
-    greenery((...args)=>world.props.add(...args))
     this.lod=['plane-tree','olive-tree','hazel-shrub','apple-tree'].map(n=>distantTree(renderer,n))
     for(const a of this.lod)world.scene.add(a.mesh)
     for(const t of trees){

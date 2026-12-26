@@ -8,7 +8,9 @@ export type Obstacle=ReturnType<typeof extent>&{
 export const obstacles:Obstacle[]=[]
 const index=new AreaIndex<Obstacle>(18)
 export function polygon(p:Line,h:number,kind:Obstacle['kind']='wall',base=0){
-  const o={p,h,kind,base,...extent(p)}
+  register({p,h,kind,base,...extent(p)})
+}
+function register(o:Obstacle){
   obstacles.push(o)
   index.add(o,o.x1-1.85,o.z1-1.85,o.x2+1.85,o.z2+1.85)
 }
@@ -20,7 +22,8 @@ export const overhang=(x:number,z:number,w:number,d:number,low:number,high:numbe
 export function resetTown(){
   obstacles.length=0;index.clear()
   for(const p of blockedWater)polygon(p,1,'water')
-  for(const b of buildings)polygon(b.p,b.height)
+  for(const {p,height,x,z,x1,z1,x2,z2} of buildings)
+    register({p,h:height,kind:'wall',base:0,x,z,x1,z1,x2,z2})
 }
 
 // Closest edge in the local bin. Signed interior checks handle river bends,

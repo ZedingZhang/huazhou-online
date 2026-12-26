@@ -157,7 +157,7 @@ export function nearestRoad(p:Point,named=false,minRank=0,maxRank=5) {
     if((named&&!a.name)||a.rank<minRank||a.rank>maxRank)continue
     const x=p.x-a.x,z=p.z-a.z
     const t=Math.max(0,Math.min(1,(x*a.dx+z*a.dz)*a.q))
-    const d=Math.hypot(x-t*a.dx,z-t*a.dz)-a.w
+    const d=Math.sqrt((x-t*a.dx)**2+(z-t*a.dz)**2)-a.w
     if(d<distance){distance=d;result=a}
   }
   return {lane:result,distance}

@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { packFamily } from '../scripts/city-assets.mjs'
-import { AssetError, loadBatches } from '../src/world/delivery.ts'
+import sharp from 'sharp'
+import { atlasPacks, packFamily } from '../scripts/city-assets.mjs'
+import { AssetError, loadBatches, detailQueue } from '../src/world/delivery.ts'
 
 test('all city models and textures survive packing and concurrent unpacking byte for byte',async t=>{
   const dir=new URL('../src/assets/city/',import.meta.url)
@@ -41,7 +42,7 @@ test('models also decode when the native gzip stream is unavailable',async t=>{
 })
 
 test('a transient error and truncated reply retry only the affected group',async t=>{
-  const attempts={one:[],two:[]},loaded=[]
+  const attempts={one:[],two:[]},loaded=[],progress=[]
   t.mock.method(globalThis,'fetch',async(url,{cache})=>{
     const n=attempts[url].push(cache)
     if(url==='one'&&n===1)return new Response(null,{status:503})
@@ -49,7 +50,10 @@ test('a transient error and truncated reply retry only the affected group',async
     return new Response(url==='one'?'abc':'d')
   })
   await loadBatches([{url:'one',files:[['a',1],['bc',2]]},{url:'two',files:[['d',1]]}],
-    async(name,data)=>loaded.push([name,Buffer.from(data).toString()]),()=>{})
+    async(name,data)=>loaded.push([name,Buffer.from(data).toString()]),()=>{},n=>progress.push(n))
+  assert.equal(progress.at(-1),1)
+  assert.ok(progress.every((p,i)=>p>(progress[i-1]??0)&&p<=1))
+  assert.ok(progress.includes(.5),'the partial response counts once')
   assert.deepEqual(attempts,{one:['default','reload','reload'],two:['default']})
   assert.deepEqual(loaded.sort(),[['a','a'],['bc','bc'],['d','d']])
 })
@@ -87,4 +91,59 @@ test('inlined assets have no length table and decoder failures identify the file
   },()=>assert.fail('failed decode cannot count as progress')),error=>
     error instanceof AssetError&&error.message.includes('tree.glb')&&error.cause.message==='invalid geometry')
   assert.equal(decoded,1)
+})
+
+test('the first street view includes every sheet, then restores all source pixels on demand',async t=>{
+  const dir=new URL('../src/assets/city/',import.meta.url)
+  const files=readdirSync(dir).filter(n=>n.endsWith('.webp')).map(name=>({
+    name,data:readFileSync(new URL(name,dir)),
+  }))
+  const packs=await atlasPacks(files)
+  const batches=packs.map(({files,refine},i)=>({url:String(i),files,refine}))
+  const full=files.reduce((n,f)=>n+f.data.length,0)
+  assert.ok(packs.filter(p=>!p.refine).reduce((n,p)=>n+p.source.length,0)<full*.35)
+  assert.equal(packs.find(p=>p.menu).files[0][0],'cuisine.webp')
+  const decoded=new Map(),updates=new Set()
+  t.mock.method(globalThis,'fetch',async id=>new Response(packs[Number(id)].source))
+  await loadBatches(batches.filter(b=>!b.refine),async(name,data)=>{
+    const {width,height}=await sharp(data).metadata()
+    assert.ok(width>=256&&height>128)
+    assert.ok(!decoded.has(name))
+    decoded.set(name,Buffer.from(data))
+  },()=>{})
+  assert.deepEqual([...decoded.keys()].sort(),files.map(f=>f.name).sort())
+  await loadBatches(batches.filter(b=>b.refine),async(name,data)=>{
+    assert.ok(!updates.has(name))
+    assert.ok(decoded.get(name).length<data.byteLength)
+    updates.add(name)
+    decoded.set(name,Buffer.from(data))
+  },()=>{})
+  for(const {name,data} of files)assert.ok(data.equals(decoded.get(name)),name)
+})
+
+test('optional detail packs leave spare connections and recover independently',async t=>{
+  let active=0,peak=0
+  const received=[],errors=[]
+  const batches=['a','b','c','d','e','f'].map(url=>({url,refine:true,files:[[url,1]]}))
+  t.mock.method(globalThis,'fetch',async(url,{priority})=>{
+    assert.equal(priority,'low')
+    peak=Math.max(peak,++active)
+    await new Promise(resolve=>setImmediate(resolve))
+    active--
+    return url==='b'?new Response(null,{status:404}):new Response(url)
+  })
+  const run=detailQueue(batches,async name=>received.push(name),error=>errors.push(error))
+  await run(false)
+  assert.equal(active,0)
+  const start=run(true)
+  assert.equal(active,2)
+  assert.equal(run(true),start)
+  run(false)
+  await start
+  assert.deepEqual(received,['a'])
+  await run(true)
+  await run(true)
+  assert.equal(peak,2)
+  assert.equal(errors.length,1)
+  assert.deepEqual(received.sort(),['a','c','d','e','f'])
 })

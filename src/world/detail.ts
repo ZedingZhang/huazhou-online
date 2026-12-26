@@ -20,9 +20,12 @@ export function distantMesh(full:T.BufferGeometry){
   const [index]=MeshoptSimplifier.simplify(source,vertices,3,goal,skinWeight?.009:.012,
     skinWeight?['Prune']:['Prune','Permissive'])
   if(!index.length||index.length>ix.count*.9){reduced.set(full,full);return full}
+  return cacheDetail(full,new T.BufferAttribute(p.count<65536?new Uint16Array(index):index,1))
+}
+export function cacheDetail(full:T.BufferGeometry,indices:T.BufferAttribute){
   const low=new T.BufferGeometry()
   for(const [name,attribute] of Object.entries(full.attributes))low.setAttribute(name,attribute)
-  low.setIndex(new T.BufferAttribute(p.count<65536?new Uint16Array(index):index,1))
+  low.setIndex(indices)
   low.boundingSphere=full.boundingSphere
   reduced.set(full,low)
   return low

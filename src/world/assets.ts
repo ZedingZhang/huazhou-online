@@ -3,17 +3,28 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
 import catalog from './catalog.ts'
-import { loadBatches } from './delivery.ts'
+import { MeshBuffer } from './meshBuffer.ts'
+import { loadBatches, detailQueue } from './delivery.ts'
 import { atlasBudget } from './textureBudget.ts'
+import { trafficModel, unusedPart } from './modelParts.ts'
 import { breeze } from './wind.ts'
-import { distantMesh } from './detail.ts'
+import { cacheDetail, distantMesh } from './detail.ts'
 import { roadFinish } from './reflections.ts'
 import { AreaIndex } from '../geo/city.ts'
 import type { Point } from '../game/math.ts'
 
 const maps=new Map<string,T.Texture>()
 const rigs=new Map<string,GLTF>()
-export const texture=(name:string)=>maps.get(name)!
+// Reserve the texture object immediately. Street materials can be built while
+// pixels are still on the wire and retain the same reference after decoding.
+export function texture(name:string){
+  let t=maps.get(name)
+  if(!t){
+    t=new T.Texture()
+    maps.set(name,t)
+  }
+  return t
+}
 export const rig=(name:string)=>rigs.get(name)!
 const objects=new Map<string,T.Group>()
 export const model=(name:string)=>objects.get(name)!.clone()
@@ -23,19 +34,18 @@ export const model=(name:string)=>objects.get(name)!.clone()
 // share a single draw call. Reuse the results for all instances in the city.
 function bake(gltf:GLTF,name:string){
   const group=new T.Group()
-  const traffic=/sedan|van|bus/.test(name)
+  const traffic=trafficModel(name)
   const vegetation=/tree|shrub/.test(name)
   const chunks=new Map<string,{
     map:T.Texture|null,cut:boolean,paint:boolean,shine:boolean,glass:boolean,axle:number,
-    pos:number[],norm:number[],uv:number[],indices:number[],rgb:number[]
+    data:MeshBuffer
   }>()
-  const vec=new T.Vector3(),mat=new T.Matrix3(),c=new T.Color()
+  const vec=new T.Vector3(),normal=new T.Vector3(),mat=new T.Matrix3(),c=new T.Color(),shade=new T.Color()
   gltf.scene.updateMatrixWorld(true)
   gltf.scene.traverse(item=>{
     if(!(item instanceof T.Mesh))return
     const m=item.material as T.MeshStandardMaterial
-    if(traffic&&/leather|belt|interior|seat|pedal|steering|fabric|brake_disc|reflector|caliper/.test(m.name))return
-    if(name==='apple-tree'&&m.name==='apple_lod1')return
+    if(unusedPart(name,m.name))return
     const wheel=traffic&&/^(rim_|tire)/.test(m.name)
     const glass=traffic&&m.name==='glass'
     const axle=wheel?Math.sign(vec.fromBufferAttribute(item.geometry.attributes.position,0).applyMatrix4(item.matrixWorld).z):0
@@ -43,45 +53,40 @@ function bake(gltf:GLTF,name:string){
     const paint=/^paint/.test(m.name)
     // Split the steering axle at the centreline. Rear tyres share a spin axis.
     const key=[m.map?.uuid,shine,paint,glass,axle,axle>0?Math.sign(vec.x):0].join('-')
-    if(!chunks.has(key))chunks.set(key,{map:m.map,cut:vegetation&&m.alphaTest>0,paint,shine,glass,axle,pos:[],norm:[],rgb:[],uv:[],indices:[]})
-    const chunk=chunks.get(key)!
+    if(!chunks.has(key))chunks.set(key,{map:m.map,cut:vegetation&&m.alphaTest>0,paint,shine,glass,axle,data:new MeshBuffer(!!m.map)})
+    const {data}=chunks.get(key)!
     const geom=item.geometry as T.BufferGeometry
     if(!geom.attributes.normal)geom.computeVertexNormals()
     const {position:p,normal:n,uv,color}=geom.attributes
-    const offset=chunk.pos.length/3
+    const offset=data.count,ind=geom.index
+    data.reserve(p.count,ind?ind.count:p.count)
     mat.getNormalMatrix(item.matrixWorld)
     if(m.map)m.map.updateMatrix()
+    // Material factors are constant across the primitive. Only source
+    // vertex colours vary on the foliage and street furniture.
+    c.copy(m.color)
+    if(m.name==='glass')c.setRGB(.014,.024,.033)
+    if(wheel&&m.name==='rim_paint')c.setHex(0x3f4546)
+    if(wheel&&m.name==='rim_machined')c.setHex(0x939798)
+    if(/lamp_red|lens_red/.test(m.name))c.setHex(0xa6221c)
+    if(/lamp_amber/.test(m.name))c.setHex(0xef9826)
+    if(name==='traffic-signal-mast'&&m.name.startsWith('lamp_'))c.setHex(0x242929)
+    const bark=name==='plane-tree'&&m.name==='plane_bark_lod1'
+    if(bark)c.setHex(0xb0b0a9)
+    if(/chrome|alloy/.test(m.name))c.multiplyScalar(.75)
+    if(vegetation)c.multiplyScalar(m.alphaTest?1.29:.87)
     for(let i=0;i<p.count;i++){
       vec.fromBufferAttribute(p,i).applyMatrix4(item.matrixWorld)
       if(name==='street-recycling-bin'){vec.x-=1.62;vec.z-=.12}
-      chunk.pos.push(vec.x,vec.y,vec.z)
-      vec.fromBufferAttribute(n,i).applyNormalMatrix(mat)
-      chunk.norm.push(vec.x,vec.y,vec.z)
-      c.copy(m.color)
-      if(color)c.multiply(new T.Color(color.getX(i),color.getY(i),color.getZ(i)))
-      if(m.name==='glass')c.setRGB(.014,.024,.033)
-      if(wheel&&m.name==='rim_paint')c.setHex(0x3f4546)
-      if(wheel&&m.name==='rim_machined')c.setHex(0x939798)
-      if(/lamp_red|lens_red/.test(m.name))c.setHex(0xa6221c)
-      if(/lamp_amber/.test(m.name))c.setHex(0xef9826)
-      if(name==='traffic-signal-mast'&&m.name.startsWith('lamp_'))c.setHex(0x242929)
-      if(name==='plane-tree'&&m.name==='plane_bark_lod1')c.setHex(0xb0b0a9)
-      if(/chrome|alloy/.test(m.name))c.multiplyScalar(.75)
-      if(vegetation)c.multiplyScalar(m.alphaTest?1.29:.87)
-      chunk.rgb.push(c.r,c.g,c.b)
-      if(m.map&&uv)chunk.uv.push(uv.getX(i),uv.getY(i))
+      normal.fromBufferAttribute(n,i).applyNormalMatrix(mat)
+      const tint=color&&!bark?shade.setRGB(color.getX(i),color.getY(i),color.getZ(i)).multiply(c):c
+      data.vertex(vec.x,vec.y,vec.z,normal.x,normal.y,normal.z,tint,uv?uv.getX(i):0,uv?uv.getY(i):0)
     }
-    const ind=geom.index
-    for(let i=0;i<(ind?ind.count:p.count);i++)chunk.indices.push(offset+(ind?ind.getX(i):i))
+    for(let i=0;i<(ind?ind.count:p.count);i++)data.index(offset+(ind?ind.getX(i):i))
   })
   for(const chunk of chunks.values()){
-    if(!chunk.indices.length)continue
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(chunk.pos,3))
-    g.setAttribute('normal',new T.Float32BufferAttribute(chunk.norm,3))
-    g.setAttribute('color',new T.Float32BufferAttribute(chunk.rgb,3))
-    if(chunk.uv.length)g.setAttribute('uv',new T.Float32BufferAttribute(chunk.uv,2))
-    g.setIndex(chunk.indices)
+    if(!chunk.data.triangles)continue
+    const g=chunk.data.finish()
     g.computeBoundingSphere()
     const options={
       map:chunk.map,vertexColors:true,side:vegetation?T.DoubleSide:T.FrontSide,
@@ -120,54 +125,98 @@ function bake(gltf:GLTF,name:string){
   return group
 }
 
-export async function preload(renderer:T.WebGLRenderer,onProgress:(loaded:number,total:number)=>void){
-  await MeshoptSimplifier.ready
-  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const images=new T.TextureLoader()
-  async function atlas(data:ArrayBuffer,name:string){
-    const blob=new Blob([data],{type:'image/webp'})
-    if(typeof createImageBitmap==='function'){
-      try{
-        // Keep portraits, store displays and the sky a little sharper.
-        const width=name.endsWith('normal')||name==='japanese_camphor_bark'?512:
-          ['cuisine','shops','faces','civic','day','sunset','night'].includes(name)?1024:768
-        const decode=(compact:boolean)=>createImageBitmap(blob,{
-          imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none',
-          ...(compact?{resizeWidth:width,resizeQuality:'high' as const}:{}),
-        })
-        const texture=new T.Texture(await decode(atlasBudget.compact))
-        texture.flipY=false
-        texture.needsUpdate=true
-        atlasBudget.track(texture,decode)
-        return texture
-      }catch{
-        // Image elements also support older WebP implementations without
-        // bitmap resizing. Keep the original artwork on those browsers.
-      }
-    }
+const start=catalog.filter(batch=>!batch.refine)
+const details=catalog.filter(batch=>batch.refine)
+const previews=new Set(details.flatMap(batch=>batch.files.map(([name])=>name)))
+const images=new T.ImageLoader()
+function pixels(data:ArrayBuffer,name:string,bitmap:boolean){
+  const blob=new Blob([data],{type:'image/webp'})
+  if(!bitmap)return async()=>{
     const url=URL.createObjectURL(blob)
     try{return await images.loadAsync(url)}
     finally{URL.revokeObjectURL(url)}
   }
-  await loadBatches(catalog,async(file,data)=>{
+  const model=name.endsWith('-albedo')
+  const width=model?(name==='man-albedo'?704:384):name.endsWith('normal')||name==='japanese_camphor_bark'?512:
+    ['cuisine','shops','faces','civic','day','sunset','night'].includes(name)?1024:768
+  return (compact:boolean)=>createImageBitmap(blob,{
+    imageOrientation:model?'none':'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none',
+    ...(compact?{resizeWidth:width,resizeQuality:'high' as const}:{}),
+  })
+}
+async function atlas(data:ArrayBuffer,name:string,preview:boolean){
+  const t=texture(name)
+  const bitmap=typeof createImageBitmap==='function'
+  let decode=pixels(data,name,bitmap)
+  try{
+    t.image=await decode(!preview&&atlasBudget.compact)
+    t.flipY=!bitmap
+  }catch(error){
+    if(!bitmap)throw error
+    // Some older implementations cannot decode WebP via createImageBitmap.
+    decode=pixels(data,name,false)
+    t.image=await decode(false)
+    t.flipY=true
+  }
+  atlasBudget.track(t,preview?undefined:decode)
+  return t
+}
+
+// Optional packs are independent. Losing one on a slow connection must not
+// interrupt an active game or prevent the rest of the city from sharpening.
+export const refineTextures=detailQueue(details,async(file,data)=>{
+  const name=file.slice(0,file.lastIndexOf('.')),t=maps.get(name)
+  if(t)atlasBudget.refine(t,pixels(data,name,!t.flipY&&typeof createImageBitmap==='function'))
+},error=>console.warn('高清贴图暂不可用，保留当前贴图',error))
+
+// The web build supplies a pre-fitted body and an index-only distant
+// mesh. The local and portable versions still accept the original GLBs.
+async function bindModel(asset:GLTF,name:string){
+  const lod=asset.parser.json.meshes[0]?.extras?.distantIndices
+  const indices=lod!==undefined?await asset.parser.getDependency('accessor',lod):null
+  const key=name+'-albedo'
+  const preview=previews.has(key+'.webp')
+  if(!indices&&!preview)return
+  asset.scene.traverse(node=>{
+    if(!(node instanceof T.Mesh))return
+    if(indices&&node instanceof T.SkinnedMesh){
+      cacheDetail(node.geometry,indices)
+      node.geometry.userData.fitted=true
+    }
+    const t=(node.material as T.MeshStandardMaterial).map
+    if(preview&&t&&!maps.has(key)){
+      maps.set(key,t)
+      atlasBudget.track(t)
+    }
+  })
+}
+
+export async function preload(renderer:T.WebGLRenderer,onProgress:(fraction:number)=>void){
+  await MeshoptSimplifier.ready
+  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const measured=start.every(batch=>batch.files.every(([,size])=>size>0))
+  let network=0,decoded=0
+  function update(){onProgress(measured ? .81*network+.19*decoded : decoded)}
+  await loadBatches(start,async(file,data)=>{
     const name=file.slice(0,file.lastIndexOf('.'))
     if(file.endsWith('.glb')){
       const asset=await loader.parseAsync(data,'')
+      await bindModel(asset,name)
       if(asset.animations.some(a=>a.name==='walk'))rigs.set(name,asset)
       else{
         if(name==='motor-scooter')rigs.set(name,asset)
         objects.set(name,bake(asset,name))
       }
     }else{
-      const t=await atlas(data,name)
+      const t=await atlas(data,name,previews.has(file))
       t.anisotropy=8
       if(!name.endsWith('normal'))t.colorSpace=T.SRGBColorSpace
       if(!['cuisine','shops'].includes(name))t.wrapS=T.RepeatWrapping
       if(!['cuisine','shops','day','sunset','night'].includes(name))t.wrapT=T.RepeatWrapping
-      maps.set(name,t)
+      t.needsUpdate=true
       renderer.initTexture(t)
     }
-  },onProgress)
+  },(n,total)=>{decoded=n/total;update()},fraction=>{network=fraction;update()})
   for(const o of objects.get('plane-tree')!.children){
     if(o instanceof T.Mesh&&o.material.alphaTest===0)o.material.map=texture('japanese_camphor_bark')
   }

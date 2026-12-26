@@ -1,9 +1,9 @@
 import type { Texture } from 'three'
 import type { Progress } from '../game/progress.ts'
 
-type Pixels=ImageBitmap|HTMLCanvasElement
+type Pixels=ImageBitmap|HTMLCanvasElement|HTMLImageElement
 type Decode=(compact:boolean)=>Pixels|Promise<Pixels>
-type Entry={texture:Texture,decode:Decode,compact:boolean}
+type Entry={texture:Texture,decode?:Decode,compact:boolean}
 
 export function smallAtlases(mode:Progress['quality'],limited:boolean){
   return mode==='low'||mode==='auto'&&limited
@@ -21,8 +21,16 @@ export class TextureBudget {
   private entries:Entry[]=[]
   private cursor=0
   private busy=false
-  track(texture:Texture,decode:Decode){
-    this.entries.push({texture,decode,compact:this.compact})
+  track(texture:Texture,decode?:Decode){
+    this.entries.push({texture,decode,compact:!decode||this.compact})
+  }
+  // Existing materials keep their texture, including shader uniform bindings.
+  // Let step() pace upgrades alongside ordinary quality changes.
+  refine(texture:Texture,decode:Decode){
+    const entry=this.entries.find(e=>e.texture===texture)
+    if(!entry||entry.decode)return
+    entry.decode=decode
+    this.cursor=0
   }
   get pixels(){
     return this.entries.reduce((n,{texture:{image}})=>n+image.width*image.height,0)
@@ -35,14 +43,14 @@ export class TextureBudget {
     if(this.busy)return
     while(this.cursor<this.entries.length){
       const entry=this.entries[this.cursor++]
-      if(entry.compact!==compact)return this.replace(entry,compact)
+      if(entry.decode&&entry.compact!==compact)return this.replace(entry,entry.decode,compact)
     }
   }
-  private async replace(entry:Entry,compact:boolean){
+  private async replace(entry:Entry,decode:Decode,compact:boolean){
     this.busy=true
     const {texture}=entry
     try{
-      const next=await entry.decode(compact)
+      const next=await decode(compact)
       // The user may already have switched back while the decoder ran.
       if(this.compact!==compact){release(next);return}
       const old=texture.image as Pixels

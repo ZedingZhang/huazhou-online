@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { MeshBuffer } from './meshBuffer.ts'
 import { revetment } from './embankment.ts'
 import { roadFinish } from './reflections.ts'
 import { type Line } from '../geo/city.ts'
@@ -6,7 +7,7 @@ import { Batch, paint, solid, shadowTexture, type Paint } from './geometry.ts'
 import { bridgeHeight } from '../game/bridges.ts'
 import { Lights, townLight } from './lighting.ts'
 import { pavementAndFields } from './terrain.ts'
-import { Props,texture } from './assets.ts'
+import { type Props,texture } from './assets.ts'
 import { SurfaceRange } from './surfaceRange.ts'
 import { makeSigns,signUV } from './signs.ts'
 import { type Point } from '../game/math.ts'
@@ -55,7 +56,7 @@ export class World {
   props:Props
   private ranges:SurfaceRange[]=[]
   private sections:{g:T.Object3D,x:number,z:number,r:number,far:boolean}[]=[]
-  constructor(scene:T.Scene){this.scene=scene;this.props=new Props(scene)}
+  constructor(scene:T.Scene,props:Props){this.scene=scene;this.props=props}
   add(o:T.Object3D,x:number,z:number,r:number,far=false){
     this.scene.add(o)
     this.sections.push({g:o,x,z,r,far})
@@ -146,12 +147,9 @@ export class TownBuilder{
 // street segments therefore meet without a seam in the asphalt aggregate.
 export class Surface{
   elevated=false
-  private p:number[]=[]
-  private uv:number[]=[]
-  private rgb:number[]=[]
-  private idx:number[]=[]
+  private data=new MeshBuffer(true)
   private add(x:number,z:number,y:number,c:T.Color,s:number) {
-    this.p.push(x,this.elevated?y+bridgeHeight({x,z},3.31):y,z);this.rgb.push(c.r,c.g,c.b);this.uv.push(x/s,-z/s)
+    this.data.vertex(x,this.elevated?y+bridgeHeight({x,z},3.31):y,z,0,1,0,c,x/s,-z/s)
   }
   quad(x:number,z:number,u:number,v:number,r:number,y:number,color:Paint,s:number,extend=.02){
     const len=Math.hypot(u-x,v-z)
@@ -163,21 +161,23 @@ export class Surface{
       return
     }
     const dx=(u-x)/len,dz=(v-z)/len
-    const a=this.p.length/3,c=paint(color)
+    const a=this.data.count,c=paint(color)
+    this.data.reserve(4,6)
     x-=dx*extend;z-=dz*extend;u+=dx*extend;v+=dz*extend
     this.add(x-dz*r,z+dx*r,y,c,s)
     this.add(u-dz*r,v+dx*r,y,c,s)
     this.add(u+dz*r,v-dx*r,y,c,s)
     this.add(x+dz*r,z-dx*r,y,c,s)
-    this.idx.push(a,a+1,a+2,a,a+2,a+3)
+    this.data.triangle(a,a+1,a+2);this.data.triangle(a,a+2,a+3)
   }
   disc(x:number,z:number,r:number,y:number,color:Paint,s:number,n=14){
-    const a=this.p.length/3,c=paint(color)
+    const a=this.data.count,c=paint(color)
+    this.data.reserve(n+2,3*n)
     this.add(x,z,y,c,s)
     for(let i=0;i<=n;i++){
       const t=i*Math.PI*2/n
       this.add(x+Math.sin(t)*r,z+Math.cos(t)*r,y,c,s)
-      if(i>0)this.idx.push(a,a+i,a+i+1)
+      if(i>0)this.data.triangle(a,a+i,a+i+1)
     }
   }
   polygon(p:Line,y:number,color:Paint,s:number,holes:Line[]=[]){
@@ -188,19 +188,14 @@ export class Surface{
     }
     const outer=vec(p),inner=holes.map(vec)
     const faces=T.ShapeUtils.triangulateShape(outer,inner)
-    const a=this.p.length/3,c=paint(color)
+    const a=this.data.count,c=paint(color)
+    this.data.reserve(outer.length+inner.reduce((n,h)=>n+h.length,0),faces.length*3)
     for(const path of [outer,...inner])for(const v of path)this.add(v.x,v.y,y,c,s)
-    for(const f of faces)this.idx.push(a+f[0],a+f[2],a+f[1])
+    for(const f of faces)this.data.triangle(a+f[0],a+f[2],a+f[1])
   }
   done(mat:T.Material,scene:T.Scene){
-    if(!this.idx.length)return
-    const g=new T.BufferGeometry(),norm=new Float32Array(this.p.length)
-    for(let i=1;i<norm.length;i+=3)norm[i]=1
-    g.setAttribute('position',new T.Float32BufferAttribute(this.p,3))
-    g.setAttribute('normal',new T.BufferAttribute(norm,3))
-    g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
-    g.setAttribute('color',new T.Float32BufferAttribute(this.rgb,3))
-    g.setIndex(this.idx)
+    if(!this.data.triangles)return
+    const g=this.data.finish()
     const m=new T.Mesh(g,mat)
     m.receiveShadow=true
     scene.add(m)

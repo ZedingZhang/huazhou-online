@@ -2,7 +2,7 @@ import * as T from 'three'
 import { projectedLight, projectors } from './headlights.ts'
 import { wetUniforms, wetLibrary, wetAsphalt } from './wet.ts'
 import { plans, roomVertex, roomFragment } from './indoorLight.ts'
-import { skyline,sunlight,bakeHeights,distantShadow } from './skyline.ts'
+import { skyline,sunlight,distantShadow } from './skyline.ts'
 import { facadeFragment,windowLight } from './facade.ts'
 import { texture } from './assets.ts'
 import { obstaclesNear } from '../game/physics.ts'
@@ -153,7 +153,6 @@ export class Lights {
     this.sources.push({x:p.x,z:p.z,r:radius,k:power})
   }
   finish(scene:T.Scene){
-    bakeHeights()
     const g=new T.BufferGeometry(),b=new T.InterleavedBuffer(new Float32Array(this.dots),4)
     g.setAttribute('position',new T.InterleavedBufferAttribute(b,3,0))
     g.setAttribute('diameter',new T.InterleavedBufferAttribute(b,1,3))

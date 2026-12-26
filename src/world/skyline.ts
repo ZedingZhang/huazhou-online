@@ -32,6 +32,7 @@ export function bakeHeights(){
   tex.minFilter=T.LinearFilter
   tex.generateMipmaps=false
   skyline.value=tex
+  return tex
 }
 
 export const distantShadow=`

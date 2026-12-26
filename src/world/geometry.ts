@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { MeshBuffer } from './meshBuffer.ts'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { TAU } from '../game/math.ts'
 import { atlasBudget } from './textureBudget.ts'
@@ -34,10 +35,7 @@ export const emissive = new T.MeshBasicMaterial({vertexColors:true,side:T.Double
 // Merge the parts of each rigid object once so the renderer submits a street
 // section or a whole articulated limb in one draw call.
 export class Batch {
-  private pos: number[] = []
-  private col: number[] = []
-  private norm: number[] = []
-  private indices: number[] = []
+  private data=new MeshBuffer()
   private uv: number[] = []
   private buildings: number[] = []
   transform = new T.Matrix4()
@@ -55,19 +53,18 @@ export class Batch {
     w=1,h=1,d=1,rot=noRot,uv?:[number,number,number,number]) {
     mat.compose(v.set(x,y,z), rot, size.set(w,h,d)).premultiply(this.transform)
     normalMatrix.getNormalMatrix(mat)
-    const start = this.pos.length/3, a=g.attributes, color=paint(c)
+    const start=this.data.count, a=g.attributes, color=paint(c)
+    this.data.reserve(a.position.count,g.index?.count??a.position.count)
     for(let i=0;i<a.position.count;i++) {
       v.fromBufferAttribute(a.position,i).applyMatrix4(mat)
       n.fromBufferAttribute(a.normal,i).applyNormalMatrix(normalMatrix)
-      this.pos.push(v.x,v.y,v.z)
-      this.norm.push(n.x,n.y,n.z)
-      this.col.push(color.r,color.g,color.b)
+      this.data.vertex(v.x,v.y,v.z,n.x,n.y,n.z,color)
       if(uv) this.uv.push(uv[0]+a.uv.getX(i)*uv[2], uv[1]+a.uv.getY(i)*uv[3])
     }
     if(g.index) {
       const index=g.index.array
-      for(let i=0;i<index.length;i++) this.indices.push(start+index[i])
-    } else for(let i=0;i<a.position.count;i++) this.indices.push(start+i)
+      for(let i=0;i<index.length;i++) this.data.index(start+index[i])
+    } else for(let i=0;i<a.position.count;i++) this.data.index(start+i)
   }
   box(x:number,y:number,z:number,w:number,h:number,d:number,c:Paint,ry=0,rx=0,rz=0) {
     this.piece(box,c,x,y,z,w,h,d,q.setFromEuler(angles.set(rx,ry,rz,'YXZ')))
@@ -102,19 +99,17 @@ export class Batch {
     for(let i=0;i<4;i++)this.buildings.push(seed)
   }
   face(a:XYZ,b:XYZ,c:XYZ,color:Paint,d?:XYZ,tip?:Paint) {
-    const start = this.pos.length/3
+    const start=this.data.count
+    this.data.reserve(d?4:3,d?6:3)
     n.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).cross(v.set(c[0]-a[0],c[1]-a[1],c[2]-a[2])).normalize().transformDirection(this.transform)
     let i=0
     for(const p of d?[a,b,c,d]:[a,b,c]) {
       v.set(...p).applyMatrix4(this.transform)
-      this.pos.push(v.x,v.y,v.z)
-      this.norm.push(n.x,n.y,n.z)
-      const rgb=paint(tip!==undefined&&i>=2?tip:color)
-      this.col.push(rgb.r,rgb.g,rgb.b)
+      this.data.vertex(v.x,v.y,v.z,n.x,n.y,n.z,paint(tip!==undefined&&i>=2?tip:color))
       ++i
     }
-    this.indices.push(start,start+1,start+2)
-    if(d) this.indices.push(start,start+2,start+3)
+    this.data.triangle(start,start+1,start+2)
+    if(d) this.data.triangle(start,start+2,start+3)
   }
   // Horizontal elliptical rings used for clothing, pottery and curved mouldings.
   loft(x:number,y:number,z:number,rows:[number,number,number,number?][],c:Paint,sides=16) {
@@ -134,23 +129,19 @@ export class Batch {
     this.piece(g,c,x,y,z)
     g.dispose()
   }
-  get count(){return this.indices.length/3}
+  get count(){return this.data.triangles}
   mesh(material:T.Material=solid,cast=true,receive=true) {
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3))
-    g.setAttribute('color',new T.Float32BufferAttribute(this.col,3))
-    g.setAttribute('normal',new T.Float32BufferAttribute(this.norm,3))
+    const g=this.data.finish()
     if(this.buildings.length){
       g.setAttribute('building',new T.Float32BufferAttribute(this.buildings,1))
       this.buildings=[]
     }
     if(this.uv.length) g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
-    g.setIndex(this.indices)
     g.computeBoundingSphere()
     const mesh=new T.Mesh(g,material)
     mesh.castShadow=cast
     mesh.receiveShadow=receive
-    this.pos=[];this.col=[];this.norm=[];this.indices=[];this.uv=[]
+    this.uv=[]
     return mesh
   }
 }

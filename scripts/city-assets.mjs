@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { gzipSync } from 'fflate'
+import sharp from 'sharp'
+import { prepareModel } from './rig-assets.mjs'
 
 // Keep the models and atlases in separate cache entries. Start with the
 // largest files so all requests within a family take about the same time.
@@ -25,6 +27,38 @@ export function packFamily(files,targetSize=2200*1024){
   })
 }
 
+// Build a small, complete street view. Preserve the source sheets exactly in
+// separate packs, so the high preset can replace pixels in-place after entry.
+// A sky panorama is shared with the environment map and should not change.
+export async function atlasPacks(files){
+  const fixed=['day','night','sunset']
+  const start=await Promise.all(files.map(async file=>{
+    const name=file.name.split('.')[0]
+    if(fixed.includes(name))return file
+    const width=name==='japanese_camphor_bark'?384:name.endsWith('_normal')?512:
+      ['faces','shops','civic','cuisine'].includes(name)?960:name==='flowers'?576:704
+    const data=await sharp(file.data).resize({width,withoutEnlargement:true}).webp({quality:72}).toBuffer()
+    return data.length>file.data.length*.85?file:{name:file.name,data}
+  }))
+  const originals=files.filter((file,i)=>file!==start[i])
+  // The menu uses the same URL as the full-size food photographs.
+  const menu=originals.filter(file=>file.name==='cuisine.webp')
+  return [
+    ...packFamily(start),
+    ...packFamily(originals.filter(file=>!menu.includes(file)),1500*1024).map(p=>({...p,refine:true})),
+    ...packFamily(menu).map(p=>({...p,refine:true,menu:true})),
+  ]
+}
+
+export async function modelPacks(files){
+  const prepared=await Promise.all(files.map(prepareModel))
+  const originals=prepared.flatMap(entry=>entry.original?[entry.original]:[])
+  return [
+    ...packFamily(prepared.map(entry=>entry.file)),
+    ...packFamily(originals).map(p=>({...p,refine:true})),
+  ]
+}
+
 // Applied only to the web build. The development server and portable HTML
 // use Vite's ordinary URL imports without packing.
 export function cityAssets(){
@@ -32,25 +66,28 @@ export function cityAssets(){
     name:'huazhou-city-assets',
     apply:'build',
     enforce:'pre',
-    load(id){
+    async load(id){
       if(!id.endsWith('/src/world/catalog.ts'))return
       const dir=join(dirname(id),'../assets/city')
       const names=readdirSync(dir).sort()
       const batches=[]
       for(const ext of ['glb','webp']){
-        // The food menu also uses this sheet in CSS. Keep its own URL so
-        // it can reuse the exact same response as the street displays.
-        const files=names.filter(name=>name.endsWith('.'+ext)&&name!=='cuisine.webp').map(name=>{
+        const files=names.filter(name=>name.endsWith('.'+ext)).map(name=>{
           const path=join(dir,name)
           this.addWatchFile(path)
           return {name,data:readFileSync(path)}
         })
-        for(const pack of packFamily(files)){
-          const ref=this.emitFile({type:'asset',name:'city-'+ext+'.bin',source:pack.source})
-          batches.push(`{url:import.meta.ROLLUP_FILE_URL_${ref},gzip:${pack.gzip},files:${JSON.stringify(pack.files)}}`)
+        const packs=ext==='glb'?await modelPacks(files):await atlasPacks(files)
+        for(const pack of packs){
+          if(pack.menu){
+            batches.push(`{url:menu,refine:true,files:${JSON.stringify(pack.files)}}`)
+            continue
+          }
+          const prefix=pack.refine?'refine':ext
+          const ref=this.emitFile({type:'asset',name:'city-'+prefix+'.bin',source:pack.source})
+          batches.push(`{url:import.meta.ROLLUP_FILE_URL_${ref},gzip:${pack.gzip},refine:${!!pack.refine},files:${JSON.stringify(pack.files)}}`)
         }
       }
-      batches.push(`{url:menu,files:[['cuisine.webp',${readFileSync(join(dir,'cuisine.webp')).length}]]}`)
       return `import menu from '../assets/city/cuisine.webp';export default [${batches.join(',')}]`
     },
     transformIndexHtml(_html,{bundle}){

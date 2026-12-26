@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { buildGrid } from './game/navigation.ts'
 import { sheltered } from './game/physics.ts'
 import { Graphics } from './game/quality.ts'
 import { Weather } from './game/weather.ts'
@@ -10,7 +9,7 @@ import { RoadMirror } from './world/wet.ts'
 import { StreetProbe } from './world/reflections.ts'
 import { Film } from './world/film.ts'
 import { atlasBudget, smallAtlases } from './world/textureBudget.ts'
-import { preload } from './world/assets.ts'
+import { preload, refineTextures } from './world/assets.ts'
 import { AssetError } from './world/delivery.ts'
 import { buildTown } from './world/townscape.ts'
 import { bridgeTime } from './world/bridges.ts'
@@ -30,6 +29,7 @@ import './ui/atlas.css'
 const boot=el('boot')
 const status=boot.querySelector('span')!
 function progress(label:string,percent:number){
+  if(boot.classList.contains('failed'))return
   status.textContent=label+'  '+percent+'%'
   boot.style.setProperty('--loaded',percent+'%')
 }
@@ -45,22 +45,37 @@ async function start(){
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
   const s=load()
-  const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory
-  const limited=(memory!==undefined&&memory<=4)||
+  const device=navigator as Navigator&{deviceMemory?:number,connection?:{saveData?:boolean}}
+  const limited=!!device.connection?.saveData||(device.deviceMemory!==undefined&&device.deviceMemory<=4)||
     (matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<=700)
   const compact=()=>renderer.capabilities.maxTextureSize<4096||smallAtlases(s.quality,limited)
   atlasBudget.step(compact())
   const ink=document.fonts.load('28px Ink','化州').catch(()=>{})
-  await preload(renderer,(n,total)=>progress('正在加载化州城区',Math.floor(n/total*48)))
-  // A delayed calligraphy font should not keep a loaded city behind the title.
-  await Promise.race([ink,new Promise(resolve=>setTimeout(resolve,1600))])
-  await stage('整理道路与建筑轮廓',49)
   const scene=new T.Scene()
-  const film=new Film()
   renderer.info.autoReset=false
+  let built=0,loaded=0,step='正在加载化州城区'
+  const [finish]=await Promise.all([
+    buildTown(scene,renderer,ink,async(label,percent)=>{
+      step=label;built=percent
+      await stage(step,built+loaded)
+    }).then(finish=>{
+      built=32
+      step='正在加载模型与贴图'
+      progress(step,built+loaded)
+      return finish
+    }),
+    preload(renderer,fraction=>{
+      const n=Math.floor(fraction*46)
+      if(n===loaded)return
+      loaded=n
+      progress(step,built+loaded)
+    }),
+  ])
+  await stage('准备街景和树影',78)
+  const film=new Film()
   const sky=new Sky(scene)
   const probe=new StreetProbe()
-  const town=await buildTown(scene,renderer,stage)
+  const town=finish()
   await stage('准备街坊和车流',82)
   const fountain=new Fountain(town.world)
   const life=new Life(town.world)
@@ -75,8 +90,6 @@ async function start(){
   const graphics=new Graphics(s.quality)
   town.update(s.position,0,graphics.detail,s.picked,false,0,s.minutes)
   const compiled=film.prepare(renderer,scene,camera)
-  await stage('连接城区步行与骑行路线',91)
-  buildGrid()
   await stage('准备实时画面',95)
   const hud=new Hud(s,player)
   const sound=new Soundscape(s)
@@ -92,7 +105,11 @@ async function start(){
   document.addEventListener('visibilitychange',()=>{
     graphics.reset()
     last=0
-    if(document.hidden){controls.reset();player.stop();if(panels.started)save(s)}
+    if(document.hidden){
+      refineTextures(false)
+      controls.reset();player.stop()
+      if(panels.started)save(s)
+    }
   })
   resize()
   let lastLight=s.minutes
@@ -107,7 +124,9 @@ async function start(){
     const jump=Math.hypot(s.position.x-focus.x,s.position.z-focus.z)>41
     const active=!!last&&!jump&&!covered&&!panels.covered
     if(graphics.frame(s.quality,elapsed,active))resize()
-    atlasBudget.step(compact())
+    const small=compact()
+    refineTextures(!small&&t>.2)
+    atlasBudget.step(small)
     const quality=graphics.detail
     covered=panels.covered
     focus.x=s.position.x;focus.z=s.position.z
