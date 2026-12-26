@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { projectedLight, projectors } from './headlights.ts'
 import { wetUniforms, wetLibrary, wetAsphalt } from './wet.ts'
 import { plans, roomVertex, roomFragment } from './indoorLight.ts'
 import { skyline,sunlight,bakeHeights,distantShadow } from './skyline.ts'
@@ -23,7 +24,7 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
-    Object.assign(s.uniforms,lightUniforms)
+    Object.assign(s.uniforms,lightUniforms,projectors)
     s.uniforms.heightField=skyline;s.uniforms.solar=sunlight
     if(lit==='stone'||lit==='historic'||lit==='interior'){
       s.uniforms.masonry={value:texture('concrete_wall_004')}
@@ -67,13 +68,16 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
         'streetPos=(modelMatrix*localPosition).xyz;'+roomVertex)
       s.fragmentShader='varying vec4 room;\n'+s.fragmentShader
     }
-    s.fragmentShader=lightShader+'varying vec3 streetPos;uniform sampler2D heightField;uniform vec3 solar;uniform vec4 headlight,lampAim;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.fragmentShader=projectedLight+lightShader+'varying vec3 streetPos;uniform sampler2D heightField;uniform vec3 solar;uniform vec4 headlight,lampAim;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       ${distantShadow}
       vec3 info=localLight(streetPos.xz);
       outgoingLight*=1.-.64*info.g*(1.-smoothstep(.02,1.85,streetPos.y));
       float falloff=1.-smoothstep(1.55,8.,streetPos.y);
       outgoingLight+=(info.r*vec3(.96,.621,.325)+info.b*vec3(.086,.061,.041))*dark*falloff*diffuseColor.rgb;
       ${lit==='road'?wetAsphalt:''}
+      if(trafficLights>0&&farDistance<64.){
+        outgoingLight+=dark*castTraffic(streetPos,inverseTransformDirection(normal,viewMatrix),diffuseColor.rgb);
+      }
       if(headlight.w>0.){
         vec3 delta=streetPos-headlight.xyz;
         float f=dot(delta.xz,lampAim.xz);

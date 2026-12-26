@@ -7,6 +7,7 @@ import { model } from './assets.ts'
 import type { Pedestrian } from '../game/contact.ts'
 import { Person } from './people.ts'
 import { footShadow } from './geometry.ts'
+import { Headlights } from './headlights.ts'
 import { FootShadows } from './footShadows.ts'
 import { Train } from './train.ts'
 import { Traffic } from './vehicles.ts'
@@ -85,6 +86,7 @@ export class Life {
   private pedestrians:Pedestrian[]=[]
   readonly traffic:Traffic
   readonly shadows:FootShadows
+  private headlights=new Headlights()
   private pets:T.Group[]=[]
   private nextSearch=0
   private partyUntil=0
@@ -167,7 +169,7 @@ export class Life {
       }
     }
   }
-  update(p:Point,t:number,dt:number,night:number,view:string,q:number,eye:T.Vector3,riding:boolean){
+  update(p:Point,t:number,dt:number,night:number,view:string,q:number,eye:T.Vector3,riding:boolean,hero:T.Object3D){
     const initial=distance(p,this.last)>46
     if(initial)for(const w of this.walkers)w.track=undefined
     if(t>this.nextSearch||initial){
@@ -223,6 +225,8 @@ export class Life {
       a.animate(t,dt,{speed:blocked?0:w.v,umbrella:true})
     }
     this.traffic.update(p,t,dt,night,view,eye,q,riding,this.pedestrians)
+    this.headlights.update(eye,this.traffic.fleet,this.walkers,hero,night,
+      q===1&&view!=='tower'&&view!=='aerial'&&view!=='boat')
     this.train.update(p,dt,night)
     for(const [i,c] of this.pets.entries()){
       const d=distance(p,c.position)

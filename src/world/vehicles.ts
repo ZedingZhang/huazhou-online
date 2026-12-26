@@ -17,7 +17,7 @@ import { signUV } from './signs.ts'
 import type { World } from './builder.ts'
 
 type Vehicle=Footprint&{
-  car:T.Group,shade:ReturnType<typeof footShadow>,
+  car:T.Group,headlamp:T.Vector3,shade:ReturnType<typeof footShadow>,
   speed:number,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
   tails:T.Mesh,indicators?:T.Mesh,spin:number,steer:number,stopLight:number,
   mount?:{near:Scooter,far:T.Group},bus:boolean,rider?:Person,wheels:T.Mesh[],detail:DetailLevel,
@@ -101,10 +101,12 @@ function build(world:World,id:string,i:number):Vehicle{
     }else if(van)child.material.color.setHex(i%2===1?0x737e87:0xadada9)
   }
   const face=bus?.813:van?.926:.759
+  const headlamp=bike?new T.Vector3(0,1.101,.376):
+    new T.Vector3(width*.366,face,bus?5.973:van?2.858:2.349)
   car.rotation.order='YXZ'
   const lamps=part(car,0,0,0,b=>{
-    if(bike)b.oval(0,1.101,.376,.051,.05,.019,0xfff6e1)
-    else for(const s of [-1,1])b.box(width*.366*s,face,bus?5.973:van?2.858:2.349,bus?.46:.308,.056,.089,0xffefd0)
+    if(bike)b.oval(0,headlamp.y,headlamp.z,.051,.05,.019,0xfff6e1)
+    else for(const s of [-1,1])b.box(headlamp.x*s,headlamp.y,headlamp.z,bus?.46:.308,.056,.089,0xffefd0)
   },new T.MeshBasicMaterial({vertexColors:true}))
   const tailZ=bike?-.954:bus?-5.973:van?-2.945:-2.391
   const tailY=bike?.684:bus?.997:van?1.02:.96
@@ -132,7 +134,7 @@ function build(world:World,id:string,i:number):Vehicle{
   car.add(beam)
   car.visible=shade.visible=false
   world.scene.add(car,shade)
-  return {car,rider,mount,shade,wheels,detail,width,long,speed:0,target:0,lamps,tails,bus,beam,indicators,
+  return {car,headlamp,rider,mount,shade,wheels,detail,width,long,speed:0,target:0,lamps,tails,bus,beam,indicators,
     center:car.position,heading:0,spin:0,steer:0,stopLight:0}
 }
 
@@ -276,8 +278,6 @@ export class Traffic {
         c.indicators.visible=Math.abs(angle)>.242&&(t+i*.19)%.86<.417
         c.indicators.position.x=Math.sign(angle)*c.width*.444
       }
-      c.beam.visible=night>.13
-      c.beam.material.opacity=night*.28
     }
   }
 }

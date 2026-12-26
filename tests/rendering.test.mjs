@@ -7,6 +7,7 @@ import { nearestRoad } from '../src/geo/city.ts'
 import { facadeSeed } from '../src/world/facade.ts'
 import { blockGeometry } from '../src/world/blocks.ts'
 import { area2,blocks,buildings } from '../src/geo/city.ts'
+import { Headlights, projectors } from '../src/world/headlights.ts'
 import { FootShadows } from '../src/world/footShadows.ts'
 import { stairStart, stairRun, stairZ, stepHeight, treadAt } from '../src/game/sites.ts'
 import { SurfaceRange } from '../src/world/surfaceRange.ts'
@@ -144,4 +145,41 @@ test('contact shadows follow separate stair treads, disappear in air and batch a
   player.view='photo';root.visible=false
   shadows.update(player,1)
   assert.equal(mesh.count,0)
+})
+
+test('vehicle light projectors respect grades, crossings, concealed actors and quality',()=>{
+  function vehicle(x,z){
+    const car=new T.Group()
+    car.position.set(x,0,z)
+    return {car,center:car.position,width:1.8,long:4.4,headlamp:new T.Vector3(.65,.74,2.16),
+      heading:0,beam:{visible:true,material:{opacity:0}}}
+  }
+  const headlights=new Headlights(),eye=new T.Vector3(0,1,0),hero=new T.Group()
+  hero.position.set(0,0,5)
+  const front=vehicle(0,0),next=vehicle(0,11),third=vehicle(15,6),cars=[next,third,front]
+  front.car.rotation.x=-Math.atan(.1)
+  const pedestrian={person:{root:new T.Group()},body:{center:{x:.1,z:4},width:.5}}
+  const update=(dark=1,enabled=true)=>headlights.update(eye,cars,[pedestrian],hero,dark,enabled)
+  const {trafficLights,trafficSource,trafficAxis,trafficStop}=projectors
+  update()
+  assert.equal(trafficLights.value,2)
+  assert.equal(front.beam.visible,false)
+  assert.equal(next.beam.visible,false)
+  assert.equal(third.beam.visible,true)
+  assert.ok(Math.abs(trafficSource.value[0].y-.956)<1e-6)
+  assert.ok(Math.abs(trafficAxis.value[0].z-.1)<1e-6)
+  const blockedAt=()=>trafficStop.value[0].x+trafficSource.value[0].z
+  assert.equal(blockedAt(),4)
+  pedestrian.person.root.visible=false
+  update()
+  assert.equal(blockedAt(),5)
+  hero.visible=false
+  update()
+  assert.ok(Math.abs(blockedAt()-8.8)<1e-6)
+  update(1,false)
+  assert.equal(trafficLights.value,0)
+  assert.ok(cars.every(c=>c.beam.visible&&c.beam.material.opacity>0))
+  update(0)
+  assert.equal(trafficLights.value,0)
+  assert.ok(cars.every(c=>!c.beam.visible))
 })

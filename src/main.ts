@@ -145,7 +145,7 @@ async function start(){
     player.updateBody(t,dt)
     player.updateCamera(dt)
     rain.update(camera,quality,airborne)
-    life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
+    life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride,player.actor.root)
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)
     if(!panels.paused)hud.render(t)
