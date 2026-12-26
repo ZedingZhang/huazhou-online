@@ -49,3 +49,4 @@ export function icon(key:string,size=22){
 }
 export const coin=icon('bag',18)
 export const diamond=icon('compass',32)
+export const button=(key:string,label:string,kind='sub',main=false)=>`<button data-action="${key}" class="${kind}" ${main?'data-primary':''}>${label}</button>`

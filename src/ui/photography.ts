@@ -1,9 +1,18 @@
 import { clockText, nearby, storyStep, type Photo, type Progress } from '../game/progress.ts'
 import { places, streetName } from '../game/town.ts'
 import type { Aerial } from '../game/aerial.ts'
-import { icon } from './icons.ts'
-import { button } from './pages.ts'
+import { button, icon } from './icons.ts'
 
+// The camera can relight a scene, including windows, reflections and the
+// fountain, without moving the calendar, harvesting fruit or awarding sleep.
+const daylight=[
+  {name:'实时',minutes:null},
+  {name:'晨光',minutes:6*60+48},
+  {name:'正午',minutes:12*60},
+  {name:'日落',minutes:17*60+54},
+  {name:'蓝调',minutes:18*60+35},
+  {name:'夜景',minutes:19*60+50},
+]
 const tones=[
   {name:'原色',value:'none'},
   {name:'暖阳',value:'sepia(.26) contrast(1.08) saturate(1.21)'},
@@ -14,6 +23,9 @@ export class TravelCamera{
   private canvas:HTMLCanvasElement
   private state:Progress
   private filter=0
+  private time=0
+  get minutes(){return daylight[this.time].minutes??this.state.minutes}
+  nextLight(){this.time=(this.time+1)%daylight.length}
   private original=''
   private downloadUrl=''
   requested=false
@@ -30,7 +42,10 @@ export class TravelCamera{
     const model=button('model',showHero?'隐藏人物':'显示人物','view-option')
     return `<div class="corners"><i></i><i></i><i></i><i></i></div>
       <div class="photo-top">
-        <div>${icon('camera',22)}<strong id="camera-place">化州 · ${air?air.title+'航拍':this.name}</strong></div>
+        <div>${icon('camera',22)}<strong id="camera-place">${air?air.title+'航拍':this.name}</strong></div>
+        <button data-action="lighting" class="photo-light" aria-keyshortcuts="T" title="切换取景时段，游戏时间不变（T）">
+          ${icon('clock',18)}<span>${daylight[this.time].name} ${clockText(this.minutes)}</span>
+        </button>
         <button data-action="close" aria-label="退出相机">${icon('close')}</button>
       </div>
       ${air?`<div class="flight-readout" id="flight-info">${air.readout}</div>`:''}
@@ -43,7 +58,10 @@ export class TravelCamera{
           <button data-action="zoom-out" class="view-option" aria-label="拉远">－</button>
         </div>
       </div>
-      <div class="photo-help">${air?'WASD 平移 · 拖动环绕 · 滚轮升降':'拖动画面取景 · '+(tower?'点击快门拍摄':'按空格或点击快门')}</div>`
+      <div class="photo-help">
+        <span class="keyboard-help">${air?'WASD 平移 · 拖动环绕 · 滚轮升降':'拖动画面取景 · '+(tower?'点击快门拍摄':'按空格或点击快门')} · T 切换时段</span>
+        <span class="touch-help">${air?'摇杆平移 · 拖动环绕 · ＋ − 调整高度':'拖动取景 · 点时钟切换时段 · 点快门拍摄'}</span>
+      </div>`
   }
   cycle(){
     this.filter=(this.filter+1)%tones.length
@@ -51,7 +69,7 @@ export class TravelCamera{
   }
   clear(){
     this.releaseUrl()
-    this.requested=false;this.filter=0
+    this.requested=false;this.filter=0;this.time=0
     this.canvas.style.filter=''
   }
   take(air?:Aerial,river?:string){
@@ -73,7 +91,9 @@ export class TravelCamera{
     c.fillText(`化州 · ${name}`,19*unit,h-17*unit)
     c.textAlign='right'
     c.font=`${12*unit}px system-ui,sans-serif`
-    c.fillText(`第 ${s.day} 天   ${clockText(s.minutes)}`,w-19*unit,h-17*unit)
+    const time=clockText(this.minutes)
+    const label=this.time?daylight[this.time].name+'  '+time:'第 '+s.day+' 天   '+time
+    c.fillText(label,w-19*unit,h-17*unit)
     this.original=pic.toDataURL('image/jpeg',.95)
     const thumb=document.createElement('canvas')
     const ratio=Math.min(1,1072/Math.max(w,h))
@@ -82,7 +102,7 @@ export class TravelCamera{
     const small=thumb.getContext('2d')!
     small.imageSmoothingQuality='high'
     small.drawImage(pic,0,0,thumb.width,thumb.height)
-    const shot:Photo={day:s.day,time:clockText(s.minutes),place:name,data:thumb.toDataURL('image/jpeg',.855)}
+    const shot:Photo={day:s.day,time,place:name,data:thumb.toDataURL('image/jpeg',.855)}
     s.photos=[shot,...s.photos.slice(0,5)]
     const next=!air&&s.stage===5&&name===places.school.name
     if(next)storyStep(s)

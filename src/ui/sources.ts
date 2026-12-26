@@ -1,5 +1,5 @@
 import { copyright, credits, ccby, license, derivedMap } from '../geo/attribution.ts'
-import { button } from './pages.ts'
+import { button } from './icons.ts'
 import notice from '../../NOTICE.md?raw'
 import software from '../../LICENSE?raw'
 import creative from '../../LICENSES/CC-BY-NC-4.0.txt?raw'

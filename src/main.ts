@@ -87,6 +87,7 @@ async function start(){
     if(document.hidden){controls.reset();player.stop();if(panels.started)save(s)}
   })
   resize()
+  let lastLight=s.minutes
   const stats=new URLSearchParams(location.search).has('stats')
   const focus={x:s.position.x,z:s.position.z}
   function loop(now:number){
@@ -125,16 +126,25 @@ async function start(){
       }
       if(panels.started&&t-lastSave>5){panels.persist();lastSave=t}
     }else if(panels.canLook&&controls.spin)player.rotate(controls.spin*dt*2.22,0)
-    player.updateBody(t,dt)
-    player.updateCamera(dt)
+    // Preview light is strictly visual. The calendar, weather and journey
+    // keep reading the real save even while a camera preset is active.
+    const minutes=panels.sceneMinutes
+    if(Math.abs(minutes-lastLight)>.5){
+      sky.invalidate()
+      probe.invalidate()
+      roadMirror.invalidate()
+    }
+    lastLight=minutes
     const airborne=player.view==='aerial'
     const around=airborne?player.aerial.target:boating?player.boat.position:s.position
     const high=airborne||player.view==='tower'
     air(t,around,weather)
-    rain.update(camera,quality,airborne)
-    sky.update(t,s.minutes/60,around,high,fountain.update(around,t,s.minutes),airborne)
+    sky.update(t,minutes/60,around,high,fountain.update(around,t,minutes),airborne)
     sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.ride?player.speed:0,player.rider.braking,boating?player.boat:undefined)
-    town.update(around,sky.night,quality,s.picked,high,t,s.minutes)
+    town.update(around,sky.night,quality,s.picked,high,t,minutes)
+    player.updateBody(t,dt)
+    player.updateCamera(dt)
+    rain.update(camera,quality,airborne)
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)

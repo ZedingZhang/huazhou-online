@@ -38,6 +38,13 @@ export class StreetProbe {
   private directions=[new T.Vector3(1,0,0),new T.Vector3(-1,0,0),new T.Vector3(0,1,0),
     new T.Vector3(0,-1,0),new T.Vector3(0,0,1),new T.Vector3(0,0,-1)]
   private target=new T.Vector3()
+  invalidate(){
+    // Don't assemble a cube from faces lit at different times of day.
+    this.next=this.face=0
+    this.start=-1e6
+    front.value=null
+    amount.value=0
+  }
   update(r:T.WebGLRenderer,scene:T.Scene,p:Point,t:number,night:number,q:number){
     if(!front.value)amount.value=0
     else amount.value=clamp(1-2*Math.abs(this.exposure-night))*clamp((142-distance(p,this.location))/100)

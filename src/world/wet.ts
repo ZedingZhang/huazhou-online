@@ -68,6 +68,10 @@ export class RoadMirror{
   private previous=new T.Vector3(1e4,1e4,1e4)
   private facing=new T.Vector3()
   private next=0
+  invalidate(){
+    this.next=0
+    useMirror.value=0
+  }
   update(renderer:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,t:number,enabled:boolean){
     if(!enabled||conditions.value.z<.033||eye.position.y>6.7||eye.position.y<.16){
       useMirror.value=0

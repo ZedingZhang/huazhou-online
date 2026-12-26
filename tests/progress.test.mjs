@@ -5,6 +5,7 @@ import {
   eat, cook, giveBowl, menu, deliver, deliveries, passTime, sleepUntil, clockText, fishingScore, catchFish,
   feast, changeOutfit, nearby,
 } from '../src/game/progress.ts'
+import { TravelCamera } from '../src/ui/photography.ts'
 import { conversation } from '../src/game/encounters.ts'
 import { places, trees, cats, home, stamps } from '../src/game/town.ts'
 
@@ -204,4 +205,38 @@ test('local saves work and disabled browser storage does not interrupt play',()=
     if(original)Object.defineProperty(globalThis,'localStorage',original)
     else delete globalThis.localStorage
   }
+})
+
+test('camera relighting is temporary and only the photograph records the chosen time',t=>{
+  const s=fresh()
+  s.minutes=1439.68;s.energy=19;s.stage=5;s.picked=[1]
+  const before=structuredClone(s)
+  const canvas={width:1280,height:720,style:{}}
+  const camera=new TravelCamera(canvas,s)
+  const titles=[]
+  const previous=globalThis.document
+  t.after(()=>{if(previous)globalThis.document=previous;else delete globalThis.document})
+  globalThis.document={createElement:()=>({
+    getContext:()=>({drawImage(){},fillText(text){titles.push(text)}}),
+    toDataURL:()=>'data:image/jpeg;base64,MTIz'
+  })}
+  for(const time of ['23:59','06:48','12:00','17:54','18:35','19:50']){
+    assert.equal(clockText(camera.minutes),time)
+    assert.ok(camera.overlay(false,true).includes(time))
+    camera.nextLight()
+  }
+  assert.equal(camera.minutes,s.minutes)
+  camera.nextLight();camera.cycle()
+  camera.clear()
+  assert.equal(camera.minutes,s.minutes)
+  assert.equal(canvas.style.filter,'')
+  assert.deepEqual(s,before)
+  for(let i=0;i<5;i++)camera.nextLight()
+  assert.equal(camera.take({title:places.school.name}),false)
+  assert.equal(camera.minutes,s.minutes)
+  assert.match(titles[1],/夜景 +19:50/)
+  assert.equal(s.photos[0].time,'19:50')
+  assert.equal(s.photos[0].place,places.school.name+'航拍')
+  assert.deepEqual(readState(JSON.stringify(s)).photos,s.photos)
+  assert.deepEqual({...s,photos:[]},before)
 })

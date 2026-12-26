@@ -137,6 +137,11 @@ button:disabled{opacity:.38;cursor:default}
 .photo-top{top:var(--pad)}
 .photo-top>div,.photo-top>button,.view-option{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:5px;background:var(--bg);font-size:15px;border:1px solid var(--frame)}
 .photo-top>button{padding:10px}
+.photo-top>div{min-width:0}
+.photo-top>div svg,.photo-top>button{flex:none}
+.photo-top strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photo-top .photo-light{margin-left:auto;gap:7px;min-height:44px;font-variant-numeric:tabular-nums}
+.photo-light svg{color:var(--gold)}
 .photo-bottom{bottom:calc(var(--pad) + 19px)}
 .photo-bottom>div{display:flex;gap:9px;flex:1}
 .photo-bottom>div:last-child{justify-content:flex-end}
@@ -198,6 +203,7 @@ button:disabled{opacity:.38;cursor:default}
   .choices{margin-top:14px}
   .choices button{font-size:13px;padding:8px;white-space:normal}
   .photo-top>div,.photo-top>button,.view-option{font-size:13px;padding:8px 10px}
+  .photo-top .photo-light{min-height:39px}
   .photo-bottom>div{gap:6px}
   .view-option{font-size:12px;white-space:nowrap}
   .shutter{width:56px;height:56px}
@@ -231,11 +237,16 @@ button:disabled{opacity:.38;cursor:default}
 .sources-body small,.sources-body p,#license-text{user-select:text;cursor:text}
 #license-text{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.69 system-ui;color:#263d3d;margin:0 0 18px}
 .flight-readout{position:absolute;top:calc(var(--pad) + 51px);left:var(--pad);background:var(--bg);color:#f5f4ed;border:1px solid var(--frame);font:12px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums;border-radius:5px;padding:4px 10px;white-space:pre}
-@media (pointer:coarse) {
-  .aerial .photo-help{font-size:0}
-  .aerial .photo-help:after{content:'摇杆平移 · 拖动环绕 · ＋ − 调整高度';font-size:12px}
-}
+.photo-top strong:before{content:'化州 · '}
+.photo-help .touch-help,.touch .keyboard-help{display:none}
+.touch .photo-help .touch-help{display:inline;font-size:12px}
 @media (max-width:600px) {
   .flight-readout{top:calc(var(--pad) + 43px);font-size:11px}
-  .aerial .photo-top strong{max-width:63vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .photo-top{gap:5px}
+  .photo-top>div{gap:6px}
+}
+@media (max-width:420px){
+  .photo-top strong:before{content:''}
+  .photo-top>div svg{display:none}
+  .photo-help{font-size:12px}
 }

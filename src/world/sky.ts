@@ -212,6 +212,10 @@ export class Sky {
       this.lastShadow=t
     }
   }
+  invalidate(){
+    this.lastReflect=this.lastShadow=-5
+    this.u.hasReflection.value=0
+  }
   reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,t:number,q:number,afloat=false) {
     const eye=camera.position
     if(t-this.lastReflect<(q===1?.078:.23)&&eye.distanceToSquared(this.reflectedFrom)<25)return

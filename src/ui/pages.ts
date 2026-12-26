@@ -1,12 +1,11 @@
 import { weatherNames } from '../game/weather.ts'
-import { icon, coin, diamond } from './icons.ts'
+import { icon, coin, diamond, button } from './icons.ts'
 import { fishArt, ingredient } from './illustrations.ts'
 import { menu, story, stamped, clockText, foods, fishTypes, outfitPrices, type Progress } from '../game/progress.ts'
 import { places, stamps, allPlaces, cats } from '../game/town.ts'
 import { outfits } from '../world/people.ts'
 import type { Speech } from '../game/encounters.ts'
 
-export const button=(key:string,label:string,kind='sub',main=false)=>`<button data-action="${key}" class="${kind}" ${main?'data-primary':''}>${label}</button>`
 export const money=(n:number)=>`<span class="price">${coin}${n}</span>`
 
 export function dialogue(page:Speech) {
@@ -132,6 +131,7 @@ export function helpPage(){
   const lines=[['WASD / 方向键','移动'],['拖动 / 滚轮','转动视角 / 缩放'],['Q、R / Z','左右转动 / 镜头回正'],['Shift / 空格','奔跑或加速 / 跳跃或刹车'],['骑车 W、S、A / D','加速、减速倒车、左右转向'],['V / H','骑车或下车 / 挥手'],['E / 回车','互动 / 确定'],['M / G','地图 / 自动前往目标'],['J / B','旅行手账 / 背包'],['C / Esc','拍照 / 返回或菜单']]
   return `<div class="instructions">${lines.map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
   <p class="notes">手机用左侧摇杆移动，拖动画面转向。菜单可以切换天气，自动模式下天气会随游戏时间变化。点任务可查看详情，点地图选择目的地。移动或按 Esc 可停止自动前往。</p>
+  <p class="notes">拍照和航拍时，点右上角的时钟或按 T 切换取景时段。可预览晨光、正午、日落、蓝调和夜景，游戏时间保持不变。</p>
   <p class="notes">在地图上选好地点，点「航拍」从上空查看。用 WASD 或摇杆平移，按住 Shift 加速，拖动环绕，滚轮升降。点「回到选点」复位，空格拍照，Esc 回到人物身边。</p>
   <p class="notes">在鉴江钓台找梁叔，选「开船游江」。用 WASD 或摇杆驾驶，空格减速，C 拍照，E 或 Esc 返回钓台。橙色标出水秀设备、桥墩和低矮的铁路桥。</p>
   <p class="notes">路网、河岸和建筑轮廓参考化州城区开放地理数据。楼高、立面和店铺为模拟，地图仅供游戏使用。进度保存在当前浏览器。</p>

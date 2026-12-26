@@ -12,8 +12,8 @@ import type { Soundscape } from '../game/sound.ts'
 import { vendor, type Life } from '../world/life.ts'
 import { castDuration, reelDuration } from '../world/fishing.ts'
 import { Hud, el } from './hud.ts'
-import { icon } from './icons.ts'
-import { dialogue, button, kitchen, journal, settings, clothes, catchResult, fishing, helpPage } from './pages.ts'
+import { icon, button } from './icons.ts'
+import { dialogue, kitchen, journal, settings, clothes, catchResult, fishing, helpPage } from './pages.ts'
 import { sources, exportMap, fullLicenses } from './sources.ts'
 import { boatPanel, updatePanel } from './boating.ts'
 import { TravelCamera } from './photography.ts'
@@ -59,6 +59,7 @@ export class Panels {
       if(e.target===this.wrap&&!this.canLook)this.close()
     })
   }
+  get sceneMinutes(){return this.photo.minutes}
   get paused(){return !!this.mode}
   get covered(){return this.paused&&!this.canLook&&this.mode!=='dialogue'&&this.mode!=='fish'}
   get canLook(){return ['photo','tower','aerial','boat'].includes(this.mode)}
@@ -76,6 +77,7 @@ export class Panels {
       return
     }
     if(this.mode){
+      if(key==='KeyT'&&this.canLook){this.action('lighting');return}
       const current:Record<string,string>={map:'KeyM',journal:'KeyJ',bag:'KeyB',menu:'KeyP',photo:'KeyC',aerial:'KeyC'}
       if(current[this.mode]===key){this.close();return}
       if(key==='Space'||key==='KeyE'||key==='Enter'){
@@ -440,8 +442,9 @@ export class Panels {
       case 'photo':this.view();break
       case 'tower':this.view(true);break
       case 'school-photo':this.view(false,true);break
-      case 'filter':case 'model':
-        if(key==='model')p.photoHero=!p.photoHero
+      case 'lighting':case 'filter':case 'model':
+        if(key==='lighting')this.photo.nextLight()
+        else if(key==='model')p.photoHero=!p.photoHero
         else this.photo.cycle()
         this.wrap.innerHTML=this.photo.overlay(p.view==='tower',p.photoHero,p.view==='aerial'?p.aerial:undefined)
         break
@@ -507,7 +510,7 @@ export class Panels {
       const reading=el('flight-info')
       if(reading.textContent!==air.readout){
         reading.textContent=air.readout
-        el('camera-place').textContent='化州 · '+air.title+'航拍'
+        el('camera-place').textContent=air.title+'航拍'
       }
     }
     if(this.mode==='fish'){
