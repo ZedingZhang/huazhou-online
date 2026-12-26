@@ -35,7 +35,7 @@ void main(){
 const waterShader=`
 varying vec3 point;
 varying vec4 lookup;
-uniform float clock,night,show;
+uniform float clock,night,show,hasReflection;
 uniform vec4 weather;
 uniform vec2 fogSpan;
 uniform sampler2D reflection;
@@ -73,7 +73,7 @@ void main(){
   vec2 uv=lookup.xy/max(.001,lookup.w)*.5+.5;
   vec3 mirror=texture2D(reflection,clamp(uv+waves*vec2(.021,.052),.002,.998)).rgb;
   float inside=(1.-smoothstep(.427,.498,max(abs(uv.x-.5),abs(uv.y-.5))))*step(.01,lookup.w);
-  mirror=mix(haze*.74,mirror,inside);
+  mirror=mix(haze*.74,mirror,inside*hasReflection);
   float fres=.096+.785*pow(1.-clamp(dot(view,norm),0.,1.),3.);
   float sunSpot=pow(max(0.,dot(reflect(-sun,norm),view)),214.+crisp*206.)*(1.-night)*(1.-weather.x);
   vec3 surface=mix(vec3(.052,.128,.115),vec3(.009,.018,.032),night);
@@ -103,7 +103,7 @@ export class Sky {
   private hemi=new T.HemisphereLight()
   private key=new T.DirectionalLight()
   private fog=new T.Fog(0xc9dce2,14,673)
-  private u={weather:conditions,fogSpan:{value:new T.Vector2()},show:{value:0},clock:{value:0},night:{value:0},sunset:{value:0},sun:sunlight,haze:{value:this.fog.color}}
+  private u={weather:conditions,hasReflection:{value:0},fogSpan:{value:new T.Vector2()},show:{value:0},clock:{value:0},night:{value:0},sunset:{value:0},sun:sunlight,haze:{value:this.fog.color}}
   private mirror=new T.WebGLRenderTarget(640,360,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
   private cam=new T.PerspectiveCamera()
   private look=new T.Vector3()
@@ -119,12 +119,18 @@ export class Sky {
     fragmentShader:waterShader,side:T.DoubleSide
   }))
   private lastReflect=-5
+  private eyeTest=new T.Vector3(1e5,1e5,1e5)
+  private shore=0
+  private lastShadow=-1
+  private shadowFocus=new T.Vector3()
+  private shadowRadius=0
+  private shadowSun=new T.Vector3()
+  private reflectedFrom=new T.Vector3(1e5,1e5,1e5)
   private environment:T.Scene
   night=0
   constructor(scene:T.Scene){
     scene.fog=this.fog;this.environment=scene
     const day=texture('day'),dusk=texture('sunset'),dark=texture('night')
-    day.wrapS=dusk.wrapS=dark.wrapS=T.RepeatWrapping
     scene.environment=day.clone()
     scene.environment.mapping=T.EquirectangularReflectionMapping
     scene.environment.needsUpdate=true
@@ -184,11 +190,40 @@ export class Sky {
     this.hemi.color.lerp(ca.setHex(0xdce5ed).lerp(cb.setHex(0x8da9c7),k),cloud*.81)
     this.hemi.groundColor.lerp(ca.setHex(0xced7d8).lerp(cb.setHex(0x8a7b65),k),cloud*.81)
   }
+  shadows(r:T.WebGLRenderer,t:number,q:number,high:boolean){
+    const sh=this.key.shadow
+    const size=q===1?2048:1024
+    if(sh.mapSize.width!==size){
+      sh.map?.dispose()
+      sh.map=null
+      sh.mapSize.set(size,size)
+    }
+    r.shadowMap.autoUpdate=false
+    const focus=this.key.target.position
+    const changed=this.shadowRadius!==sh.camera.right||focus.distanceToSquared(this.shadowFocus)>36||
+      this.shadowSun.dot(this.u.sun.value)<.999
+    if(!sh.map||changed||t-this.lastShadow>=(high?.083:q===1?.021:.041)){
+      this.shadowRadius=sh.camera.right
+      this.shadowFocus.copy(focus)
+      this.shadowSun.copy(this.u.sun.value)
+      r.shadowMap.needsUpdate=true
+      this.lastShadow=t
+    }
+  }
   reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,t:number,q:number) {
-    if(t-this.lastReflect<(q===1?.078:.23))return
     const eye=camera.position
-    if(distanceToBank(eye,true)>(eye.y>105?370:152)&&this.lastReflect>0)return
+    if(t-this.lastReflect<(q===1?.078:.23)&&eye.distanceToSquared(this.reflectedFrom)<25)return
+    // Inland frames have no visible close reflection. A cached distance
+    // check also avoids visiting the entire riverbank when standing still.
+    if(eye.distanceToSquared(this.eyeTest)>100){
+      this.eyeTest.copy(eye)
+      this.shore=distanceToBank(eye,true)
+    }
+    const range=eye.y>105?370:152
+    this.u.hasReflection.value=clamp((range-this.shore)/43)
+    if(!this.u.hasReflection.value)return
     this.lastReflect=t
+    this.reflectedFrom.copy(eye)
     const c=this.cam
     camera.getWorldDirection(this.look)
     c.position.copy(eye);c.position.y=level*2-eye.y

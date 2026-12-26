@@ -30,7 +30,7 @@ export class StreetProbe {
   private buffers=[new T.WebGLCubeRenderTarget(144),new T.WebGLCubeRenderTarget(144)]
   private face=0
   private index=0
-  private next=0
+  private next=.32
   private start=-1e6
   private exposure=0
   private location={x:-1e6,z:0}
@@ -44,7 +44,10 @@ export class StreetProbe {
     if(t<this.next)return
     if(this.face===0||distance(p,this.cam.position)>75){
       this.face=0
-      if(t-this.start<16&&distance(p,this.location)<(q===1?27:44)&&Math.abs(this.exposure-night)<.13)return
+      if(t-this.start<16&&distance(p,this.location)<(q===1?27:44)&&Math.abs(this.exposure-night)<.13){
+        this.next=t+.333
+        return
+      }
       const {lane:l,distance:d}=nearestRoad(p,false,1)
       if(!l||d>43){this.next=t+1.3;return}
       const u=clamp(((p.x-l.x)*l.dx+(p.z-l.z)*l.dz)*l.q)

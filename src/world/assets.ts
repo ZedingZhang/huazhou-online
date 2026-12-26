@@ -103,10 +103,26 @@ function bake(gltf:GLTF,name:string){
   return group
 }
 
-export async function preload(onProgress:(loaded:number,total:number)=>void){
+export async function preload(renderer:T.WebGLRenderer,onProgress:(loaded:number,total:number)=>void){
   await MeshoptSimplifier.ready
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const images=new T.TextureLoader()
+  const bitmaps=typeof createImageBitmap==='function'?new T.ImageBitmapLoader().setOptions({
+    imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none',
+  }):null
+  async function atlas(url:string){
+    // Decode and orient the bitmap before WebGL needs it. TextureLoader
+    // also supports browsers that do not implement WebP ImageBitmaps.
+    if(bitmaps){
+      const image=await bitmaps.loadAsync(url).catch(()=>null)
+      if(image){
+        const map=new T.Texture(image)
+        map.flipY=false;map.needsUpdate=true
+        return map
+      }
+    }
+    return images.loadAsync(url)
+  }
   const total=Object.keys(modelURLs).length+Object.keys(textureURLs).length
   let count=0
   const key=(p:string)=>p.split('/').pop()!.split('.')[0]
@@ -120,11 +136,13 @@ export async function preload(onProgress:(loaded:number,total:number)=>void){
       }
     }),
     ...Object.entries(textureURLs).map(([file,url])=>async()=>{
-      const t=await images.loadAsync(url),name=key(file)
+      const t=await atlas(url),name=key(file)
       t.anisotropy=8
       if(!name.endsWith('normal'))t.colorSpace=T.SRGBColorSpace
-      if(!['cuisine','shops','day','sunset','night'].includes(name))t.wrapS=t.wrapT=T.RepeatWrapping
+      if(!['cuisine','shops'].includes(name))t.wrapS=T.RepeatWrapping
+      if(!['cuisine','shops','day','sunset','night'].includes(name))t.wrapT=T.RepeatWrapping
       maps.set(name,t)
+      renderer.initTexture(t)
     }),
   ]
   async function worker(){

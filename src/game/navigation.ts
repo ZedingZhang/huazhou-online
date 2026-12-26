@@ -4,16 +4,32 @@ import { hillPaths, eastPaths } from './sites.ts'
 import { currentShop, exitPath } from './interiors.ts'
 import { isClear, obstacles } from './physics.ts'
 
-// A metre per cell. A* visits only a fraction of the city, leaving
-// untouched cost pages unallocated and avoiding a city-wide reset per trip.
+// The static cost grid has one byte per square metre.
 const stride=bounds.east-bounds.west+1
 const cells=stride*(bounds.south-bounds.north+1)
 const encode=(x:number,z:number)=>x-bounds.west+(z-bounds.north)*stride
 const decode=(i:number)=>({x:i%stride+bounds.west,z:Math.floor(i/stride)+bounds.north})
 const costs=new Uint8Array(cells)
-const came=new Uint8Array(cells)
-const score=new Float32Array(cells)
-const touched:number[]=[]
+// A* only needs scores and backlinks where it actually walks. Reuse
+// 64x64 pages between queries without a full-grid clear or a touched list.
+const bits=6,size=1<<bits,mask=size-1
+const columns=Math.ceil(stride/size)
+type Page={came:Uint8Array,score:Float32Array}
+const cache:Page[]=[]
+const pages:(Page|undefined)[]=[]
+let used=0
+const pageIndex=(x:number,z:number)=>(x>>bits)+(z>>bits)*columns
+const cell=(x:number,z:number)=>(x&mask)+((z&mask)<<bits)
+function page(x:number,z:number){
+  const id=pageIndex(x,z)
+  const existing=pages[id]
+  if(existing)return existing
+  const block=cache[used]??={came:new Uint8Array(size*size),score:new Float32Array(size*size)}
+  used++
+  block.came.fill(0)
+  pages[id]=block
+  return block
+}
 let ready=false
 // Only one search can own the grid and heap. Keep the most recent one so
 // selecting Go or reopening the same map can resume or reuse its preview.
@@ -70,6 +86,7 @@ export function buildGrid(){
   }
   costs.fill(0,0,stride);costs.fill(0,cells-stride)
   for(let i=stride;i<cells;i+=stride){costs[i]=0;costs[i-1]=0}
+  connect()
   ready=true
 }
 // A shelf or rail can leave a few valid cells isolated from the street.
@@ -109,6 +126,7 @@ function visible(a:Point,b:Point,offRoad:boolean){
   return true
 }
 const dirs=[1,-1,stride,-stride,1+stride,1-stride,-1+stride,-1-stride]
+const dx=[1,-1,0,0,1,1,-1,-1],dz=[0,0,1,-1,1,-1,1,-1]
 const ids:number[]=[],rank:number[]=[]
 function push(id:number,value:number){
   let j=ids.length
@@ -132,42 +150,137 @@ function pop(){
   ids[j]=end;rank[j]=v
   return best
 }
-function* findPath(from:Point,to:Point):Generator<void,Point[]>{
-  // A replacement search may interrupt even the cleanup of a long route.
-  for(let j=0;j<touched.length;j++){
-    came[touched[j]]=0
-    if((j&0xffff)===0xffff)yield
+// A straight-line estimate steers searches into the river. For longer
+// routes, propagate a rough distance from the destination through 32 m
+// squares. A link means at least one traversable pair across a common edge.
+// These estimates only affect queue order. The metre grid still decides
+// every step, corner, obstacle and crossing.
+const shift=5,span=1<<shift,across=Math.ceil(stride/span)+2,rows=Math.ceil(cells/stride/span)+2
+const region=(x:number,z:number)=>(x>>shift)+1+((z>>shift)+1)*across
+const links=new Uint8Array(across*rows)
+const roads=new Uint8Array(links.length)
+const potential=new Float32Array(links.length)
+const steps=[1,-1,across,-across,1+across,1-across,-1+across,-1-across]
+function connect(){
+  links.fill(0);roads.fill(0)
+  for(let z=0;z<cells/stride;z++){
+    for(let x=span;x<stride;x+=span){
+      const i=z*stride+x
+      if(costs[i]&&costs[i-1]){
+        const r=region(x,z)
+        links[r]|=2;links[r-1]|=1
+        if(costs[i]+costs[i-1]===20){roads[r]|=2;roads[r-1]|=1}
+      }
+    }
   }
-  ids.length=rank.length=touched.length=0
+  for(let z=span;z<cells/stride;z+=span){
+    for(let x=0;x<stride;x++){
+      const i=z*stride+x
+      if(costs[i]&&costs[i-stride]){
+        const r=region(x,z)
+        links[r]|=8;links[r-across]|=4
+        if(costs[i]+costs[i-stride]===20){roads[r]|=8;roads[r-across]|=4}
+      }
+    }
+  }
+  // Discourage open lots on through journeys while allowing a final
+  // approach to a park or shop that has no road painted on the map.
+  diagonal(links);diagonal(roads)
+}
+function diagonal(links:Uint8Array){
+  for(let r=0;r<links.length;r++)if(links[r]){
+    for(let j=4;j<8;j++){
+      const a=dx[j]===1?0:1,b=dz[j]===1?2:3
+      if((links[r]&(1<<a))&&(links[r+steps[a]]&(1<<b))||
+        (links[r]&(1<<b))&&(links[r+steps[b]]&(1<<a)))links[r]|=1<<j
+    }
+  }
+}
+
+function* distances(start:number,end:number){
+  potential.fill(Infinity)
+  push(end,0);potential[end]=0
+  let count=0
+  while(ids.length){
+    if(++count%2048===0)yield
+    const value=rank[0],i=pop()
+    if(value>potential[start]+span*7)break
+    if(value>potential[i]+.001)continue
+    const open=links[i]
+    for(let j=0;j<8;j++)if(open&(1<<j)){
+      const next=i+steps[j],score=value+span*(j<4?1:1.4142)*((roads[i]&(1<<j))?1:1.63)
+      if(score+.001<potential[next]){
+        potential[next]=score
+        push(next,score)
+      }
+    }
+  }
+  rank.length=ids.length=0
+  return isFinite(potential[start])
+}
+
+function estimate(x:number,z:number,direct:number){
+  // Bilinear interpolation avoids a jump in the estimate at cell borders.
+  const ix=x-span/2,iz=z-span/2,r=region(ix,iz)
+  const a=potential[r],b=potential[r+1],c=potential[r+across],d=potential[r+across+1]
+  const base=potential[region(x,z)]
+  if(!isFinite(base))return direct+span*8
+  const h=((ix&(span-1))+.5)/span,k=((iz&(span-1))+.5)/span
+  const cap=base+span*1.56
+  const u=Math.min(a,cap)*(1-h)+Math.min(b,cap)*h
+  const v=Math.min(c,cap)*(1-h)+Math.min(d,cap)*h
+  return Math.max(direct,(u*(1-k)+v*k)-span*.5)
+}
+
+function* findPath(from:Point,to:Point):Generator<void,Point[]>{
+  pages.fill(undefined)
+  // Don't retain an exceptional cross-city flood after the next request.
+  if(cache.length>512)cache.length=512
+  ids.length=rank.length=used=0
   const first=freeCell(from,to),last=freeCell(to,from)
   if(first<0||last<0)return []
   const tx=last%stride,tz=(last/stride)|0
-  came[first]=9;score[first]=0;touched.push(first);push(first,0)
+  const x0=first%stride,z0=(first/stride)|0,k=cell(x0,z0)
+  const far=Math.abs(tx-x0)+Math.abs(tz-z0)>220
+  if(far&&!(yield* distances(region(x0,z0),region(tx,tz))))return []
+  const origin=page(x0,z0)
+  origin.came[k]=9;origin.score[k]=0;push(first,0)
+  let found=false
   let count=0
   while(ids.length){
     if(++count%2048===0)yield
     const i=pop()
-    if(i===last)break
-    if(came[i]>9)continue
-    came[i]+=10
+    if(i===last){found=true;break}
+    const x=i%stride,z=(i/stride)|0
+    const b=pages[pageIndex(x,z)]!,id=cell(x,z)
+    if(b.came[id]>9)continue
+    b.came[id]+=10
+    const score=b.score[id]
     for(let j=0;j<8;j++){
-      const d=dirs[j],next=i+d
-      if(!costs[next]||came[next]>9)continue
+      const d=dirs[j],next=i+d,cost=costs[next]
+      if(!cost)continue
       if(j>=4){
         const side=d>0?stride:-stride
         if(!costs[i+side]||!costs[next-side])continue
       }
-      const nextScore=score[i]+costs[next]*(j>=4?1.4142:1)
-      if(came[next]&&score[next]<=nextScore+.001)continue
-      if(!came[next])touched.push(next)
-      came[next]=j+1;score[next]=nextScore
-      const x=Math.abs(tx-next%stride),z=Math.abs(tz-((next/stride)|0))
-      push(next,nextScore+11.8*(Math.max(x,z)+.4142*Math.min(x,z)))
+      const u=x+dx[j],v=z+dz[j],n=cell(u,v)
+      const target=page(u,v),dir=target.came[n]
+      if(dir>9)continue
+      const nextScore=score+cost*(j>=4?1.4142:1)
+      if(dir&&target.score[n]<=nextScore+.001)continue
+      target.came[n]=j+1;target.score[n]=nextScore
+      const a=Math.abs(tx-u),c=Math.abs(tz-v)
+      const direct=Math.max(a,c)+.4142*Math.min(a,c)
+      push(next,nextScore+(far?13.4*estimate(u,v,direct):11.8*direct))
     }
   }
-  if(!came[last])return []
+  if(!found)return []
   const path:number[]=[]
-  for(let i=last;i!==first;i-=dirs[came[i]%10-1])path.push(i)
+  for(let i=last;i!==first;){
+    path.push(i)
+    const x=i%stride,z=(i/stride)|0
+    i-=dirs[pages[pageIndex(x,z)]!.came[cell(x,z)]%10-1]
+  }
   path.reverse()
   const points=[{x:from.x,z:from.z}]
   for(let i=0;i<path.length;i++){

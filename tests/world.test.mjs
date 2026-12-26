@@ -62,6 +62,28 @@ test('map previews yield, switch destinations and reuse only matching routes',()
   assert.deepEqual(route(home,places.grove),expected)
 })
 
+test('a long guidance request yields to manual input and can reuse a completed preview',()=>{
+  const s=fresh(),actor=new Motion(s)
+  route(s.position,places.drum)
+  const start={...s.position}
+  assert.ok(actor.guide(places.grove))
+  assert.ok(actor.planning)
+  assert.deepEqual(s.position,start)
+  actor.move(.03,.03,1,0,false)
+  assert.ok(!actor.guiding&&!actor.planning)
+  const preview=route(s.position,places.grove)
+  assert.ok(actor.guide(places.grove))
+  assert.ok(!actor.planning)
+  assert.deepEqual(actor.path,preview.slice(1))
+  actor.cancel()
+  actor.toggleRide()
+  assert.ok(actor.guide(places.tower))
+  assert.ok(actor.planning)
+  actor.brake()
+  assert.ok(!actor.guiding)
+  assert.ok(!actor.guide({x:bounds.west-100,z:0}))
+})
+
 test('only road decks allow crossing the two rivers',()=>{
   assert.deepEqual(decks.map(d=>d[5]).sort(),['民主桥','化州大桥','下郭大桥','北京桥','北岸大桥','河茂铁路桥','鉴江大桥','罗江大桥'].sort())
   for(const [x,z,u,v,w,name] of decks){

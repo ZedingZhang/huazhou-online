@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { buildGrid } from './game/navigation.ts'
+import { Graphics } from './game/quality.ts'
 import { Weather } from './game/weather.ts'
 import { Rain } from './world/rain.ts'
 import { air } from './world/air.ts'
@@ -22,22 +24,33 @@ import './ui/panels.css'
 import './ui/atlas.css'
 
 const boot=el('boot')
+const status=boot.querySelector('span')!
+function progress(label:string,percent:number){
+  status.textContent=label+'  '+percent+'%'
+  boot.style.setProperty('--loaded',percent+'%')
+}
+async function stage(label:string,percent:number){
+  progress(label,percent)
+  // Give the browser a paint opportunity between CPU-heavy building steps.
+  await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
+}
 async function start(){
   const canvas=el<HTMLCanvasElement>('scene')
-  const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})
+  const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
-  await document.fonts.load('28px Ink','化州').catch(()=>{})
-  await preload((n,total)=>{
-    boot.querySelector('span')!.textContent='正在加载化州城区    '+Math.floor(n/total*98)+'%'
-    boot.style.setProperty('--loaded',n/total*100+'%')
-  })
+  await Promise.all([
+    document.fonts.load('28px Ink','化州').catch(()=>{}),
+    preload(renderer,(n,total)=>progress('正在加载化州城区',Math.floor(n/total*48))),
+  ])
+  await stage('整理道路与建筑轮廓',49)
   const scene=new T.Scene()
   const film=new Film()
   renderer.info.autoReset=false
   const sky=new Sky(scene)
   const probe=new StreetProbe()
-  const town=buildTown(scene,renderer)
+  const town=await buildTown(scene,renderer,stage)
+  await stage('准备街坊和车流',82)
   const fountain=new Fountain(town.world)
   const s=load()
   const life=new Life(town.world)
@@ -47,39 +60,43 @@ async function start(){
   const weather=new Weather()
   const roadMirror=new RoadMirror()
   const rain=new Rain(scene,camera)
+  await stage('准备街景光照',87)
+  const graphics=new Graphics(s.quality)
+  town.update(s.position,0,graphics.detail,s.picked,false,0,s.minutes)
+  const compiled=film.prepare(renderer,scene,camera)
+  await stage('连接城区步行与骑行路线',91)
+  buildGrid()
+  await stage('准备实时画面',95)
   const hud=new Hud(s,player)
   const sound=new Soundscape(s)
   const panels=new Panels(s,player,hud,canvas,sound,life)
   const controls=panels.controls
-  let quality=s.quality==='low'?.59:1
   function resize(){
     player.resize()
-    const budget=s.quality==='high'?3600000:quality===1?2360000:1050000
-    renderer.setPixelRatio(Math.min(devicePixelRatio,1.85,Math.sqrt(budget/(innerWidth*innerHeight))))
-    renderer.setSize(innerWidth,innerHeight,false)
+    renderer.setDrawingBufferSize(innerWidth,innerHeight,graphics.pixelRatio(innerWidth,innerHeight,devicePixelRatio))
   }
+  let t=0,last=0,first=true,lastSave=0,covered=false
   window.addEventListener('resize',resize)
   window.addEventListener('pagehide',()=>{if(panels.started)save(s)})
   document.addEventListener('visibilitychange',()=>{
+    graphics.reset()
+    last=0
     if(document.hidden){controls.reset();player.stop();if(panels.started)save(s)}
   })
   resize()
-  let t=0,last=0,first=true,lastSave=0,frames=0,measure=0,slow=0
   const stats=new URLSearchParams(location.search).has('stats')
-  let fast=0,lastMode=s.quality
   const focus={x:s.position.x,z:s.position.z}
   function loop(now:number){
     if(document.hidden)return
     // Full-screen menus keep a live background with a lower GPU budget.
-    if(panels.covered&&!first){
-      measure=now;frames=0
-      if(now-last<125)return
-    }
-    const dt=Math.min(.085,Math.max(.001,(now-last)*.001))
-    if(now-last>246||Math.hypot(s.position.x-focus.x,s.position.z-focus.z)>41){
-      // A tab switch and an instant cross-city journey are not slow frames.
-      measure=now;frames=slow=fast=0
-    }
+    const elapsed=now-last
+    if(panels.covered&&!first&&elapsed<125)return
+    const dt=last?Math.min(.085,Math.max(.001,elapsed*.001)):1/60
+    const jump=Math.hypot(s.position.x-focus.x,s.position.z-focus.z)>41
+    const active=!!last&&!jump&&!covered&&!panels.covered
+    if(graphics.frame(s.quality,elapsed,active))resize()
+    const quality=graphics.detail
+    covered=panels.covered
     focus.x=s.position.x;focus.z=s.position.z
     renderer.info.reset()
     last=now;t+=dt
@@ -92,6 +109,7 @@ async function start(){
       const event=player.move(dt,t,controls.horizontal,controls.forward,controls.sprint,controls.brake)
       life.train.trip.keepClear(s.position)
       if(event==='step'||event==='land')sound.effect(event)
+      if(event==='unreachable')hud.toast('暂时找不到路线，可在地图选择直接到达')
       if(event==='stuck')hud.toast('前面有障碍，已停止带路')
       for(const stamp of arrive(s)){
         hud.toast('收集印章 · '+places[stamp].name+'   '+stamped(s)+' / '+stamps.length)
@@ -117,30 +135,24 @@ async function start(){
     hud.notify(t)
     bridgeTime.value=t
     if(!panels.covered&&!high)probe.update(renderer,scene,s.position,t,sky.night,quality)
-    sky.reflect(renderer,scene,camera,t,quality)
+    if(!panels.covered)sky.reflect(renderer,scene,camera,t,quality)
     roadMirror.update(renderer,scene,camera,t,quality===1&&!high&&!panels.covered)
+    sky.shadows(renderer,t,quality,high)
     film.render(renderer,scene,camera,sky.night,quality===1)
     panels.afterRender()
     if(first){
+      progress('街区已就绪',100)
       boot.style.opacity='0'
       setTimeout(()=>boot.remove(),460)
-      measure=now
       first=false
     }
-    frames++
-    if(now-measure>1560){
-      const fps=frames*1000/(now-measure)
-      if(stats)console.info(JSON.stringify({fps:fps.toFixed(1),quality,...renderer.info.render,meshes:renderer.info.memory.geometries}))
-      if(fps<32)slow++
-      else slow=0
-      fast=fps>56?fast+1:0
-      const target=s.quality==='low'||s.quality==='auto'&&(slow>=2||quality<1&&fast<6)?.59:1
-      if(target!==quality||lastMode!==s.quality){
-        quality=target;lastMode=s.quality;resize();slow=fast=0
-      }
-      frames=0;measure=now
-    }
+    if(stats&&graphics.fps)console.info(JSON.stringify({
+      fps:graphics.fps.toFixed(1),quality,width:canvas.width,height:canvas.height,
+      ...renderer.info.render,meshes:renderer.info.memory.geometries,
+    }))
   }
+  await compiled
+  await stage('即将进入化州',99)
   renderer.setAnimationLoop(loop)
 }
 start().catch(error=>{

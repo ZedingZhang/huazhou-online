@@ -3,7 +3,7 @@ import { overlap, sidestep, type Footprint } from './contact.ts'
 import { Rider, constrainBike, frontHub, rearHub, tyreRadius, wheelbase } from './riding.ts'
 import { groundHeight } from './town.ts'
 import { constrain, isClear } from './physics.ts'
-import { route } from './navigation.ts'
+import { previewRoute } from './navigation.ts'
 import type { Progress } from './progress.ts'
 
 // The kinematics controller also runs headlessly. Facing, acceleration, stamina,
@@ -23,6 +23,7 @@ export class Motion {
   private tired=false
   private wasMoving=false
   private tour:Point[]=[]
+  private destination?:Point
   private stuck=0
   readonly rider=new Rider()
   protected lookHold=0
@@ -52,13 +53,26 @@ export class Motion {
     this.wasMoving=false
   }
   get path():readonly Point[]{return this.tour}
-  get guiding(){return this.tour.length>0}
+  get planning(){return this.destination!==undefined}
+  get guiding(){return this.planning||this.tour.length>0}
   guide(to:Point){
-    this.tour=route(this.state.position,to).slice(1)
+    this.cancel()
+    this.destination={...to}
     this.stuck=0
+    // Accept a cached map preview immediately. Start at most one search
+    // slice in an input handler, then continue on animation frames.
+    this.plan(0)
     return this.guiding
   }
-  cancel(){this.tour=[]}
+  private plan(budgetMs:number){
+    const path=previewRoute(this.state.position,this.destination!,budgetMs)
+    // Keep the start fixed until the next slice, even if the player was
+    // coasting on a scooter. Steering and braking still cancel immediately.
+    if(!path){this.stop();return}
+    this.destination=undefined
+    this.tour=path.length>1?path.slice(1):path
+  }
+  cancel(){this.tour=[];this.destination=undefined}
   brake(){
     if(!this.ride)return
     this.cancel()
@@ -96,15 +110,19 @@ export class Motion {
       s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*(1-Math.exp(-dt*4.9))
     }
   }
-  move(dt:number,t:number,horizontal:number,forward:number,run:boolean,brake=false):'step'|'stuck'|'arrived'|'land'|null {
+  move(dt:number,t:number,horizontal:number,forward:number,run:boolean,brake=false):'step'|'stuck'|'arrived'|'land'|'unreachable'|null {
     const s=this.state,p=s.position,az=s.yaw
     let dx=Math.cos(az)*horizontal+Math.sin(az)*forward
     let dz=Math.sin(az)*horizontal-Math.cos(az)*forward
     let result:ReturnType<Motion['move']>=null
     if(dx||dz||brake&&this.ride)this.cancel()
     this.lookHold=this.looking?1.65:Math.max(0,this.lookHold-dt)
+    if(this.planning){
+      this.plan(3)
+      if(!this.guiding)result='unreachable'
+    }
     const beforeHeading=s.heading
-    if(this.guiding){
+    if(this.tour.length){
       const last=this.tour[this.tour.length-1]
       const d=distance(p,last)
       if(d<(isClear(last,1.55)?.93:.631)) {
@@ -145,7 +163,8 @@ export class Motion {
       }
       this.waving=0
     }
-    if(this.ride&&!this.guiding){
+    if(this.ride&&!this.tour.length){
+      if(this.planning)return null
       this.drive(dt,horizontal,forward,run,brake)
       return result
     }
@@ -185,7 +204,7 @@ export class Motion {
       this.rider.follow(this.speed,angleDiff(beforeHeading,s.heading)/Math.max(.001,dt),dt)
       this.rider.spin+=delta/tyreRadius
     }
-    if(this.guiding) {
+    if(this.tour.length) {
       this.stuck=this.speed<.48?this.stuck+dt:0
       if(this.stuck>.914){this.cancel();result='stuck'}
     }

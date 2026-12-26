@@ -63,13 +63,14 @@ uniform highp sampler2D depthTex;
 uniform sampler2D image,shade;
 uniform vec2 texel,clipRange;
 uniform float darkness;
+uniform bool contacts;
 void main(){
   float raw=texture2D(depthTex,screenUv).x;
   float z=clipRange.x*clipRange.y/(clipRange.y-raw*(clipRange.y-clipRange.x));
   float ref=min(1.,log2(z+1.)*.149);
   vec3 color=texture2D(image,screenUv).rgb;
   float weight=.004,total=.004;
-  if(z<98.){
+  if(contacts&&z<98.){
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
       vec2 gatherAO=textureLod(shade,screenUv+texel*vec2(i,j)*1.716,0.).rg;
       float k=1.-smoothstep(.002,.014,abs(gatherAO.g-ref));
@@ -103,21 +104,32 @@ export class Film {
   private screen=new T.OrthographicCamera(-1,1,1,-1,0,1)
   private inputs={
     texel:{value:new T.Vector2()},focal:{value:new T.Vector2()},clipRange:{value:new T.Vector2()},
-    depthTex:{value:this.target.depthTexture},image:{value:this.target.texture},shade:{value:this.mask.texture},darkness:{value:0},
+    contacts:{value:true},depthTex:{value:this.target.depthTexture},image:{value:this.target.texture},shade:{value:this.mask.texture},darkness:{value:0},
   }
   private ao=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:obscurance,depthTest:false,depthWrite:false})
   private grade=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:finish,depthTest:false,depthWrite:false})
   private quad=new T.Mesh(new T.PlaneGeometry(2,2),this.ao)
   constructor(){this.quad.frustumCulled=false;this.stage.add(this.quad)}
+  // Both presets draw the city into the same colour space. Compiling for
+  // the canvas and switching to an offscreen pass otherwise builds every
+  // lighting shader a second time on entry to the battery-saving preset.
+  prepare(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera){
+    const saved=renderer.getRenderTarget()
+    renderer.setRenderTarget(this.target)
+    const ready=renderer.compileAsync(scene,camera)
+    renderer.setRenderTarget(saved)
+    return ready
+  }
   render(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,night:number,enabled:boolean){
-    if(!enabled){
-      renderer.render(scene,camera)
-      return
+    if(this.inputs.contacts.value!==enabled){
+      this.inputs.contacts.value=enabled
+      this.target.dispose()
+      this.target.samples=enabled?2:0
+      if(!enabled)this.mask.setSize(1,1)
     }
     const {x:w,y:h}=renderer.getDrawingBufferSize(this.size)
     if(w!==this.target.width||h!==this.target.height){
       this.target.setSize(w,h)
-      this.mask.setSize(Math.max(1,Math.ceil(.583*w)),Math.max(1,Math.ceil(.583*h)))
       this.inputs.texel.value.set(1/w,1/h)
     }
     const proj=camera.projectionMatrix.elements
@@ -126,9 +138,12 @@ export class Film {
     this.inputs.darkness.value=night
     renderer.setRenderTarget(this.target)
     renderer.render(scene,camera)
-    renderer.setRenderTarget(this.mask)
-    this.quad.material=this.ao
-    renderer.render(this.stage,this.screen)
+    if(enabled){
+      this.mask.setSize(Math.max(1,Math.ceil(.583*w)),Math.max(1,Math.ceil(.583*h)))
+      renderer.setRenderTarget(this.mask)
+      this.quad.material=this.ao
+      renderer.render(this.stage,this.screen)
+    }
     renderer.setRenderTarget(null)
     this.quad.material=this.grade
     renderer.render(this.stage,this.screen)

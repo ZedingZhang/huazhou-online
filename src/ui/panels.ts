@@ -1,3 +1,4 @@
+import type { Point } from '../game/math.ts'
 import type { Progress } from '../game/progress.ts'
 import { validWeather } from '../game/weather.ts'
 import { save, goal, nearby, giveBowl, tradeFruit, feast, changeOutfit, fresh, eat, cook, deliver, fishingScore, catchFish,
@@ -117,6 +118,9 @@ export class Panels {
       <div class="content">${content}</div>
     </section>`
   }
+  private guide(target:Point){
+    if(!this.player.guide(target))this.hud.toast('暂时找不到路线，可在地图选择直接到达')
+  }
   private goToObjective(auto:boolean) {
     this.s.pin=null;this.s.waypoint=null
     const task=goal(this.s)
@@ -124,7 +128,7 @@ export class Panels {
     if(auto){
       const p=this.selected===task?.key?task.point:places[this.selected]
       this.close()
-      this.player.guide(p)
+      this.guide(p)
     }else this.map()
   }
   private interact(){
@@ -291,12 +295,12 @@ export class Panels {
           else s.waypoint=selection.point
         }
         this.close()
-        if(key==='go'&&!p.guide(active&&storyGoal?storyGoal.point:selection.point))this.hud.toast('暂时找不到路线，可在地图选择直接到达')
+        if(key==='go')this.guide(active&&storyGoal?storyGoal.point:selection.point)
         break
       }
       case 'climb':{
         const top={x:-561,z:183.53}
-        s.waypoint=top;s.pin=null;this.close();p.guide(top);break
+        s.waypoint=top;s.pin=null;this.close();this.guide(top);break
       }
       case 'water-show':
         if(s.minutes<1140||s.minutes>=1320)sleepUntil(s,1140)
@@ -315,15 +319,15 @@ export class Panels {
         this.persist()
         break
       case 'to-show':
-        s.waypoint=null;s.pin='show';this.close();p.guide(places.show);break
+        s.waypoint=null;s.pin='show';this.close();this.guide(places.show);break
       case 'to-pier':
-        s.waypoint=null;s.pin='pier';this.close();p.guide(places.pier);break
+        s.waypoint=null;s.pin='pier';this.close();this.guide(places.pier);break
       case 'to-drum':
-        s.waypoint=null;s.pin='drum';this.close();p.guide(places.drum);break
+        s.waypoint=null;s.pin='drum';this.close();this.guide(places.drum);break
       case 'guide':
         if(this.mode){this.goToObjective(true);break}
         if(p.guiding)p.cancel()
-        else if(g)p.guide(g.point)
+        else if(g)this.guide(g.point)
         break
       case 'cancelGuide':p.cancel();break
       case 'interact':this.interact();break

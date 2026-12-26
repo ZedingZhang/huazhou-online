@@ -55,7 +55,7 @@ export class Hud {
     <div id="under">
       <div id="stamina" hidden><span></span></div>
       <button data-action="interact" id="prompt" hidden><kbd>E</kbd><b></b>${icon('enter',16)}</button>
-      <button data-action="cancelGuide" id="auto" hidden>${icon('run',18)}前往目的地 · 点击停止</button>
+      <button data-action="cancelGuide" id="auto" hidden>${icon('run',18)}<span id="guide-state">前往目的地</span> · 点击停止</button>
     </div>
     <div id="keys">
       <span><kbd>WASD</kbd> <b id="move-label">移动</b></span>
@@ -154,6 +154,7 @@ export class Hud {
     el('prompt').hidden=!spot||actor.guiding
     if(spot)el('prompt').querySelector('b')!.textContent=spot.name
     el('auto').hidden=!actor.guiding
+    if(actor.guiding)text('guide-state',actor.planning?'规划路线中':'前往目的地')
     el('ride-status').hidden=!actor.ride
     text('ride-label',actor.ride?'下车':'骑车')
     const action=actor.ride?'刹车':'跳跃'
