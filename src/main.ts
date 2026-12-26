@@ -136,6 +136,7 @@ async function start(){
     sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.ride?player.speed:0,player.rider.braking,boating?player.boat:undefined)
     town.update(around,sky.night,quality,s.picked,high,t,s.minutes)
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
+    life.shadows.update(player,quality)
     spray.update(t,player,step,quality)
     if(!panels.paused)hud.render(t)
     hud.notify(t)

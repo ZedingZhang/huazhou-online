@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { treadAt } from './sites.ts'
 import { profiles } from './bridges.ts'
 import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
@@ -38,7 +37,7 @@ export class Player extends Motion {
     this.actor.root.rotation.order='YXZ'
     this.actor.root.add(this.vehicle.root)
     this.vehicle.root.visible=false
-    scene.add(this.actor.root,this.actor.shadow)
+    scene.add(this.actor.root)
     if(!isClear(state.position,.1)) {
       constrain(state.position)
       if(!isClear(state.position,.04))state.position={...home}
@@ -118,20 +117,16 @@ export class Player extends Motion {
   }
   updateBody(t:number,dt:number){
     const s=this.state,p=s.position,a=this.actor
-    if(this.view==='aerial'||this.view==='photo'&&!this.photoHero) a.root.visible=a.shadow.visible=false
-    else a.root.visible=a.shadow.visible=this.view!=='tower'
+    a.root.visible=this.view!=='aerial'&&this.view!=='tower'&&(this.view!=='photo'||this.photoHero)
     const grade=this.ride?this.grade():null
     this.gradeAngle=grade?damp(this.gradeAngle,-Math.atan(grade.slope),24,dt):0
     const floor=grade?.height??groundHeight(p)
     a.root.position.set(p.x,floor+.008+this.y,p.z)
     a.root.rotation.set(this.gradeAngle,s.heading,this.ride?this.rider.lean:0)
-    a.shadow.rotation.x=-Math.PI/2+this.gradeAngle
     riderLight(p,floor,s.heading+this.rider.steer*.84,-this.gradeAngle,this.rider.braking,this.ride&&a.root.visible)
     if(this.ride)this.vehicle.update(this.rider.spin,this.rider.steer,this.rider.braking,afterDark.value)
-    a.shadow.material.opacity=.48-this.y*.199
     const foot=this.view==='walk'||this.view==='photo'
     const plant=foot&&!this.ride&&floor>.065
-    a.shadow.position.set(p.x,(plant?treadAt(p)??floor:floor)+.034,p.z)
     this.waving=Math.max(0,this.waving-dt)
     a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.ride,wave:this.waving>0,
       steer:this.rider.steer,braking:this.rider.braking,land:clamp(this.shake/.067),

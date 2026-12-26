@@ -8,7 +8,7 @@ import { townLight } from './lighting.ts'
 import { DetailLevel } from './detail.ts'
 import { fitHead } from './portraits.ts'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { footShadow, part } from './geometry.ts'
+import { part } from './geometry.ts'
 import { model, rig } from './assets.ts'
 import { clamp, damp } from '../game/math.ts'
 
@@ -26,7 +26,8 @@ const neutral=new T.Color(1,1,1)
 export class Person {
   readonly root=new T.Group()
   private readonly detail=new DetailLevel()
-  readonly shadow=footShadow(1.15,.85)
+  readonly feet:{toe:T.Object3D,ankle:T.Object3D}[]
+  lift=0
   private body:T.Object3D
   private mixer:T.AnimationMixer
   private walk:T.AnimationAction
@@ -83,6 +84,7 @@ export class Person {
       }
     })
     const get=(key:string)=>this.rigByName[key]!
+    this.feet=['Left','Right'].map(key=>({toe:get(key+'ToeBase'),ankle:get(key+'Foot')}))
     this.hips=get('Hips');this.chest=get('Spine02');this.head=get('Head')
     fitHead(source,bodies[style%bodies.length],this.head,this.detail,face)
     source.updateMatrixWorld(true)
@@ -198,6 +200,7 @@ export class Person {
   }
   animate(t:number,dt:number,opt:Motion){
     const ride=!!opt.ride,air=opt.air??0
+    this.lift=air
     if(this.helmet)this.helmet.visible=ride
     this.movement=damp(this.movement,ride||air>.09?0:clamp(opt.speed/1.21),17,dt)
     const weight=this.movement<.002?0:this.movement
@@ -276,8 +279,6 @@ export class Person {
     if(opt.wave&&!ride){
       this.reach(-1,new T.Vector3(-.338+.083*Math.sin(t*11),1.625,.199),new T.Vector3(-.88,-.419,-.127))
     }
-    this.shadow.scale.set(ride?1.36:.98,ride?2.46:.76,1)
-    this.shadow.rotation.order='YXZ';this.shadow.rotation.y=this.root.rotation.y
   }
 }
 let mounted:T.Group|undefined

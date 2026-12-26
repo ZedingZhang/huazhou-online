@@ -7,6 +7,7 @@ import { model } from './assets.ts'
 import type { Pedestrian } from '../game/contact.ts'
 import { Person } from './people.ts'
 import { footShadow } from './geometry.ts'
+import { FootShadows } from './footShadows.ts'
 import { Train } from './train.ts'
 import { Traffic } from './vehicles.ts'
 import type { World } from './builder.ts'
@@ -83,6 +84,7 @@ export class Life {
   private walkers:Walker[]=[]
   private pedestrians:Pedestrian[]=[]
   readonly traffic:Traffic
+  readonly shadows:FootShadows
   private pets:T.Group[]=[]
   private nextSearch=0
   private partyUntil=0
@@ -98,17 +100,16 @@ export class Life {
       const pos=shopPeople[k],q=places[k]
       const person=new Person(characters[k],k==='cakes'?.975:.991,k==='cakes'?1:0,0,k==='cakes'?2:undefined)
       person.root.position.set(pos.x,groundHeight(pos)+.008,pos.z)
-      person.shadow.position.set(pos.x,groundHeight(pos)+.051,pos.z)
       const bearing=Math.atan2(q.x-pos.x,q.z-pos.z)
       person.root.rotation.y=bearing
       this.people.push({person,pos,bearing})
-      scene.add(person.root,person.shadow)
+      scene.add(person.root)
     }
     for(let i=0;i<13;i++){
       const style=[3,0,5,1,3,0,5,1,0,3,1,0,5][i]
       const p=new Person(style,this.rng(.931,1.041),i%3+1,i,[5,3,0,7,6,1,3,5,2,4,6,3,0][i])
-      p.root.visible=p.shadow.visible=false
-      scene.add(p.root,p.shadow)
+      p.root.visible=false
+      scene.add(p.root)
       const body={center:p.root.position,heading:0,width:.493,long:.458,vx:0,vz:0}
       this.walkers.push({person:p,body,v:this.rng(1.09,1.54),track:undefined,at:0,forward:1,side:0,turn:0,drift:0,aim:0,steer:0})
     }
@@ -118,9 +119,8 @@ export class Life {
       const q=local(pavilion,0,x,z)
       p.root.position.set(q.x,.008,q.z)
       p.root.rotation.y=-x*.234
-      p.shadow.position.set(q.x,.045,q.z)
-      p.root.visible=p.shadow.visible=false
-      this.guests.push(p);scene.add(p.root,p.shadow)
+      p.root.visible=false
+      this.guests.push(p);scene.add(p.root)
     }
     for(const [i,p] of cats.entries()){
       const c=model('cat')
@@ -134,6 +134,8 @@ export class Life {
       this.pets.push(c)
       scene.add(c)
     }
+    this.shadows=new FootShadows([...this.people.map(p=>p.person),...this.walkers.map(w=>w.person),...this.guests])
+    scene.add(this.shadows.mesh)
     this.traffic=new Traffic(world)
   }
   celebrate(t:number){this.partyUntil=t+42}
@@ -160,7 +162,6 @@ export class Life {
         w.track=track;w.at=start;w.side=side;w.forward=f;w.turn=t
         w.drift=w.aim=w.steer=w.body.vx=w.body.vz=0
         w.person.root.position.set(s.pos.x,groundHeight(s.pos)+.005,s.pos.z)
-        w.person.shadow.position.set(s.pos.x,w.person.root.position.y+.027,s.pos.z)
         w.person.root.rotation.y=s.heading
         break
       }
@@ -178,7 +179,7 @@ export class Life {
     this.pedestrians.length=0
     for(const {person,pos,bearing} of this.people){
       const d=distance(p,pos)
-      person.root.visible=person.shadow.visible=d<69
+      person.root.visible=d<69
       if(d>=69)continue
       const a=d<7.5?Math.atan2(p.x-pos.x,p.z-pos.z):bearing
       person.root.rotation.y+=angleDiff(person.root.rotation.y,a)*clamp(5.77*dt)
@@ -187,7 +188,7 @@ export class Life {
     }
     for(const w of this.walkers){
       const a=w.person
-      a.root.visible=a.shadow.visible=!!w.track
+      a.root.visible=!!w.track
       if(!w.track)continue
       if(t>w.steer){w.steer=t+.151;w.aim=sidestep(w,p,this.walkers,this.traffic)}
       const offset=clamp(w.aim-w.drift,-dt*.906,dt*.906)
@@ -206,14 +207,13 @@ export class Life {
       }else{
         w.at=next;w.drift+=offset
         a.root.position.set(s.pos.x,groundHeight(s.pos)+.007,s.pos.z)
-        a.shadow.position.set(s.pos.x,a.root.position.y+.027,s.pos.z)
       }
       if(d<14&&eye.y-a.root.position.y<3.88){
         const ox=eye.x-p.x,oz=eye.z-p.z
         const px=a.root.position.x-p.x,pz=a.root.position.z-p.z
         const u=clamp((ox*px+oz*pz)/(ox*ox+oz*oz+.0001))
         if(u>.02&&Math.hypot(px-u*ox,pz-u*oz)<.43+.961*u){
-          a.root.visible=a.shadow.visible=false
+          a.root.visible=false
         }
       }
       const heading=s.heading+Math.asin(clamp(offset/(dt*w.v),-.87,.87))*w.forward
@@ -231,7 +231,7 @@ export class Life {
       c.rotation.z=d<3&&this.petTime>t?.048*Math.sin(t*6+i):0
     }
     for(const g of this.guests){
-      g.root.visible=g.shadow.visible=(view==='feast'||t<this.partyUntil)&&distance(p,pavilion)<35
+      g.root.visible=(view==='feast'||t<this.partyUntil)&&distance(p,pavilion)<35
       if(g.root.visible)g.animate(t,dt,{speed:0,wave:t>this.partyUntil-41.7&&t<this.partyUntil-40.1})
     }
   }

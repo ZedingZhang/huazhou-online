@@ -92,7 +92,6 @@ export class Fishing {
     const retract=Math.sin(Math.PI*.5*pull)
     const a=this.hero
     a.root.position.copy(start)
-    a.shadow.position.set(start.x,.061,start.z)
     a.root.rotation.y=-Math.PI*.5
     const cast=(1-launch)**3,raise=cast+.89*retract
     this.rod.rotation.x=-.205-.758*cast-.736*retract+.012*Math.sin(t*3)

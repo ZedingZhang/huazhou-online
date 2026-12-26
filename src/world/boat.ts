@@ -40,7 +40,6 @@ export class Boat extends Launch{
     // jacket follow the pitch and roll together, without moving the save.
     jacket.position.set(0,.127,-.445)
     hero.root.visible=true
-    hero.shadow.visible=false
     hero.root.position.copy(jacket.position).applyQuaternion(root.quaternion).add(root.position)
     hero.root.quaternion.copy(root.quaternion)
     hero.poseHelm(this.rudder)

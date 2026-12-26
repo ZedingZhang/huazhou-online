@@ -7,6 +7,8 @@ import { nearestRoad } from '../src/geo/city.ts'
 import { facadeSeed } from '../src/world/facade.ts'
 import { blockGeometry } from '../src/world/blocks.ts'
 import { area2,blocks,buildings } from '../src/geo/city.ts'
+import { FootShadows } from '../src/world/footShadows.ts'
+import { stairStart, stairRun, stairZ, stepHeight, treadAt } from '../src/game/sites.ts'
 import { SurfaceRange } from '../src/world/surfaceRange.ts'
 
 test('distant roofs preserve the winding, height and area of every footprint',()=>{
@@ -100,4 +102,46 @@ test('surface selection keeps long road spans and restores the index after trave
   assert.deepEqual(visible(3000),[])
   assert.deepEqual(visible(1529),[6,7,8])
   assert.deepEqual(visible(0),[0,1,2,3,4,5])
+})
+
+test('contact shadows follow separate stair treads, disappear in air and batch at a distance',()=>{
+  const root=new T.Group(),camera=new T.PerspectiveCamera()
+  const x=stairStart-stairRun
+  root.position.set(x,treadAt({x,z:stairZ})+.008,stairZ)
+  const feet=[-.5,.5].map(side=>{
+    const ankle=new T.Object3D(),toe=new T.Object3D()
+    root.add(ankle);ankle.add(toe)
+    ankle.position.set(side*stairRun,.084+(side>0?-stepHeight:0),0)
+    toe.position.set(0,-.037,.18)
+    return {ankle,toe}
+  })
+  const actor={root,feet,lift:0},player={actor,camera,view:'walk'}
+  const shadows=new FootShadows([]),{mesh}=shadows
+  camera.position.copy(root.position).z+=5
+  shadows.update(player,1)
+  assert.equal(mesh.count,3)
+  const y=i=>mesh.instanceMatrix.array[i*16+13]
+  assert.ok(Math.abs(y(1)-y(2)-stepHeight)<1e-6)
+  feet[0].ankle.position.y+=.45
+  shadows.update(player,1)
+  assert.equal(mesh.count,2)
+  actor.lift=.45;root.position.y+=.45
+  shadows.update(player,1)
+  assert.equal(mesh.count,1)
+  camera.position.z+=10
+  actor.lift=0;root.position.y-=.45
+  shadows.update(player,.6)
+  assert.equal(mesh.count,1)
+  player.ride=true
+  root.rotation.x=-.14
+  shadows.update(player,1)
+  assert.equal(mesh.count,3)
+  assert.ok(y(1)>y(2))
+  player.view='boat'
+  shadows.update(player,1)
+  assert.equal(mesh.count,0)
+  assert.equal(mesh.visible,false)
+  player.view='photo';root.visible=false
+  shadows.update(player,1)
+  assert.equal(mesh.count,0)
 })
