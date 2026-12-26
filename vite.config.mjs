@@ -1,7 +1,9 @@
 import { defineConfig } from 'vite'
+import { compactGeography } from './scripts/footprints.mjs'
 
 export default defineConfig({
   base: './',
+  plugins:[compactGeography()],
   server:{watch:{ignored:['**/docs/**','**/.work/**','**/tests/**']}},
   build: {
     target: 'es2022',

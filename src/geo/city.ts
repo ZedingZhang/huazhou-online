@@ -1,5 +1,6 @@
 import streetData from './streets.json' with { type: 'json' }
 import shoreline from './water.json' with { type: 'json' }
+import { readFootprints } from './footprints.ts'
 import footprints from './buildings.json' with { type: 'json' }
 import type { Point } from '../game/math.ts'
 
@@ -73,7 +74,7 @@ export function inside(x:number,z:number,p:Line) {
   }
   return odd
 }
-export const buildings=footprints.map(([floors,kind,inferred,...p],id)=>{
+export const buildings=readFootprints(footprints,(id,floors,kind,inferred,p)=>{
   const height=floors*3.13+1.05+((id*373)%97)*.008
   if(area2(p)>0){
     const rev:number[]=[]

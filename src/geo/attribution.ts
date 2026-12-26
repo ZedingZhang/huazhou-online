@@ -1,4 +1,5 @@
 import streets from './streets.json' with { type:'json' }
+import { originalFootprints } from './footprints.ts'
 import footprints from './buildings.json' with { type:'json' }
 import water from './water.json' with { type:'json' }
 import cover from './cover.json' with { type:'json' }
@@ -34,6 +35,6 @@ export function derivedMap(){
       water:'water contains rivers and ponds contains smaller waters. blocked for collisions, banks for revetments. decks are [x1,z1,x2,z2,width,label,way ID]. Other arrays show site outlines and park areas.',
       cover:'ESA WorldCover classes. Row-major from NW at cover.origin, cell spacing cover.step metres. cover.rle has [class,count] pairs.',
     },
-    streets,footprints,water,cover,
+    streets,footprints:originalFootprints(footprints),water,cover,
   })
 }

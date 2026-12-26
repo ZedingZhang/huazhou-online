@@ -1,12 +1,14 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { build } from 'vite'
+import { compactGeography } from './footprints.mjs'
 
 // The web build may use split chunks and fetched assets. Create a separate
 // in-memory build with a single, classic script for offline file:// play.
 const base = 'dist'
 const bundle = await build({
   configFile: false,
+  plugins:[compactGeography()],
   logLevel: 'error',
   base: './',
   build: {
