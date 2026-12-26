@@ -91,12 +91,34 @@ uniform highp sampler2D depthTex;
 uniform sampler2D image,shade,glow;
 uniform vec2 texel,clipRange;
 uniform float darkness;
-uniform bool contacts;
+uniform bool contacts,softenEdges;
+float brightness(vec2 delta){
+  return dot(textureLod(image,screenUv+delta,0.).rgb,vec3(.236,.687,.077));
+}
+// Gather along the edge tangent only at high local contrast. No extra
+// render target, and the HUD is composited afterwards at native resolution.
+vec3 antialias(vec3 center){
+  vec2 d=.619*texel;
+  float ne=brightness(d),sw=brightness(-d);
+  d.y=-d.y;
+  float se=brightness(d),nw=brightness(-d);
+  float lo=min(min(ne,nw),min(sw,se));
+  float hi=max(max(ne,nw),max(sw,se));
+  vec2 tangent=vec2(ne+nw-sw-se,nw+sw-ne-se);
+  float longest=max(abs(tangent.x),abs(tangent.y));
+  float threshold=.007+.096*hi;
+  if(hi-lo<threshold||longest<.009)return center;
+  vec2 offset=texel*tangent*(.91/longest);
+  vec3 pair=.5*(textureLod(image,screenUv+offset,0.).rgb+textureLod(image,screenUv-offset,0.).rgb);
+  float k=smoothstep(threshold,threshold*3.,hi-lo);
+  return mix(center,pair,.657*k);
+}
 void main(){
-  float raw=texture2D(depthTex,screenUv).x;
+  float raw=contacts?texture2D(depthTex,screenUv).x:1.;
   float z=clipRange.x*clipRange.y/(clipRange.y-raw*(clipRange.y-clipRange.x));
   float ref=min(1.,log2(z+1.)*.149);
   vec3 color=texture2D(image,screenUv).rgb;
+  if(softenEdges)color=antialias(color);
   float weight=.004,total=.004;
   if(contacts&&z<98.){
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -139,7 +161,7 @@ export class Film {
   private inputs={
     texel:{value:new T.Vector2()},focal:{value:new T.Vector2()},clipRange:{value:new T.Vector2()},
     glow:{value:this.halo.texture},
-    contacts:{value:true},depthTex:{value:this.target.depthTexture},image:{value:this.target.texture},shade:{value:this.mask.texture},darkness:{value:0},
+    contacts:{value:true},softenEdges:{value:false},depthTex:{value:this.target.depthTexture},image:{value:this.target.texture},shade:{value:this.mask.texture},darkness:{value:0},
   }
   private ao=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:obscurance,depthTest:false,depthWrite:false})
   private extract=new T.ShaderMaterial({uniforms:this.inputs,vertexShader,fragmentShader:collect,depthTest:false,depthWrite:false})
@@ -178,7 +200,8 @@ export class Film {
     r.setRenderTarget(this.halo)
     r.render(this.stage,this.screen)
   }
-  render(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,night:number,enabled:boolean){
+  render(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,night:number,enabled:boolean,softenEdges:boolean){
+    this.inputs.softenEdges.value=softenEdges
     if(this.inputs.contacts.value!==enabled){
       this.inputs.contacts.value=enabled
       this.target.dispose()

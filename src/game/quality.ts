@@ -12,12 +12,14 @@ export class Graphics {
   private slow=0
   private fast=0
   private skipped=false
+  private smooth=true
   fps=0
   constructor(mode:Quality){
     this.mode=mode
     this.level=mode==='low'?1:0
   }
   get detail(){return this.level===0?1:.59}
+  get softenEdges(){return this.level===1&&this.smooth}
   pixelRatio(w:number,h:number,dpr:number){
     const budget=this.mode==='high'?3600000:[2360000,1050000,556000][this.level]
     return Math.min(dpr,this.level===2?1:1.85,Math.sqrt(budget/Math.max(1,w*h)))
@@ -49,6 +51,10 @@ export class Graphics {
     if(this.elapsed<1200)return false
     this.fps=1000*this.count/this.elapsed
     this.elapsed=this.count=0
+    // A single-pass edge filter can run in the middle tier without an
+    // MSAA buffer. Drop it first when frame time leaves too little room.
+    if(this.fps<33)this.smooth=false
+    if(this.fps>49)this.smooth=true
     if(mode!=='auto')return false
     const target=this.level===0?32:25
     this.slow=this.fps<target?this.slow+1:0

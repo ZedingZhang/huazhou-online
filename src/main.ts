@@ -162,7 +162,7 @@ async function start(){
     if(!panels.covered)sky.reflect(renderer,scene,camera,t,quality,boating)
     roadMirror.update(renderer,scene,camera,t,quality===1&&!high&&!boating&&!panels.covered)
     sky.shadows(renderer,t,quality,high)
-    film.render(renderer,scene,camera,sky.night,quality===1)
+    film.render(renderer,scene,camera,sky.night,quality===1,graphics.softenEdges)
     panels.afterRender()
     if(first){
       progress('街区已就绪',100)
