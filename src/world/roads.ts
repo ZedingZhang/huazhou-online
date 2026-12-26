@@ -92,11 +92,11 @@ export function ground(world:World){
   }
   land.done(world.m.ground,world.scene)
   park.done(world.m.park,world.scene)
-  walk.done(world.m.pavement,world.scene)
-  track.done(world.m.slabs,world.scene)
-  asphalt.done(world.m.asphalt,world.scene)
-  aged.done(world.m.aged,world.scene)
-  paint.done(world.m.markings,world.scene)
+  world.surface(walk.done(world.m.pavement,world.scene))
+  world.surface(track.done(world.m.slabs,world.scene))
+  world.surface(asphalt.done(world.m.asphalt,world.scene))
+  world.surface(aged.done(world.m.aged,world.scene))
+  world.surface(paint.done(world.m.markings,world.scene))
 }
 
 export function riverfront(world:World){

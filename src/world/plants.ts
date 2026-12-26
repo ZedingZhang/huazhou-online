@@ -65,9 +65,7 @@ export class Plants{
   private lod:Impostor[]
   private props:Props
   private fruit:T.Mesh[]=[]
-  private x=Infinity
-  private z=Infinity
-  private high=false
+  private revision=-1
   constructor(world:World,renderer:T.WebGLRenderer){
     this.props=world.props
     const rnd=randomGenerator(96043)
@@ -104,9 +102,8 @@ export class Plants{
   update(p:Point,night:number,picked:number[],high:boolean){
     this.fruit.forEach((f,i)=>f.visible=distance(p,trees[i])<44&&!picked.includes(i))
     for(const {mesh} of this.lod)mesh.material.color.setRGB(1-night*.885,1-night*.851,1-night*.765)
-    if((p.x-this.x)**2+(p.z-this.z)**2<(high?38:3)&&high===this.high)return
-    this.high=high
-    this.x=p.x;this.z=p.z
+    if(this.revision===this.props.revision)return
+    this.revision=this.props.revision
     const mat=new T.Matrix4()
     const limit=high?722:422
     for(const {name,mesh,scale,dy} of this.lod){

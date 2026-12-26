@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, TAU } from '../game/math.ts'
 import { townLight } from './lighting.ts'
+import type { DetailLevel } from './detail.ts'
 import { part } from './geometry.ts'
 import { texture } from './assets.ts'
 
@@ -71,8 +72,9 @@ function photos(face:number){
 }
 const cache=new Map<number,T.BufferGeometry>()
 let portraitMaterial:T.MeshStandardMaterial|undefined
-function sculpt(face:number){
-  if(cache.has(face))return cache.get(face)!
+function sculpt(face:number,far=false){
+  const key=face+(far?landmarks.length:0)
+  if(cache.has(key))return cache.get(key)!
   const pos:number[]=[],uv:number[]=[],idx:number[]=[],rgb:number[]=[]
   const female=face>=4,gray=face===6||face===1
   const photograph=photos(face)
@@ -86,6 +88,7 @@ function sculpt(face:number){
     return [k,k*1.54,k*2.02]
   }
   const surface=(nx:number,ny:number,point:(u:number,v:number)=>number[])=>{
+    if(far){nx=Math.max(6,Math.round(nx*.211));ny=Math.max(3,Math.round(ny*.207))}
     const start=pos.length/3
     for(let y=0;y<=ny;y++)for(let x=0;x<=nx;x++){
       const [a,b,c,s,t,r,g,blue]=point(x/nx,y/ny)
@@ -169,12 +172,12 @@ function sculpt(face:number){
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   g.setIndex(idx);g.computeVertexNormals();g.computeBoundingSphere()
-  cache.set(face,g)
+  cache.set(key,g)
   return g
 }
 const hatMaterial=townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'actor')
 const cropped=new WeakMap<T.BufferGeometry,T.BufferGeometry>()
-export function fitHead(body:T.Object3D,id:string,joint:T.Object3D,face?:number) {
+export function fitHead(body:T.Object3D,id:string,joint:T.Object3D,detail:DetailLevel,face?:number) {
   const data=sockets[id]
   if(!data)return
   const [height,base,z,scale,standard]=data
@@ -203,6 +206,7 @@ export function fitHead(body:T.Object3D,id:string,joint:T.Object3D,face?:number)
   })
   portraitMaterial??=townLight(new T.MeshStandardMaterial({map:texture('faces'),vertexColors:true,roughness:.78}),'actor')
   const head=new T.Mesh(sculpt(style),portraitMaterial)
+  detail.add(head,sculpt(style,true))
   head.castShadow=head.receiveShadow=true
   head.position.set(0,(base+(id==='man'?13:id==='chef-woman'?5:15))*.001,z*.001);head.scale.setScalar(scale)
   body.add(head)

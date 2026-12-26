@@ -23,7 +23,8 @@ void main(){
 const waterShader=`
 varying vec3 point;
 varying vec4 lookup;
-uniform float clock,night,show,aerialFog;
+uniform float clock,night,show;
+uniform vec2 fogSpan;
 uniform sampler2D reflection;
 uniform vec3 haze,sun;
 float hash(vec2 p){
@@ -63,7 +64,7 @@ void main(){
     vec3 reflectionColor=mix(vec3(.06,.47,1.),vec3(1.,.38,.176),smoothstep(.31,.78,k));
     c+=reflectionColor*bands*fall*fleck*fleck*.454;
   }
-  float mist=mix(1.-exp(-dist*dist*.0000054),smoothstep(184.,879.,dist),aerialFog);
+  float mist=smoothstep(fogSpan.x,fogSpan.y,-(viewMatrix*vec4(point,1.)).z);
   c=mix(c,haze,mist);
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
@@ -74,9 +75,8 @@ export const level=-2.64
 export class Sky {
   private hemi=new T.HemisphereLight()
   private key=new T.DirectionalLight()
-  private fog=new T.FogExp2(0xc9dce2,.00389)
-  private overheadFog=new T.Fog(0xc9dce2,184,879)
-  private u={aerialFog:{value:0},show:{value:0},clock:{value:0},night:{value:0},sunset:{value:0},sun:sunlight,haze:{value:this.fog.color}}
+  private fog=new T.Fog(0xc9dce2,14,673)
+  private u={fogSpan:{value:new T.Vector2()},show:{value:0},clock:{value:0},night:{value:0},sunset:{value:0},sun:sunlight,haze:{value:this.fog.color}}
   private mirror=new T.WebGLRenderTarget(640,360,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
   private cam=new T.PerspectiveCamera()
   private look=new T.Vector3()
@@ -125,8 +125,11 @@ export class Sky {
     const a=(hour-6.15)*TAU/24,h=Math.sin(a)
     const k=this.night=clamp((.039-h)*4.3)
     const f=clamp(1-Math.abs(h)*2.02)**1.36
-    this.u.aerialFog.value=Number(aerial)
-    this.environment.fog=aerial?this.overheadFog:this.fog
+    // Keep one shader variant for street, tower and aerial views. Swapping
+    // fog types recompiles every city material the first time the drone flies.
+    this.fog.near=aerial?185:high?41:14
+    this.fog.far=aerial?893:high?861:673-k*23
+    this.u.fogSpan.value.set(this.fog.near,this.fog.far)
     this.u.show.value=show?1:0
     this.u.clock.value=t;this.u.night.value=k;this.u.sunset.value=f
     this.u.sun.value.set(Math.cos(a)*.88,.155+Math.abs(h)*1.015,.53).normalize()
@@ -149,8 +152,6 @@ export class Sky {
     tint(this.hemi.color,0xddeaff,0xffdec2,0x91aacd,f,k)
     tint(this.hemi.groundColor,0xf4e9d7,0xd69e80,0x947560,f,k)
     tint(this.fog.color,0xcbdbe4,0xe8b391,0x20334e,f,k)
-    this.overheadFog.color.copy(this.fog.color)
-    this.fog.density=high?.00193+k*.00005:.00254+k*.00009
   }
   reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,t:number,q:number) {
     if(t-this.lastReflect<(q===1?.078:.23))return

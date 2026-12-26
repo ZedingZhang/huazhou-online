@@ -5,6 +5,7 @@ import { bridgeHeight } from '../game/bridges.ts'
 import { Lights, townLight } from './lighting.ts'
 import { pavementAndFields } from './terrain.ts'
 import { Props,texture } from './assets.ts'
+import { SurfaceRange } from './surfaceRange.ts'
 import { makeSigns,signUV } from './signs.ts'
 import { type Point } from '../game/math.ts'
 
@@ -22,6 +23,7 @@ export function materials(){
     normalMap:texture('concrete_pavement_02_normal'),normalScale:new T.Vector2(.33,.33)}))
   return {
     base:solid,detail:solid,stone,aged,
+    block:townLight(new T.MeshLambertMaterial({map:texture('flats'),vertexColors:true}),'block'),
     cuisine:flat('cuisine'),
     flowers:new T.MeshLambertMaterial({map:texture('flowers'),vertexColors:true,alphaTest:.41,side:T.DoubleSide}),
     trim:new T.MeshLambertMaterial({vertexColors:true,emissive:0xffbd75,emissiveIntensity:0}),
@@ -42,11 +44,15 @@ export class World {
   m=materials()
   lamps=new Lights()
   props:Props
+  private ranges:SurfaceRange[]=[]
   private sections:{g:T.Object3D,x:number,z:number,r:number,far:boolean}[]=[]
   constructor(scene:T.Scene){this.scene=scene;this.props=new Props(scene)}
   add(o:T.Object3D,x:number,z:number,r:number,far=false){
     this.scene.add(o)
     this.sections.push({g:o,x,z,r,far})
+  }
+  surface(m:T.Mesh|undefined){
+    if(m)this.ranges.push(new SurfaceRange(m.geometry))
   }
   capture(make:()=>void){
     const start=this.sections.length
@@ -62,6 +68,7 @@ export class World {
     }
   }
   update(p:Point,night:number,q:number,high:boolean){
+    for(const range of this.ranges)range.update(p,high?1150:q===1?740:630)
     for(const a of this.sections){
       const d=(a.x-p.x)**2+(a.z-p.z)**2
       const r=a.r*(q===1?1:.81)
@@ -69,7 +76,7 @@ export class World {
       if(a.g.visible&&a.g instanceof T.Mesh)a.g.castShadow=d<(high?567:99)**2&&!a.g.userData.noCast
     }
     this.m.trim.emissiveIntensity=night*1.27
-    this.props.update(p,q)
+    this.props.update(p,q,high)
     this.lamps.update(p,night)
   }
 }
@@ -117,7 +124,10 @@ export class TownBuilder{
       mesh.userData.noCast=!shadow
       mesh.name=key
       const radius=key==='detail'||key==='cuisine'||key==='glass'?detailRadius:r
-      if(r>5000)this.world.scene.add(mesh)
+      if(r>5000){
+        this.world.scene.add(mesh)
+        this.world.surface(mesh)
+      }
       else this.world.add(mesh,x,z,radius)
     }
   }
@@ -185,5 +195,6 @@ export class Surface{
     const m=new T.Mesh(g,mat)
     m.receiveShadow=true
     scene.add(m)
+    return m
   }
 }

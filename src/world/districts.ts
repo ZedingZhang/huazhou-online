@@ -1,4 +1,5 @@
-import type { Object3D } from 'three'
+import { Mesh, type Object3D } from 'three'
+import { blockGeometry, colors, concrete } from './blocks.ts'
 import { hotel } from '../game/town.ts'
 import { station } from '../game/sites.ts'
 import { buildings, blocks, inside, local, nearestRoad, segments, type Building } from '../geo/city.ts'
@@ -7,9 +8,7 @@ import { shade } from './geometry.ts'
 import { Surface, TownBuilder, type World } from './builder.ts'
 import { civicUV, names, shopUV } from './signs.ts'
 
-const colors=[0xfff7e8,0xe7e8e7,0xe5e2d8,0xdfd8cb,0xcad7d7,0xf4eadc,0xcec6bd,0xf7f2ef,0xcccac4,0xe3d4c0]
 const cell=105
-const concrete=[0xdad4cb,0xe6e8e6,0xccc8bc,0x8f9ea3,0xc7c5c5,0xb1a39b,0xa8a6a3,0xefe7df,0xaeaeb3]
 const metal=[0x608095,0x8e9fa8,0x7b8a91,0x946358,0x617379,0xb1b3ad,0x4d728a]
 function frontage(cx:number,cz:number,a:number){
   const {lane,distance}=nearestRoad({x:cx,z:cz})
@@ -17,7 +16,7 @@ function frontage(cx:number,cz:number,a:number){
   const t=Math.min(1,Math.max(0,((cx-lane.x)*lane.dx+(cz-lane.z)*lane.dz)*lane.q))
   return (lane.x+lane.dx*t-cx)*Math.sin(a)+(lane.z+lane.dz*t-cz)*Math.cos(a)>0
 }
-type District={x:number,z:number,items:Building[],shell?:Object3D[],trim?:Object3D[]}
+type District={x:number,z:number,items:Building[],distance:number,block?:Mesh,shell?:Object3D[],trim?:Object3D[]}
 function rooftop(w:TownBuilder,b:Building,c:number){
   const {id,x,z,p,height:h,floors}=b
   if(floors<3||!inside(x,z,p))return
@@ -210,32 +209,60 @@ export class Districts {
     for(const b of buildings){
       if(inside(station.x,station.z,b.p)||inside(hotel.x,hotel.z,b.p))continue // model the passenger hall separately
       const key=blocks(b.x,b.z,cell)
-      if(!map.has(key))map.set(key,{x:(Math.floor(b.x/cell)+.5)*cell,z:(Math.floor(b.z/cell)+.5)*cell,items:[]})
+      if(!map.has(key))map.set(key,{x:(Math.floor(b.x/cell)+.5)*cell,z:(Math.floor(b.z/cell)+.5)*cell,items:[],distance:Infinity})
       map.get(key)!.items.push(b)
       if(b.id%12===0&&inside(b.x,b.z,b.p))world.props.add('rooftop-water-tank',b.x,b.z,b.id,.96,105,b.height)
     }
     this.sections=Array.from(map.values())
   }
   private high=false
-  update(p:Point,high:boolean){
-    if((p.x-this.x)**2+(p.z-this.z)**2<16&&high===this.high)return
-    this.x=p.x;this.z=p.z;this.high=high
-    // Bounded cache with hysteresis. Sweeping across the city should not
-    // keep every rooftop and individual balcony in GPU memory.
+  private quality=0
+  private pending:District[]=[]
+  private refresh(p:Point,high:boolean,q:number){
+    this.x=p.x;this.z=p.z;this.high=high;this.quality=q
+    this.pending.length=0
     const expired=new Set<Object3D>()
+    const radius=high?930:q===1?706:596
+    const near=high?344:q===1?246:188
     for(const d of this.sections){
-      const r=(d.x-p.x)**2+(d.z-p.z)**2
-      if(r<(high?854:665)**2&&!d.shell)d.shell=this.city.capture(()=>shell(this.city,d))
-      if(r<165**2&&!d.trim)d.trim=this.city.capture(()=>details(this.city,d))
-      if(d.trim&&r>284**2){
+      const dist=d.distance=Math.hypot(d.x-p.x,d.z-p.z)
+      if(d.trim&&dist>242){
         for(const m of d.trim)expired.add(m)
         d.trim=undefined
       }
-      if(d.shell&&r>941**2){
+      if(d.shell&&dist>near+96){
         for(const m of d.shell)expired.add(m)
         d.shell=undefined
       }
+      if(d.block&&dist>radius+145){
+        expired.add(d.block);d.block=undefined
+      }
+      if(dist<radius&&!d.block&&!d.shell){
+        const block=d.block=new Mesh(blockGeometry(d.items),this.city.m.block)
+        block.name='block';block.receiveShadow=true
+        this.city.scene.add(block)
+      }
+      if(d.block){
+        d.block.visible=!d.shell&&dist<radius
+        d.block.castShadow=dist<(high?525:132)
+      }
+      if(!d.shell&&dist<near||!d.trim&&dist<165&&!high)this.pending.push(d)
     }
     this.city.release(expired)
+    this.pending.sort((a,b)=>b.distance-a.distance)
+  }
+  update(p:Point,high:boolean,q:number){
+    if((p.x-this.x)**2+(p.z-this.z)**2>=16||high!==this.high||q!==this.quality)this.refresh(p,high,q)
+    // Work outwards from the viewer. Only the immediate neighbourhood
+    // must be built in the same frame as a cross-city jump.
+    const until=performance.now()+(q===1?2.5:1.5)
+    while(this.pending.length){
+      const d=this.pending[this.pending.length-1]
+      if((high||d.distance>94)&&performance.now()>=until)break
+      this.pending.pop()
+      if(!d.shell)d.shell=this.city.capture(()=>shell(this.city,d))
+      if(d.block)d.block.visible=false
+      if(d.distance<165&&!high&&!d.trim)d.trim=this.city.capture(()=>details(this.city,d))
+    }
   }
 }

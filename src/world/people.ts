@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { townLight } from './lighting.ts'
+import { DetailLevel } from './detail.ts'
 import { fitHead } from './portraits.ts'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { footShadow, part } from './geometry.ts'
@@ -19,6 +20,7 @@ const neutral=new T.Color(1,1,1)
 
 export class Person {
   readonly root=new T.Group()
+  private readonly detail=new DetailLevel()
   readonly shadow=footShadow(1.15,.85)
   private body:T.Object3D
   private mixer:T.AnimationMixer
@@ -47,7 +49,7 @@ export class Person {
       this.rigByName[item.name]=item
       if(item instanceof T.SkinnedMesh){
         item.castShadow=item.receiveShadow=true
-        item.frustumCulled=false
+        item.frustumCulled=true
         const m=item.material=item.material.clone() as T.MeshStandardMaterial
         m.roughness=.89
         m.side=T.DoubleSide
@@ -73,7 +75,16 @@ export class Person {
     })
     const get=(key:string)=>this.rigByName[key]!
     this.hips=get('Hips');this.chest=get('Spine02');this.head=get('Head')
-    fitHead(source,bodies[style%bodies.length],this.head,face)
+    fitHead(source,bodies[style%bodies.length],this.head,this.detail,face)
+    source.updateMatrixWorld(true)
+    source.traverse(node=>{
+      if(!(node instanceof T.SkinnedMesh))return
+      this.detail.add(node)
+      // Bound all poses, including seated riders and a raised arm, in
+      // the rig's local space. A rest-pose bound clips moving hands.
+      node.boundingSphere=new T.Sphere(new T.Vector3(0,.94,0),1.48)
+        .applyMatrix4(node.matrixWorld.clone().invert())
+    })
     const capture=()=>Object.values(this.rigByName).filter(x=>x instanceof T.Bone)
       .map(node=>({node,q:node.quaternion.clone(),p:node.position.clone()}))
     const align=(node:T.Object3D,end:T.Object3D,x:number,y:number,z:number)=>{
@@ -135,6 +146,9 @@ export class Person {
     this.run=action('run')
     this.dress(clothes)
     this.animate(0,.01,{speed:0})
+  }
+  setDetail(eye:T.Vector3,quality:number){
+    this.detail.update(eye.distanceTo(this.root.position),quality===1?13.5:9)
   }
   dress(i:number) {
     if(i===0)this.tint.value.copy(neutral)
@@ -220,7 +234,9 @@ export class Person {
     this.shadow.rotation.order='YXZ';this.shadow.rotation.y=this.root.rotation.y
   }
 }
+let mounted:T.Group|undefined
 export function scooter(){
+  if(mounted)return mounted.clone()
   const root=model('motor-scooter')
   // Fold up the parking stand on the rideable instance only.
   root.traverse(o=>{
@@ -235,5 +251,6 @@ export function scooter(){
     }
     o.geometry=g.clone().setIndex(out)
   })
-  return root
+  mounted=root
+  return root.clone()
 }

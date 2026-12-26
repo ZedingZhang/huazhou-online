@@ -34,7 +34,7 @@ export function buildTown(scene:T.Scene,renderer:T.WebGLRenderer){
   return {
     world,
     update(p:Point,night:number,q:number,picked:number[],high:boolean){
-      districts.update(p,high)
+      districts.update(p,high,q)
       world.update(p,night,q,high)
       plants.update(p,night,picked,high)
     }

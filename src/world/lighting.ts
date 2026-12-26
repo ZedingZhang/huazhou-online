@@ -16,7 +16,7 @@ export const afterDark={value:0}
 
 // The light and ambient occlusion tile follows the camera. Red carries the
 // pools from real street and storefront lights. Green carries contact shadows.
-export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'store'|'stone'|'historic'|'glass'|'actor'='normal'){
+export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'actor'='normal'){
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
@@ -32,6 +32,16 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
         float dust=dot(g,vec3(texture2D(masonry,p.zy).g,texture2D(masonry,p.xz).g,texture2D(masonry,p.xy).g));
         float aggregate=texture2D(masonry,(p.xy+p.zz)*4.77).r;
         diffuseColor.rgb*=clamp(.334+1.87*dust+.724*aggregate,.336,1.287);
+      `)
+    }
+    if(lit==='block'){
+      s.uniforms.roofTex={value:texture('concrete_wall_004')}
+      s.vertexShader='varying float roof;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        roof=normal.y;
+      `)
+      s.fragmentShader='varying float roof;uniform sampler2D roofTex;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+        diffuseColor*=mix(texture2D(map,vMapUv),texture2D(roofTex,vMapUv),roof);
       `)
     }
     s.uniforms.lightCenter=center;s.uniforms.dark=afterDark
@@ -65,13 +75,13 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       float occupied=step(.61,fract(sin(dot(unit,vec3(17.25,3.772,13.1)))*585.151));
       vec3 glow=mix(vec3(.9,.668,.321),vec3(.396,.572,.752),step(.78,fract(dot(unit,vec3(.153,.917,.447)))));
       outgoingLight+=dark*glow*(.019+.438*occupied)*(.29+3.6*diffuseColor.g);
-      `:lit==='windows'?`
+      `:lit==='windows'||lit==='block'?`
       vec3 block=floor(streetPos*vec3(.2,.3195,.2));
       float occupied=step(.709,fract(sin(dot(block,vec3(17.,1.23,6.4)))*298.994));
       vec2 moduleUV=fract(vMapUv*4.);
       float windowMask=smoothstep(.07,.132,moduleUV.y)*(1.-smoothstep(.804,.869,moduleUV.y));
       windowMask*=smoothstep(.053,.132,moduleUV.x)*(1.-smoothstep(.857,.935,moduleUV.x));
-      float lumen=occupied*windowMask*max(0.,.128-diffuseColor.g)*smoothstep(.001,.029,diffuseColor.g)*1.75;
+      float lumen=${lit==='block'?'(1.-roof)*':''}occupied*windowMask*max(0.,.128-diffuseColor.g)*smoothstep(.001,.029,diffuseColor.g)*1.75;
       outgoingLight+=dark*lumen*vec3(.98,.66,.39);
       `:lit==='store'?'outgoingLight+=dark*diffuseColor.rgb*vec3(.82,.74,.61);':''}
       #include <opaque_fragment>

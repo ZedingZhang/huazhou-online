@@ -178,6 +178,7 @@ export class Life {
       if(d>=69)continue
       const a=d<4.7?Math.atan2(p.x-pos.x,p.z-pos.z):bearing
       person.root.rotation.y+=angleDiff(person.root.rotation.y,a)*clamp(5.77*dt)
+      person.setDetail(eye,q)
       person.animate(t,dt,{speed:0})
     }
     for(const w of this.walkers){
@@ -208,9 +209,10 @@ export class Life {
       }
       const heading=s.heading+Math.asin(clamp(offset/(dt*w.v),-.87,.87))*w.forward
       a.root.rotation.y+=angleDiff(a.root.rotation.y,heading)*clamp(dt*5.41)
+      a.setDetail(eye,q)
       a.animate(t,dt,{speed:blocked?0:w.v})
     }
-    this.traffic.update(p,t,dt,night,view,eye)
+    this.traffic.update(p,t,dt,night,view,eye,q)
     this.train.update(p,dt,night)
     for(const [i,c] of this.pets.entries()){
       const d=distance(p,c.position)

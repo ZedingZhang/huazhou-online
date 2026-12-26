@@ -6,6 +6,7 @@ import { local } from '../geo/city.ts'
 import { isClear } from '../game/physics.ts'
 import { roadFinish } from './reflections.ts'
 import { model } from './assets.ts'
+import { DetailLevel } from './detail.ts'
 import { Person, scooter } from './people.ts'
 import { footShadow, part } from './geometry.ts'
 import { signUV } from './signs.ts'
@@ -14,7 +15,7 @@ import type { World } from './builder.ts'
 type Vehicle={
   car:T.Group,shade:ReturnType<typeof footShadow>,width:number,long:number,
   speed:number,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
-  bus:boolean,rider?:Person,wheels:T.Mesh[],
+  bus:boolean,rider?:Person,wheels:T.Mesh[],detail:DetailLevel,
 }
 
 class TrafficLights{
@@ -52,28 +53,37 @@ class TrafficLights{
 const models=['motor-scooter','family-sedan','city-bus','motor-scooter','delivery-van','family-sedan','family-sedan',
   'motor-scooter','family-sedan','delivery-van','family-sedan','family-sedan','motor-scooter','family-sedan']
 const tint=[0x655650,0xd8dbdb,0xb2b7bd,0x8badaf,0x8b3429,0x3c4952,0xbbb7af,0xc6c6c7,0xf0efec,0x576169,0x243443,0x892f32,0x838480,0x889199]
+const axles=new WeakMap<T.BufferGeometry,{centre:T.Vector3,geometry:T.BufferGeometry}>()
 function build(world:World,id:string,i:number):Vehicle{
   const bus=id==='city-bus',van=id==='delivery-van',bike=id==='motor-scooter'
   const width=bike?.72:bus?2.55:van?2.04:1.84,long=bike?1.859:bus?12:van?5.95:4.85
   const rider=bike?new Person(0,1,(i+2)%3+1,0,[2,1,5,0][i%4]):undefined
   const car=rider?rider.root:model(id)
   const wheels:T.Mesh[]=[]
+  const detail=new DetailLevel()
   if(rider){
     const bike=scooter()
     bike.traverse(m=>{
       if(m instanceof T.Mesh&&m.name==='coating'){m.material=m.material.clone();m.material.color.setHex(tint[i])}
     })
+    for(const m of bike.children)if(m instanceof T.Mesh)detail.add(m)
     car.add(bike)
     rider.animate(0,.5,{speed:0,ride:true})
   }else for(const child of car.children){
     if(!(child instanceof T.Mesh))continue
     if(child.name==='axle'){
       const g=child.geometry as T.BufferGeometry
-      g.computeBoundingBox()
-      g.boundingBox!.getCenter(child.position)
-      child.geometry=g.clone().translate(-child.position.x,-child.position.y,-child.position.z)
+      if(!axles.has(g)){
+        g.computeBoundingBox()
+        const v=g.boundingBox!.getCenter(new T.Vector3())
+        axles.set(g,{centre:v,geometry:g.clone().translate(-v.x,-v.y,-v.z)})
+      }
+      const axle=axles.get(g)!
+      child.position.copy(axle.centre)
+      child.geometry=axle.geometry
       wheels.push(child)
     }
+    detail.add(child)
     if(child.name!=='coating')continue
     child.material=child.material.clone()
     roadFinish(child.material,false)
@@ -105,7 +115,7 @@ function build(world:World,id:string,i:number):Vehicle{
   car.add(beam)
   car.visible=shade.visible=false
   world.scene.add(car,shade)
-  return {car,rider,shade,wheels,width,long,speed:0,target:0,lamps,bus,beam}
+  return {car,rider,shade,wheels,detail,width,long,speed:0,target:0,lamps,bus,beam}
 }
 
 export class Traffic {
@@ -138,7 +148,7 @@ export class Traffic {
       }
     }
   }
-  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3){
+  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number){
     this.lights.update(t)
     for(const [i,c] of this.traffic.entries()){
       const a=c.car,s=c.shade,d=c.drive
@@ -186,6 +196,8 @@ export class Traffic {
         blocked=near(ex,ez,1.49)||near(ex-ox*.43,ez-oz*.43,.87)||near(ex-ox*.77,ez-oz*.77,.425)
       }
       a.visible=s.visible=!blocked&&(view!=='talk'||range>6)&&(view!=='photo'||range>3.5)
+      c.detail.update(a.position.distanceTo(eye),q===1?29:19)
+      c.rider?.setDetail(eye,q)
       c.lamps.visible=night>.21
       c.beam.visible=night>.13
       c.beam.material.opacity=night*.28

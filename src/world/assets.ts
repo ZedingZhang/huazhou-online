@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
+import { distantMesh } from './detail.ts'
 import { roadFinish } from './reflections.ts'
 import { AreaIndex } from '../geo/city.ts'
 import type { Point } from '../game/math.ts'
@@ -90,6 +92,7 @@ function bake(gltf:GLTF,name:string){
     }
     if(m.map)m.map.anisotropy=4
     const object=new T.Mesh(g,m)
+    if(!vegetation)distantMesh(g)
     object.name=chunk.axle?'axle':chunk.paint?'coating':'parts'
     object.castShadow=object.receiveShadow=true
     group.add(object)
@@ -98,6 +101,7 @@ function bake(gltf:GLTF,name:string){
 }
 
 export async function preload(onProgress:(loaded:number,total:number)=>void){
+  await MeshoptSimplifier.ready
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const images=new T.TextureLoader()
   const total=Object.keys(modelURLs).length+Object.keys(textureURLs).length
@@ -136,6 +140,8 @@ export class Props{
   private pool=new Map<string,T.InstancedMesh[]>()
   private lastX=Infinity
   private lastZ=Infinity
+  private range=0
+  revision=0
   constructor(scene:T.Scene){this.world=scene}
   add(name:string,x:number,z:number,angle=0,s=1,r=60,y=0,tint=0xffffff) {
     if(!this.bins.has(name))this.bins.set(name,new AreaIndex(30))
@@ -144,41 +150,53 @@ export class Props{
   }
   placements(name:string){return this.bins.get(name)}
   active=new Set<Placement>()
-  update(p:Point,q:number){
-    if((p.x-this.lastX)**2+(p.z-this.lastZ)**2<2.56)return
+  update(p:Point,q:number,high:boolean){
+    const range=high?0:q===1?24:15
+    if(this.range===range&&(p.x-this.lastX)**2+(p.z-this.lastZ)**2<2.56)return
+    this.range=range;this.revision++
     this.lastX=p.x;this.lastZ=p.z;this.active.clear()
     for(const [name,bin] of this.bins){
       const near=bin.within(p.x,p.z,150)
       const veg=/tree|shrub/.test(name)
       const d=(a:Placement)=>(p.x-a.x)**2+(p.z-a.z)**2
-      const ordered=near.filter(a=>d(a)<(a.radius*(q===1?1:.77))**2)
-        .sort((a,b)=>d(a)-d(b)).slice(0,veg?q===1?19:10:20)
-      if(veg)for(const entry of ordered)this.active.add(entry)
-      if(!ordered.length&&!this.pool.has(name))continue
-      if(!this.pool.has(name)){
-        const pieces=objects.get(name)!.children.map(obj=>{
-          const template=obj as T.Mesh
-          const m=new T.InstancedMesh(template.geometry,template.material,40)
-          m.castShadow=m.receiveShadow=true
-          m.name=template.name
-          m.instanceMatrix.setUsage(T.DynamicDrawUsage)
-          this.world.add(m)
-          return m
-        })
-        this.pool.set(name,pieces)
+      const ordered=near.filter(a=>d(a)<(veg?Math.min(range*1.6,a.radius):a.radius*(q===1?1:.77))**2)
+        .sort((a,b)=>d(a)-d(b)).slice(0,veg?q===1?10:6:20)
+      if(veg){
+        for(const entry of ordered)this.active.add(entry)
+        this.batch(name,ordered,true,false)
+      }else{
+        const split=ordered.findIndex(a=>d(a)>range*range)
+        this.batch(name,split<0?ordered:ordered.slice(0,split),false,false)
+        this.batch(name,split<0?[]:ordered.slice(split),false,true)
       }
-      for(const m of this.pool.get(name)!){
-        m.visible=!!ordered.length
-        m.count=ordered.length
-        if(!m.visible)continue
-        for(let i=0;i<m.count;i++){
-          m.setMatrixAt(i,ordered[i].mat)
-          if(veg||m.name==='coating'||name==='motor-scooter')m.setColorAt(i,ordered[i].tint)
-        }
-        if(m.instanceColor)m.instanceColor.needsUpdate=true
-        m.instanceMatrix.needsUpdate=true
-        m.computeBoundingSphere()
+    }
+  }
+  private batch(name:string,ordered:Placement[],veg:boolean,far:boolean){
+    const key=far?name+'-far':name
+    if(!ordered.length&&!this.pool.has(key))return
+    if(!this.pool.has(key)){
+      const pieces=objects.get(name)!.children.map(obj=>{
+        const template=obj as T.Mesh
+        const m=new T.InstancedMesh(far?distantMesh(template.geometry):template.geometry,template.material,20)
+        m.castShadow=m.receiveShadow=true
+        m.name=template.name
+        m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+        this.world.add(m)
+        return m
+      })
+      this.pool.set(key,pieces)
+    }
+    for(const m of this.pool.get(key)!){
+      m.visible=!!ordered.length
+      m.count=ordered.length
+      if(!m.visible)continue
+      for(let i=0;i<m.count;i++){
+        m.setMatrixAt(i,ordered[i].mat)
+        if(veg||m.name==='coating'||name==='motor-scooter')m.setColorAt(i,ordered[i].tint)
       }
+      if(m.instanceColor)m.instanceColor.needsUpdate=true
+      m.instanceMatrix.needsUpdate=true
+      m.computeBoundingSphere()
     }
   }
 }
