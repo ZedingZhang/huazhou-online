@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
+import { atlasBudget } from './textureBudget.ts'
 import { breeze } from './wind.ts'
 import { distantMesh } from './detail.ts'
 import { roadFinish } from './reflections.ts'
@@ -123,18 +124,27 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(loaded:number
   await MeshoptSimplifier.ready
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const images=new T.TextureLoader()
-  const bitmaps=typeof createImageBitmap==='function'?new T.ImageBitmapLoader().setOptions({
-    imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none',
-  }):null
-  async function atlas(url:string){
-    // Decode and orient the bitmap before WebGL needs it. TextureLoader
-    // also supports browsers that do not implement WebP ImageBitmaps.
-    if(bitmaps){
-      const image=await bitmaps.loadAsync(url).catch(()=>null)
-      if(image){
-        const map=new T.Texture(image)
-        map.flipY=false;map.needsUpdate=true
-        return map
+  async function atlas(url:string,name:string){
+    if(typeof createImageBitmap==='function'){
+      try{
+        const response=await fetch(url)
+        if(!response.ok)throw new Error('HTTP '+response.status)
+        const blob=await response.blob()
+        // Keep portraits, store displays and the sky a little sharper.
+        const width=name.endsWith('normal')||name==='japanese_camphor_bark'?512:
+          ['cuisine','shops','faces','civic','day','sunset','night'].includes(name)?1024:768
+        const decode=(compact:boolean)=>createImageBitmap(blob,{
+          imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none',
+          ...(compact?{resizeWidth:width,resizeQuality:'high' as const}:{}),
+        })
+        const texture=new T.Texture(await decode(atlasBudget.compact))
+        texture.flipY=false
+        texture.needsUpdate=true
+        atlasBudget.track(texture,decode)
+        return texture
+      }catch{
+        // Image elements also support older WebP implementations without
+        // bitmap resizing. Keep the original artwork on those browsers.
       }
     }
     return images.loadAsync(url)
@@ -152,7 +162,7 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(loaded:number
       }
     }),
     ...Object.entries(textureURLs).map(([file,url])=>async()=>{
-      const t=await atlas(url),name=key(file)
+      const name=key(file),t=await atlas(url,name)
       t.anisotropy=8
       if(!name.endsWith('normal'))t.colorSpace=T.SRGBColorSpace
       if(!['cuisine','shops'].includes(name))t.wrapS=T.RepeatWrapping

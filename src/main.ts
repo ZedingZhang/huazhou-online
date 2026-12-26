@@ -9,6 +9,7 @@ import { air } from './world/air.ts'
 import { RoadMirror } from './world/wet.ts'
 import { StreetProbe } from './world/reflections.ts'
 import { Film } from './world/film.ts'
+import { atlasBudget, smallAtlases } from './world/textureBudget.ts'
 import { preload } from './world/assets.ts'
 import { buildTown } from './world/townscape.ts'
 import { bridgeTime } from './world/bridges.ts'
@@ -41,6 +42,12 @@ async function start(){
   const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFSoftShadowMap
+  const s=load()
+  const memory=(navigator as Navigator&{deviceMemory?:number}).deviceMemory
+  const limited=(memory!==undefined&&memory<=4)||
+    (matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<=700)
+  const compact=()=>renderer.capabilities.maxTextureSize<4096||smallAtlases(s.quality,limited)
+  atlasBudget.step(compact())
   await Promise.all([
     document.fonts.load('28px Ink','化州').catch(()=>{}),
     preload(renderer,(n,total)=>progress('正在加载化州城区',Math.floor(n/total*48))),
@@ -54,7 +61,6 @@ async function start(){
   const town=await buildTown(scene,renderer,stage)
   await stage('准备街坊和车流',82)
   const fountain=new Fountain(town.world)
-  const s=load()
   const life=new Life(town.world)
   const player=new Player(scene,s)
   player.traffic=life.traffic.nearby
@@ -99,6 +105,7 @@ async function start(){
     const jump=Math.hypot(s.position.x-focus.x,s.position.z-focus.z)>41
     const active=!!last&&!jump&&!covered&&!panels.covered
     if(graphics.frame(s.quality,elapsed,active))resize()
+    atlasBudget.step(compact())
     const quality=graphics.detail
     covered=panels.covered
     focus.x=s.position.x;focus.z=s.position.z
@@ -165,7 +172,7 @@ async function start(){
     }
     if(stats&&graphics.fps)console.info(JSON.stringify({
       fps:graphics.fps.toFixed(1),quality,width:canvas.width,height:canvas.height,
-      ...renderer.info.render,meshes:renderer.info.memory.geometries,
+      atlasPixels:atlasBudget.pixels,...renderer.info.render,meshes:renderer.info.memory.geometries,
     }))
   }
   await compiled

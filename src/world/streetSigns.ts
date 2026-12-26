@@ -45,7 +45,7 @@ export function streetSigns(world:World){
       }
       c.restore()
     })
-  })
+  },true)
   const m=townLight(new T.MeshLambertMaterial({map:t,vertexColors:true}),'store')
   const tiles=new Map<string,{post:Batch,face:Batch,x:number,z:number}>()
   for(const o of boards){

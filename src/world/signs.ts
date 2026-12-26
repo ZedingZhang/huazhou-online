@@ -23,8 +23,8 @@ const paints=['#862c23','#173d36','#803321','#294369','#e3ddd4','#97452c','#e9e3
 const roman:Record<string,string>={'中山路':'ZHONGSHAN  LU','鼓楼路':'GULOU  LU','民主路':'MINZHU  LU','东堤路':'DONGDI  LU','橘城路':'JUCHENG  LU','文仙路':'WENXIAN  LU','东堤南路':'DONGDI NANLU','西堤路':'XIDI  LU','北京东路':'BEIJING DONGLU','登高路':'DENGGAO  LU'}
 const hex=(i:number)=>'#'+i.toString(16).padStart(6,'0')
 export function makeSigns(){
-  const rnd=randomGenerator(712)
   const t=canvasTexture(4096,2048,c=>{
+    const rnd=randomGenerator(712)
     atlas.forEach((str,i)=>{
       c.save();c.translate(i%8*512,Math.floor(i/8)*136)
       const shop=i<names.length
@@ -61,7 +61,7 @@ export function makeSigns(){
       }
       c.restore()
     })
-  })
+  },true)
   t.minFilter=T.LinearMipMapLinearFilter;t.anisotropy=8
   return t
 }

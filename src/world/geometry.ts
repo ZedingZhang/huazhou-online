@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { TAU } from '../game/math.ts'
+import { atlasBudget } from './textureBudget.ts'
 import { townLight } from './lighting.ts'
 
 export type XYZ = [number, number, number]
@@ -168,11 +169,18 @@ export function part(parent:T.Object3D,x:number,y:number,z:number,build:(b:Batch
   return m
 }
 
-export function canvasTexture(w:number,h:number,draw:(ctx:CanvasRenderingContext2D)=>void) {
-  const canvas=document.createElement('canvas')
-  canvas.width=w;canvas.height=h
-  draw(canvas.getContext('2d')!)
-  const texture=new T.CanvasTexture(canvas)
+export function canvasTexture(w:number,h:number,draw:(ctx:CanvasRenderingContext2D)=>void,adaptive=false) {
+  const render=(compact:boolean)=>{
+    const canvas=document.createElement('canvas')
+    const factor=compact?.5:1
+    canvas.width=Math.round(w*factor);canvas.height=Math.round(h*factor)
+    const ctx=canvas.getContext('2d')!
+    ctx.scale(canvas.width/w,canvas.height/h)
+    draw(ctx)
+    return canvas
+  }
+  const texture=new T.CanvasTexture(render(adaptive&&atlasBudget.compact))
+  if(adaptive)atlasBudget.track(texture,render)
   texture.colorSpace=T.SRGBColorSpace
   texture.anisotropy=4
   return texture
