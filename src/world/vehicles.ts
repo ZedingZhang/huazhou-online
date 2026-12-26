@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { overlap, type Footprint } from '../game/contact.ts'
+import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
+import { Scooter } from './scooter.ts'
 import { bridgeHeight } from '../game/bridges.ts'
 import { advance, crossroads, pose, safeSpeed, signalColor, startDrive, startsAround, type Drive } from '../game/traffic.ts'
 import { type Point, angleDiff, clamp, damp, distance, randomGenerator } from '../game/math.ts'
@@ -12,10 +15,11 @@ import { footShadow, part } from './geometry.ts'
 import { signUV } from './signs.ts'
 import type { World } from './builder.ts'
 
-type Vehicle={
-  car:T.Group,shade:ReturnType<typeof footShadow>,width:number,long:number,
+type Vehicle=Footprint&{
+  car:T.Group,shade:ReturnType<typeof footShadow>,
   speed:number,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
-  bus:boolean,rider?:Person,wheels:T.Mesh[],detail:DetailLevel,
+  tails:T.Mesh,indicators?:T.Mesh,spin:number,steer:number,stopLight:number,
+  mount?:{near:Scooter,far:T.Group},bus:boolean,rider?:Person,wheels:T.Mesh[],detail:DetailLevel,
 }
 
 class TrafficLights{
@@ -61,13 +65,16 @@ function build(world:World,id:string,i:number):Vehicle{
   const car=rider?rider.root:model(id)
   const wheels:T.Mesh[]=[]
   const detail=new DetailLevel()
+  let mount:Vehicle['mount']
   if(rider){
     const bike=scooter()
+    mount={near:new Scooter(),far:bike}
+    mount.near.root.visible=false
     bike.traverse(m=>{
       if(m instanceof T.Mesh&&m.name==='coating'){m.material=m.material.clone();m.material.color.setHex(tint[i])}
     })
     for(const m of bike.children)if(m instanceof T.Mesh)detail.add(m)
-    car.add(bike)
+    car.add(bike,mount.near.root)
     rider.animate(0,.5,{speed:0,ride:true})
   }else for(const child of car.children){
     if(!(child instanceof T.Mesh))continue
@@ -81,6 +88,7 @@ function build(world:World,id:string,i:number):Vehicle{
       const axle=axles.get(g)!
       child.position.copy(axle.centre)
       child.geometry=axle.geometry
+      child.rotation.order='YXZ'
       wheels.push(child)
     }
     detail.add(child)
@@ -92,14 +100,22 @@ function build(world:World,id:string,i:number):Vehicle{
     }else if(van)child.material.color.setHex(i%2===1?0x737e87:0xadada9)
   }
   const face=bus?.813:van?.926:.759
+  car.rotation.order='YXZ'
   const lamps=part(car,0,0,0,b=>{
-    if(bike){
-      b.oval(0,1.101,.376,.051,.05,.019,0xfff6e1)
-      b.box(0,.71,-.819,.164,.043,.044,0xff2c1f)
-    }else for(const s of [-1,1]){
-      b.box(width*.366*s,face,bus?5.973:van?2.858:2.331,bus?.46:.308,.056,.089,0xffefd0)
-      b.box((bus?1.21:van?.935:.71)*s,bus?.997:van?1.02:.96,-long*.492,van?.114:.291,van?.514:.071,.073,0xfa2217)
-    }
+    if(bike)b.oval(0,1.101,.376,.051,.05,.019,0xfff6e1)
+    else for(const s of [-1,1])b.box(width*.366*s,face,bus?5.973:van?2.858:2.349,bus?.46:.308,.056,.089,0xffefd0)
+  },new T.MeshBasicMaterial({vertexColors:true}))
+  const tailZ=bike?-.954:bus?-5.973:van?-2.945:-2.391
+  const tailY=bike?.684:bus?.997:van?1.02:.96
+  const tails=part(car,0,0,0,b=>{
+    if(bike)b.box(0,tailY,tailZ,.122,.052,.025,0xffffff)
+    else for(const s of [-1,1])b.box((bus?1.181:van?.925:.695)*s,tailY,tailZ,
+      van?.102:bus?.121:.291,van?.514:bus?.341:.071,.037,0xffffff)
+    if(!bus&&!van&&!bike)b.box(0,1.163,-1.759,.281,.025,.039,0xffffff)
+  },new T.MeshBasicMaterial({color:0xff2310}))
+  const indicators=bike?undefined:part(car,0,0,0,b=>{
+    b.box(0,face-.054,bus?5.981:van?2.884:2.308,.097,.054,.066,0xff9d16)
+    b.box(0,tailY+(van?.361:bus?.32:.061),tailZ,.097,.057,.044,0xff9d16)
   },new T.MeshBasicMaterial({vertexColors:true}))
   if(!bike)part(car,0,0,0,b=>{
     const name=['粤  K · 63D91','粤  K · 92F26','粤  K · 6B719','粤  K · 509L2'][i%4]
@@ -115,10 +131,12 @@ function build(world:World,id:string,i:number):Vehicle{
   car.add(beam)
   car.visible=shade.visible=false
   world.scene.add(car,shade)
-  return {car,rider,shade,wheels,detail,width,long,speed:0,target:0,lamps,bus,beam}
+  return {car,rider,mount,shade,wheels,detail,width,long,speed:0,target:0,lamps,tails,bus,beam,indicators,
+    center:car.position,heading:0,spin:0,steer:0,stopLight:0}
 }
 
 export class Traffic {
+  readonly nearby:Footprint[]=[]
   private traffic:Vehicle[]
   private lights:TrafficLights
   private rnd=randomGenerator(49863)
@@ -142,41 +160,79 @@ export class Traffic {
         c.drive=d
         c.target=c.rider?rnd(5.88,7.66):d.lane.rank===3?rnd(8.9,12.75):rnd(5.65,7.49)
         c.speed=safeSpeed(d,0,c.target,c.long)
-        c.car.rotation.y=s.a
+        c.heading=c.car.rotation.y=s.a
+        c.car.rotation.z=c.steer=c.stopLight=0
         c.car.position.set(s.x,.018,s.z)
         break
       }
     }
   }
-  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number){
+  update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number,riding:boolean){
+    this.nearby.length=0
+    const safety=riding?.956:.408
     this.lights.update(t)
     for(const [i,c] of this.traffic.entries()){
       const a=c.car,s=c.shade,d=c.drive
       a.visible=s.visible=!!d
       if(!d)continue
-      const pos=pose(d),range=distance(p,pos)
-      if(range>152){c.drive=undefined;continue}
-      const dx=Math.sin(pos.a),dz=Math.cos(pos.a)
+      const from=pose(d),range=distance(p,from)
+      if(range>152){a.visible=s.visible=false;c.drive=undefined;continue}
+      const dx=Math.sin(from.a),dz=Math.cos(from.a)
       let target=safeSpeed(d,t,c.target,c.long)
       const brake=(other:Point,halfWidth:number,halfLength:number,velocity:number)=>{
-        const x=other.x-pos.x,z=other.z-pos.z
+        const x=other.x-from.x,z=other.z-from.z
         const forward=x*dx+z*dz
         if(forward<=0||forward>17||Math.abs(x*dz-z*dx)>c.width*.5+halfWidth+.295)return
         const gap=forward-halfLength-c.long*.5-.947
         target=Math.min(target,Math.max(0,gap*1.233+velocity*.54))
       }
-      brake(p,.496,.471,0)
+      brake(p,safety,safety,0)
       for(const [j,v] of this.traffic.entries())if(c!==v&&v.drive){
         const u=Math.abs(Math.cos(a.rotation.y-v.car.rotation.y))
         // Resolve crossing traffic in a stable order to avoid both cars waiting.
         if(u<.765&&j>i)continue
         brake(v.car.position,(v.width*u+v.long*(1-u))*.5,(v.long*u+v.width*(1-u))*.5,v.speed*u)
       }
-      c.speed=damp(c.speed,target,target<c.speed?8.5:1.43,dt)
-      for(const wheel of c.wheels)wheel.rotation.x+=c.speed*dt/wheel.position.y
-      if(!advance(d,c.speed*dt,this.rnd)){c.drive=undefined;continue}
-      a.rotation.y+=angleDiff(a.rotation.y,pos.a)*clamp(17.4*dt)
-      s.rotation.y=a.rotation.y
+      const previous=c.speed
+      c.speed=damp(previous,target,target<previous?8.5:1.43,dt)
+      // A player can step in from the side during a turn. Reject only an
+      // encroaching step, never push the player along with a moving bus.
+      const near=range<c.long*.5+3
+      const old=near?{...d}:undefined
+      if(!advance(d,c.speed*dt,this.rnd)){c.drive=undefined;a.visible=s.visible=false;continue}
+      let pos=pose(d)
+      const yaw=a.rotation.y
+      let turn=angleDiff(yaw,pos.a)*clamp(17.4*dt)
+      if(old){
+        const candidate={center:pos,heading:yaw+turn,width:c.width,long:c.long}
+        if(overlap(p,safety,candidate)&&distance(p,pos)<range){
+          c.drive=old;c.speed=0;pos=from;turn=0
+        }
+      }
+      if(range<10)this.nearby.push(c)
+      c.heading=a.rotation.y+=turn
+      s.rotation.y=c.heading
+      const metres=distance(from,pos),rate=turn/Math.max(.001,dt)
+      const axle=c.rider?wheelbase:c.bus?5.89:c.long*.58
+      const steer=clamp(Math.atan(rate*axle/Math.max(c.speed,1.4)),-.58,.58)
+      c.steer=damp(c.steer,steer,10,dt)
+      for(const wheel of c.wheels){
+        wheel.rotation.x+=metres/wheel.position.y
+        if(wheel.position.z>0)wheel.rotation.y=c.steer
+      }
+      const braking=previous-c.speed>dt*1.41||target<.35||c.speed<.3
+      c.stopLight=braking?.34:Math.max(0,c.stopLight-dt)
+      if(c.mount&&c.rider){
+        const {near,far}=c.mount
+        const close=a.position.distanceToSquared(eye)<(q===1?22:13)**2
+        near.root.visible=close;far.visible=!close
+        a.rotation.z=damp(a.rotation.z,leanAngle(c.speed,rate),7.8,dt)
+        c.spin+=metres/tyreRadius
+        if(close){
+          near.update(c.spin,c.steer,c.stopLight>0,night)
+          c.rider.animate(t,dt,{speed:c.speed,ride:true,braking:c.stopLight>0,steer:c.steer})
+        }
+      }
       const h=bridgeHeight(pos)
       if(h>.001||a.rotation.x!==0){
         const slope=h>.001?Math.atan((bridgeHeight(local(pos,pos.a,0,1.1))-bridgeHeight(local(pos,pos.a,0,-1.1)))/2.2):0
@@ -198,7 +254,16 @@ export class Traffic {
       a.visible=s.visible=!blocked&&(view!=='talk'||range>6)&&(view!=='photo'||range>3.5)
       c.detail.update(a.position.distanceTo(eye),q===1?29:19)
       c.rider?.setDetail(eye,q)
-      c.lamps.visible=night>.21
+      const detailed=!!c.mount?.near.root.visible
+      c.lamps.visible=!detailed&&night>.21
+      c.tails.visible=!detailed&&(night>.17||c.stopLight>0)
+      const red=c.tails.material as T.MeshBasicMaterial
+      red.color.setRGB(c.stopLight>0?2.8:.69,.014,.003)
+      if(c.indicators){
+        const next=d.next,angle=next&&d.lane.len-d.at<21?angleDiff(d.lane.a,next.a):c.steer
+        c.indicators.visible=Math.abs(angle)>.242&&(t+i*.19)%.86<.417
+        c.indicators.position.x=Math.sign(angle)*c.width*.444
+      }
       c.beam.visible=night>.13
       c.beam.material.opacity=night*.28
     }

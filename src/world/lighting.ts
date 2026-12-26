@@ -13,6 +13,14 @@ map.generateMipmaps=false
 map.minFilter=T.LinearFilter
 map.flipY=false
 export const afterDark={value:0}
+const headlight={value:new T.Vector4()}
+const lampAim={value:new T.Vector4()}
+export function riderLight(p:Point,floor:number,heading:number,slope:number,braking:boolean,enabled:boolean){
+  // Hold the same shader when the rider mounts. The projector is shared by
+  // asphalt, markings, curbs, walls and characters, including on bridges.
+  headlight.value.set(p.x,floor+1.095,p.z,enabled?1:0)
+  lampAim.value.set(Math.sin(heading),slope,Math.cos(heading),braking?1:0)
+}
 
 // The light and ambient occlusion tile follows the camera. Red carries the
 // pools from real street and storefront lights. Green carries contact shadows.
@@ -45,11 +53,12 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       `)
     }
     s.uniforms.lightCenter=center;s.uniforms.dark=afterDark
+    s.uniforms.headlight=headlight;s.uniforms.lampAim=lampAim
     s.vertexShader='varying vec3 streetPos;\n'+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       streetPos=(modelMatrix*vec4(transformed,1.)).xyz;
     `)
-    s.fragmentShader='varying vec3 streetPos;uniform sampler2D streetLight,heightField;uniform vec3 solar;uniform vec2 lightCenter;uniform float dark;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    s.fragmentShader='varying vec3 streetPos;uniform sampler2D streetLight,heightField;uniform vec3 solar;uniform vec2 lightCenter;uniform float dark;uniform vec4 headlight,lampAim;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       ${distantShadow}
       vec2 lightUV=(streetPos.xz-lightCenter)/${range}.0+.5;
       vec2 info=texture2D(streetLight,clamp(lightUV,0.,1.)).rg;
@@ -57,6 +66,24 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       outgoingLight*=1.-.64*info.g*(1.-smoothstep(.02,1.85,streetPos.y));
       float falloff=1.-smoothstep(1.55,8.,streetPos.y);
       outgoingLight+=info.r*vec3(.96,.621,.325)*dark*falloff*diffuseColor.rgb;
+      if(headlight.w>0.){
+        vec3 delta=streetPos-headlight.xyz;
+        float f=dot(delta.xz,lampAim.xz);
+        float side=delta.x*lampAim.z-delta.z*lampAim.x;
+        if(f>.52&&f<19.&&dark>.01){
+          float slope=delta.y-f*lampAim.y;
+          vec2 projected=vec2(side,slope*1.85+f*.342)/(f*.455+.21);
+          float beam=1.-smoothstep(.07,1.,dot(projected,projected));
+          float cutoff=(1.-smoothstep(-.09,.06,slope/(f+.1)))*(1.-smoothstep(11.,19.,f));
+          float cone=beam*cutoff*dark/(1.+.039*f*f);
+          outgoingLight+=cone*vec3(3.27,3.04,2.57)*(diffuseColor.rgb+.014);
+        }
+        if(f<-.64&&f> -3.1){
+          vec3 v=delta+vec3(lampAim.x*1.19,.571,lampAim.z*1.19);
+          float glow=max(0.,1.-dot(v,v)*.617)*smoothstep(.64,1.12,-f);
+          outgoingLight+=vec3(1.,.018,.005)*glow*glow*(.42*dark+1.56*lampAim.w)*diffuseColor.rgb;
+        }
+      }
       ${lit==='actor'?`
       // Let overhead street lamps outline hands, hair and faces at night.
       float upwards=max(0.,inverseTransformDirection(normal,viewMatrix).y);

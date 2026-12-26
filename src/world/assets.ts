@@ -39,7 +39,8 @@ function bake(gltf:GLTF,name:string){
     const axle=wheel?Math.sign(vec.fromBufferAttribute(item.geometry.attributes.position,0).applyMatrix4(item.matrixWorld).z):0
     const shine=wheel||/paint|chrome|rim_|mirror|glass|alloy|lens|lamp|screen|disc|reflect/.test(m.name)
     const paint=/^paint/.test(m.name)
-    const key=[m.map?.uuid,shine,paint,glass,axle].join('-')
+    // Split the steering axle at the centreline. Rear tyres share a spin axis.
+    const key=[m.map?.uuid,shine,paint,glass,axle,axle>0?Math.sign(vec.x):0].join('-')
     if(!chunks.has(key))chunks.set(key,{map:m.map,cut:vegetation&&m.alphaTest>0,paint,shine,glass,axle,pos:[],norm:[],rgb:[],uv:[],indices:[]})
     const chunk=chunks.get(key)!
     const geom=item.geometry as T.BufferGeometry
@@ -111,7 +112,10 @@ export async function preload(onProgress:(loaded:number,total:number)=>void){
     ...Object.entries(modelURLs).map(([file,url])=>async()=>{
       const asset=await loader.loadAsync(url),name=key(file)
       if(asset.animations.some(a=>a.name==='walk'))rigs.set(name,asset)
-      else objects.set(name,bake(asset,name))
+      else{
+        if(name==='motor-scooter')rigs.set(name,asset)
+        objects.set(name,bake(asset,name))
+      }
     }),
     ...Object.entries(textureURLs).map(([file,url])=>async()=>{
       const t=await images.loadAsync(url),name=key(file)

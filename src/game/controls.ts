@@ -3,6 +3,7 @@ import { clamp } from './math.ts'
 export class Controls {
   keys = new Set<string>()
   touchSprint=false
+  private brakeId=-1
   private stickX=0
   private stickY=0
   private x=0
@@ -50,7 +51,13 @@ export class Controls {
       this.onLook((e.clientX-this.x)*factor,(e.clientY-this.y)*factor*.83)
       this.x=e.clientX;this.y=e.clientY
     })
+    const brake=document.getElementById('jump-key')!
+    brake.addEventListener('pointerdown',e=>{
+      this.brakeId=e.pointerId
+      brake.setPointerCapture(e.pointerId)
+    })
     const drop=(e:PointerEvent)=>{
+      if(e.pointerId===this.brakeId)this.brakeId=-1
       if(e.pointerId===this.viewId){canvas.style.cursor='';this.viewId=-1}
       if(e.pointerId===this.stickId)this.resetStick()
     }
@@ -83,6 +90,7 @@ export class Controls {
   get forward(){return this.stickY+Number(this.keys.has('KeyW')||this.keys.has('ArrowUp'))-Number(this.keys.has('KeyS')||this.keys.has('ArrowDown'))}
   get horizontal(){return this.stickX+Number(this.keys.has('KeyD')||this.keys.has('ArrowRight'))-Number(this.keys.has('KeyA')||this.keys.has('ArrowLeft'))}
   get sprint(){return this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||this.touchSprint}
+  get brake(){return this.brakeId!==-1||this.keys.has('Space')}
   get spin(){return Number(this.keys.has('KeyR'))-Number(this.keys.has('KeyQ'))}
   private resetStick(){
     if(this.stickId!==-1&&this.stick.hasPointerCapture(this.stickId))this.stick.releasePointerCapture(this.stickId)
@@ -91,6 +99,7 @@ export class Controls {
   }
   reset(){
     this.keys.clear()
+    this.brakeId=-1
     this.viewId=-1
     this.resetStick()
   }

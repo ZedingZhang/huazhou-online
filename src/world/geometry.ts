@@ -169,7 +169,7 @@ export function canvasTexture(w:number,h:number,draw:(ctx:CanvasRenderingContext
   return texture
 }
 
-const shadowTexture = canvasTexture(128,128,ctx=>{
+export const shadowTexture = canvasTexture(128,128,ctx=>{
   const grd=ctx.createRadialGradient(64,64,0,64,64,64)
   grd.addColorStop(0,'rgba(255,255,255,.92)')
   grd.addColorStop(.51,'rgba(255,255,255,.60)')

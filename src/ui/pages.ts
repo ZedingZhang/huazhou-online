@@ -124,7 +124,7 @@ export function settings(s:Progress) {
     </div>${button('close',icon('play',18)+'继续漫游','primary',true)}`
 }
 export function helpPage(){
-  const lines=[['WASD / 方向键','移动'],['拖动 / 滚轮','转动视角 / 缩放'],['Q、R / Z','左右转动 / 镜头回正'],['Shift / 空格','奔跑或加速 / 跳跃'],['V / H','骑车或下车 / 挥手'],['E / 回车','互动 / 确定'],['M / G','地图 / 自动前往目标'],['J / B','旅行手账 / 背包'],['C / Esc','拍照 / 返回或菜单']]
+  const lines=[['WASD / 方向键','移动'],['拖动 / 滚轮','转动视角 / 缩放'],['Q、R / Z','左右转动 / 镜头回正'],['Shift / 空格','奔跑或加速 / 跳跃或刹车'],['骑车 W、S、A / D','加速、减速倒车、左右转向'],['V / H','骑车或下车 / 挥手'],['E / 回车','互动 / 确定'],['M / G','地图 / 自动前往目标'],['J / B','旅行手账 / 背包'],['C / Esc','拍照 / 返回或菜单']]
   return `<div class="instructions">${lines.map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
   <p class="notes">手机用左侧摇杆移动，拖动画面转向。点任务可查看详情，点地图选择目的地。移动或按 Esc 可停止自动前往。</p>
   <p class="notes">在地图上选好地点，点「航拍」从上空查看。用 WASD 或摇杆平移，按住 Shift 加速，拖动环绕，滚轮升降。点「回到选点」复位，空格拍照，Esc 回到人物身边。</p>

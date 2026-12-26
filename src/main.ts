@@ -38,6 +38,7 @@ async function start(){
   const s=load()
   const life=new Life(town.world)
   const player=new Player(scene,s)
+  player.traffic=life.traffic.nearby
   const camera=player.camera
   const hud=new Hud(s,player)
   const sound=new Soundscape(s)
@@ -79,7 +80,7 @@ async function start(){
     if(!panels.paused){
       if(panels.started)passTime(s,dt*.76)
       if(controls.spin)player.rotate(controls.spin*dt*2.22,0)
-      const event=player.move(dt,t,controls.horizontal,controls.forward,controls.sprint)
+      const event=player.move(dt,t,controls.horizontal,controls.forward,controls.sprint,controls.brake)
       life.train.trip.keepClear(s.position)
       if(event==='step'||event==='land')sound.effect(event)
       if(event==='stuck')hud.toast('前面有障碍，已停止带路')
@@ -100,7 +101,7 @@ async function start(){
     sky.update(t,s.minutes/60,around,high,fountain.update(around,t,s.minutes),airborne)
     sound.update(t,dt,sky.night,life.train.trip.proximity)
     town.update(around,sky.night,quality,s.picked,high)
-    life.update(around,t,dt,sky.night,player.view,quality,camera.position)
+    life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
     if(!panels.paused)hud.render(t)
     hud.notify(t)
     bridgeTime.value=t

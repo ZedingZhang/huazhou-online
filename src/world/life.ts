@@ -80,7 +80,7 @@ export class Life {
   readonly train:Train
   private people:{person:Person,pos:Point,bearing:number}[]=[]
   private walkers:Walker[]=[]
-  private traffic:Traffic
+  readonly traffic:Traffic
   private pets:T.Group[]=[]
   private nextSearch=0
   private partyUntil=0
@@ -163,7 +163,7 @@ export class Life {
       }
     }
   }
-  update(p:Point,t:number,dt:number,night:number,view:string,q:number,eye:T.Vector3){
+  update(p:Point,t:number,dt:number,night:number,view:string,q:number,eye:T.Vector3,riding:boolean){
     const initial=distance(p,this.last)>46
     if(initial)for(const w of this.walkers)w.track=undefined
     if(t>this.nextSearch||initial){
@@ -212,7 +212,7 @@ export class Life {
       a.setDetail(eye,q)
       a.animate(t,dt,{speed:blocked?0:w.v})
     }
-    this.traffic.update(p,t,dt,night,view,eye,q)
+    this.traffic.update(p,t,dt,night,view,eye,q,riding)
     this.train.update(p,dt,night)
     for(const [i,c] of this.pets.entries()){
       const d=distance(p,c.position)

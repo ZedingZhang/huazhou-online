@@ -57,18 +57,18 @@ export class Hud {
       <button data-action="cancelGuide" id="auto" hidden>${icon('run',18)}前往目的地 · 点击停止</button>
     </div>
     <div id="keys">
-      <span><kbd>WASD</kbd> 移动</span>
+      <span><kbd>WASD</kbd> <b id="move-label">移动</b></span>
       <span>${icon('mouse',22)} 拖动视角</span>
-      <span><kbd>Shift</kbd> 奔跑</span>
-      <span><kbd>空格</kbd> 跳跃</span>
+      <span><kbd>Shift</kbd> <b id="sprint-label">奔跑</b></span>
+      <span><kbd>空格</kbd> <b id="jump-label">跳跃</b></span>
       <button data-action="ride"><kbd>V</kbd> <b id="ride-label">骑车</b></button>
       <button id="go-key" data-action="guide" title="自动前往目标，再按一次停止"><kbd>G</kbd> <b>带路</b></button>
     </div>
-    <div id="ride-status" hidden>${icon('bike',25)}<b id="kmh">0</b> km/h</div>
+    <div id="ride-status" hidden>${icon('bike',25)}<span id="gear"></span><b id="kmh">0</b> km/h</div>
     <div id="touch-keys">
       <button aria-label="骑车或下车" data-action="ride">${icon('bike',24)}</button>
       <button aria-label="切换奔跑" data-action="sprint" id="dash">${icon('run',25)}</button>
-      <button aria-label="跳跃" data-action="jump">${icon('jump',27)}</button>
+      <button id="jump-key" aria-label="跳跃" data-action="jump">${icon('jump',27)}</button>
     </div>
     </div>
     <div id="overlay" hidden></div><div id="toast" role="status" hidden></div>
@@ -150,6 +150,17 @@ export class Hud {
     el('auto').hidden=!actor.guiding
     el('ride-status').hidden=!actor.ride
     text('ride-label',actor.ride?'下车':'骑车')
+    const action=actor.ride?'刹车':'跳跃'
+    text('jump-label',action)
+    text('move-label',actor.ride?'驾驶':'移动')
+    text('sprint-label',actor.ride?'加速':'奔跑')
+    const jump=el('jump-key')
+    if(jump.getAttribute('aria-label')!==action){
+      jump.setAttribute('aria-label',action)
+      jump.innerHTML=icon(actor.ride?'brake':'jump',27)
+      el('dash').setAttribute('aria-label',actor.ride?'切换加速':'切换奔跑')
+    }
+    text('gear',actor.rider.braking?'制动':actor.rider.velocity<0?'倒车':'')
     text('kmh',String(Math.round(actor.speed*3.6)))
     el('stamina').hidden=actor.ride||s.energy>99.6&&!s.boost
     const bar=el('stamina').firstElementChild as HTMLElement

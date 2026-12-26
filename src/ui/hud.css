@@ -61,6 +61,7 @@ kbd{font:600 11px/1.52 system-ui;background:#ffffff17;letter-spacing:.02em;min-w
 #stamina{background:#0e191d99;height:4px;width:165px}
 #stamina span{display:block;height:100%}
 #ride-status{bottom:calc(var(--bottom) + 58px);right:var(--pad);gap:7px;padding:7px 14px;font-size:12px}
+#gear:empty{display:none}#gear{color:var(--gold)}
 #kmh{font:600 23px system-ui}
 #toast{position:absolute;left:50%;top:8.5%;translate:-50% 0;max-width:88vw;justify-content:center;gap:8px;padding:11px 16px;z-index:8;font-size:14px;white-space:nowrap}
 #toast svg{color:var(--gold)}

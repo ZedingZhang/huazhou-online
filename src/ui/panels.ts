@@ -245,14 +245,14 @@ export class Panels {
       this.shopAction(verb,Number(arg));return
     }
     switch(key){
-      case 'jump': p.jump();break
+      case 'jump': if(p.ride)p.brake();else p.jump();break
       case 'wave':p.wave();break
       case 'center':p.lookAt(Math.PI-s.heading);break
       case 'sprint':this.controls.touchSprint=el('dash').classList.toggle('on');break
       case 'ride':
         if(p.toggleRide()){
           if(p.ride)this.sound.effect('bell')
-          this.hud.toast(p.ride?'已骑上电动车':'已停好电动车')
+          this.hud.toast(p.ride?(document.body.classList.contains('touch')?'上推前进，下拉刹停后倒车':'W 前进 · S 减速倒车 · 空格刹车'):'已停好电动车')
         }
         break
       case 'close':this.close();break

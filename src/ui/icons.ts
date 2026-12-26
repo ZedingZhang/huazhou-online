@@ -15,6 +15,7 @@ const glyphs: Record<string,string>={
   check:'<path d="m4 12 5 5L20 6"/>',
   down:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>',
   mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8M5 10h14M12 5v2"/>',
+  brake:'<circle cx="12" cy="12" r="7"/><path d="M4 5a11 11 0 0 0 0 14M20 5a11 11 0 0 1 0 14M12 8v5m0 3v.1"/>',
   jump:'<path d="M4 21h16M12 17V4m-6 6 6-6 6 6"/>',
   run:'<circle cx="15" cy="4" r="2"/><path d="m5 11 3-4 6 1 3 4 4-.5M12 8l-3 6 6 2 1 5M9 14l-3 5H2"/>',
   bike:'<circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="M2 12q4-4 8-1l1 5h3l3-7-2-5h-3m5 5 2 7M5 8h5"/>',

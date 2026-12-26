@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { wrist } from './scooter.ts'
 import { townLight } from './lighting.ts'
 import { DetailLevel } from './detail.ts'
 import { fitHead } from './portraits.ts'
@@ -14,7 +15,7 @@ export const outfits=[
   {name:'藏青',shirt:0x284360,trim:0x112e4d},
 ]
 const bodies=['man','woman-in-sweater','farmer-woman','business-woman','fisherman','hoodie-teen','chef-woman']
-type Motion={speed:number,air?:number,run?:boolean,ride?:boolean,wave?:boolean}
+type Motion={speed:number,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number}
 type Pose={node:T.Object3D,q:T.Quaternion,p:T.Vector3}
 const neutral=new T.Color(1,1,1)
 
@@ -118,7 +119,7 @@ export class Person {
       // Metres measured at the two grips of the scooter model. Capture the
       // solved pose once, so blending when getting on and off stays smooth.
       for(const side of [-1,1] as const){
-        this.reach(side,new T.Vector3(.274*side,1.112,.082),new T.Vector3(side*.89,-1,-.27))
+        this.reach(side,wrist(side,0),new T.Vector3(side*.89,-1,-.27))
       }
       this.seated=capture()
       for(const b of this.pose){b.node.quaternion.copy(b.q);b.node.position.copy(b.p)}
@@ -221,6 +222,24 @@ export class Person {
     this.chest.rotateZ(rest*.016*Math.sin(f*1.16))
     this.head.rotateY(Math.sin(f*.825)*.117*rest)
     this.head.rotateX(.026*Math.cos(f*1.56)*rest)
+    if(ride&&this.riding>.92){
+      const angle=opt.steer??0
+      this.chest.rotateX(opt.braking?.066:.006*Math.sin(f*9.7))
+      this.head.rotateY(angle*.541)
+      if(Math.abs(angle)>.002||opt.braking){
+        for(const side of [-1,1] as const)this.reach(side,wrist(side,angle),new T.Vector3(side*.89,-1,-.27))
+      }
+    }
+    if(!ride&&opt.land){
+      const k=opt.land
+      this.body.position.y-=k*.057
+      this.chest.rotateX(k*.116)
+      for(const limb of ['Left','Right']){
+        this.rigByName[limb+'UpLeg'].rotateX(-k*.341)
+        this.rigByName[limb+'Leg'].rotateX(k*.682)
+        this.rigByName[limb+'Foot'].rotateX(-k*.341)
+      }
+    }
     if(air>.025){
       this.rigByName.LeftUpLeg.rotateX(-air*.59)
       this.rigByName.LeftLeg.rotateX(air*.52)

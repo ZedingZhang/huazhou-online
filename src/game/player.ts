@@ -3,7 +3,9 @@ import { profiles } from './bridges.ts'
 import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
 import { clamp, damp, type Point } from './math.ts'
-import { Person, scooter } from '../world/people.ts'
+import { Person } from '../world/people.ts'
+import { Scooter } from '../world/scooter.ts'
+import { afterDark, riderLight } from '../world/lighting.ts'
 import { Fishing } from '../world/fishing.ts'
 import { cameraClearance, constrain, isClear, home, approach, bearings, pagoda, pavilion, groundHeight, type Place } from './town.ts'
 import type { Progress } from './progress.ts'
@@ -12,7 +14,9 @@ export class Player extends Motion {
   readonly actor:Person
   readonly fishing:Fishing
   inZone=false
-  private vehicle:T.Group
+  private vehicle:Scooter
+  private gradeAngle=0
+  private speedFov=0
   readonly camera=new T.PerspectiveCamera(55,1,.081,1050)
   private zoom=4.45
   private arm=4.45
@@ -26,9 +30,10 @@ export class Player extends Motion {
     super(state)
     this.actor=new Person(0,1,state.outfit)
     this.fishing=new Fishing(scene,this.actor)
-    this.vehicle=scooter()
-    this.actor.root.add(this.vehicle)
-    this.vehicle.visible=false
+    this.vehicle=new Scooter()
+    this.actor.root.rotation.order='YXZ'
+    this.actor.root.add(this.vehicle.root)
+    this.vehicle.root.visible=false
     scene.add(this.actor.root,this.actor.shadow)
     if(!isClear(state.position,.1)) {
       constrain(state.position)
@@ -85,8 +90,8 @@ export class Player extends Motion {
   travel(key:Place|null,point:Point=home,roadYaw?:number){
     this.stop()
     this.cancel()
-    if(this.ride){this.ride=false;this.vehicle.visible=false}
-    this.y=this.vy=this.shake=this.waving=0
+    if(this.ride){this.ride=false;this.vehicle.root.visible=false}
+    this.y=this.vy=this.shake=this.waving=this.speedFov=this.gradeAngle=0
     const destination=key?approach(key):{x:point.x,z:point.z}
     constrain(destination,.41)
     this.state.position=destination
@@ -103,27 +108,34 @@ export class Player extends Motion {
   distanceChange(change:number){this.zoom=clamp(this.zoom+change,2.61,7.81)}
   override toggleRide(){
     if(!super.toggleRide())return false
-    this.vehicle.visible=this.ride
+    this.vehicle.root.visible=this.ride
     return true
   }
   updateBody(t:number,dt:number){
     const s=this.state,p=s.position,a=this.actor
     if(this.view==='aerial'||this.view==='photo'&&!this.photoHero) a.root.visible=a.shadow.visible=false
     else a.root.visible=a.shadow.visible=this.view!=='tower'
-    const floor=groundHeight(p)
+    const grade=this.ride?this.grade():null
+    this.gradeAngle=grade?damp(this.gradeAngle,-Math.atan(grade.slope),24,dt):0
+    const floor=grade?.height??groundHeight(p)
     a.root.position.set(p.x,floor+.008+this.y,p.z)
-    a.root.rotation.y=s.heading
+    a.root.rotation.set(this.gradeAngle,s.heading,this.ride?this.rider.lean:0)
+    a.shadow.rotation.x=-Math.PI/2+this.gradeAngle
+    riderLight(p,floor,s.heading+this.rider.steer*.84,-this.gradeAngle,this.rider.braking,this.ride&&a.root.visible)
+    if(this.ride)this.vehicle.update(this.rider.spin,this.rider.steer,this.rider.braking,afterDark.value)
     a.shadow.material.opacity=.48-this.y*.199
     a.shadow.position.set(p.x,floor+.034,p.z)
     this.waving=Math.max(0,this.waving-dt)
-    a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.ride,wave:this.waving>0})
+    a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.ride,wave:this.waving>0,
+      steer:this.rider.steer,braking:this.rider.braking,land:clamp(this.shake/.067)})
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
   }
   updateCamera(dt:number,instant=false){
     const s=this.state,p=s.position,cam=this.camera
     const airborne=this.view==='aerial'
     const near=airborne?4:.081
-    const fov=airborne?(cam.aspect<1?67:55):(cam.aspect<1?65:56)+(this.view==='tower'?0:this.sightseeing*21)
+    this.speedFov=damp(this.speedFov,this.view==='walk'&&this.ride?clamp(this.speed/13.5)**2*4.4:0,4,dt)
+    const fov=airborne?(cam.aspect<1?67:55):(cam.aspect<1?65:56)+this.speedFov+(this.view==='tower'?0:this.sightseeing*21)
     if(Math.abs(fov-cam.fov)>.08||cam.near!==near){cam.near=near;cam.fov=fov;cam.updateProjectionMatrix()}
     if(airborne){
       const {x,y,z}=this.aerial.pose()
