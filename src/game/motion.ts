@@ -169,6 +169,15 @@ export class Motion {
       return result
     }
     let top=this.running?5.3:1.935
+    if(!this.ride&&active&&this.y<.01){
+      const h=groundHeight(p)
+      if(h>.028){
+        const scale=.58/input
+        const rise=groundHeight({x:p.x+dx*scale,z:p.z+dz*scale})-h
+        // Shorter climbing strides, with a smaller penalty on descents.
+        top*=1-clamp(rise*(this.running?2.14:1.636),0,.39)-clamp(-rise*.955,0,.216)
+      }
+    }
     if(this.ride){
       // Route following has its own steering. Slow down before a sharp
       // corner or the final stop instead of snapping round it at full speed.
@@ -208,7 +217,9 @@ export class Motion {
       this.stuck=this.speed<.48?this.stuck+dt:0
       if(this.stuck>.914){this.cancel();result='stuck'}
     }
-    if(!this.ride&&this.y===0&&this.speed>1.08&&t-this.lastStep>(this.running?.207:.306)){
+    const stride=this.running?1.096:.625
+    const cadence=clamp(stride/Math.max(.3,this.speed),.194,.534)
+    if(!this.ride&&this.y===0&&this.speed>.741&&t-this.lastStep>cadence){
       this.lastStep=t;result??='step'
     }
     if(active&&!this.wasMoving)this.lastStep=t

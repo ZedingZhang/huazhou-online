@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { treadAt } from './sites.ts'
 import { profiles } from './bridges.ts'
 import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
@@ -128,11 +129,13 @@ export class Player extends Motion {
     riderLight(p,floor,s.heading+this.rider.steer*.84,-this.gradeAngle,this.rider.braking,this.ride&&a.root.visible)
     if(this.ride)this.vehicle.update(this.rider.spin,this.rider.steer,this.rider.braking,afterDark.value)
     a.shadow.material.opacity=.48-this.y*.199
-    a.shadow.position.set(p.x,floor+.034,p.z)
+    const foot=this.view==='walk'||this.view==='photo'
+    const plant=foot&&!this.ride&&floor>.065
+    a.shadow.position.set(p.x,(plant?treadAt(p)??floor:floor)+.034,p.z)
     this.waving=Math.max(0,this.waving-dt)
     a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.ride,wave:this.waving>0,
       steer:this.rider.steer,braking:this.rider.braking,land:clamp(this.shake/.067),
-      umbrella:this.view==='walk'||this.view==='photo'})
+      umbrella:foot,plant})
     this.boat.update(t,this.view==='aerial'?this.aerial.target:p,a,this.view==='boat')
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
   }

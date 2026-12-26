@@ -14,6 +14,16 @@ export const monument={x:-571,z:179}
 export const hillTop=17.55
 export const stairStart=-490, stairEnd=-555, stairZ=183.53
 export const stairCount=117, stairRun=(stairStart-stairEnd)/stairCount
+export const stepHeight=hillTop/stairCount
+export const stepTop=(index:number)=>stepHeight*(index+.74)
+export function treadAt(p:Point,anticipate=false){
+  if(Math.abs(p.z-stairZ)>3.79||p.x>stairStart||p.x<=stairEnd)return
+  const t=(stairStart-p.x)/stairRun,i=Math.floor(t)
+  // Raise the toe just before it reaches the next riser. The body and
+  // camera still use the smooth incline, independent of which foot leads.
+  const lift=anticipate&&i<stairCount-1?stepHeight*ease((t-i-.716)/.284):0
+  return stepTop(i)+.004+lift
+}
 const ease=(k:number)=>{const t=clamp(k);return t*t*(3-2*t)}
 export const stairSlope=(x:number)=>clamp((stairStart-x)/(stairStart-stairEnd))*hillTop
 // The park is an elevated island. Keep the stone forecourt level above the east

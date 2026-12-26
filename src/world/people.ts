@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Footing,solveLimb } from './limbs.ts'
 import { umbrella } from './umbrella.ts'
 import { sheltered } from '../game/physics.ts'
 import { conditions } from './air.ts'
@@ -18,7 +19,7 @@ export const outfits=[
   {name:'藏青',shirt:0x284360,trim:0x112e4d},
 ]
 const bodies=['man','woman-in-sweater','farmer-woman','business-woman','fisherman','hoodie-teen','chef-woman']
-type Motion={speed:number,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean}
+type Motion={speed:number,plant?:boolean,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean}
 type Pose={node:T.Object3D,q:T.Quaternion,p:T.Vector3}
 const neutral=new T.Color(1,1,1)
 
@@ -39,6 +40,7 @@ export class Person {
   private opened=0
   private close=true
   private tint={value:new T.Color()}
+  private footing?:Footing
   private helmet?:T.Mesh
   private phase:number
   private head:T.Object3D
@@ -169,26 +171,8 @@ export class Person {
   private reach(side:1|-1,wrist:T.Vector3,pole:T.Vector3){
     const name=side===1?'Left':'Right'
     const arm=this.rigByName[name+'Arm'],fore=this.rigByName[name+'ForeArm'],hand=this.rigByName[name+'Hand']
-    const origin=arm.getWorldPosition(new T.Vector3())
-    const current=fore.getWorldPosition(new T.Vector3())
-    const l1=current.distanceTo(origin),l2=current.distanceTo(hand.getWorldPosition(new T.Vector3()))
-    const dir=this.root.localToWorld(wrist).sub(origin)
-    const distance=clamp(dir.length(),Math.abs(l1-l2)+.003,l1+l2-.002)
-    dir.normalize()
-    const forward=(l1*l1-l2*l2+distance*distance)/(2*distance)
-    pole.transformDirection(this.root.matrixWorld)
-    pole.addScaledVector(dir,-dir.dot(pole)).normalize()
-    const elbow=origin.clone().addScaledVector(dir,forward).addScaledVector(pole,Math.sqrt(Math.max(0,l1*l1-forward*forward)))
-    const orient=(bone:T.Object3D,child:T.Object3D,dest:T.Vector3)=>{
-      const pos=bone.getWorldPosition(new T.Vector3())
-      const was=child.getWorldPosition(new T.Vector3()).sub(pos).normalize()
-      const q=new T.Quaternion().setFromUnitVectors(was,dest.clone().sub(pos).normalize())
-      q.multiply(bone.getWorldQuaternion(new T.Quaternion()))
-      bone.quaternion.copy(bone.parent!.getWorldQuaternion(new T.Quaternion()).invert().multiply(q))
-      bone.updateMatrixWorld(true)
-    }
-    orient(arm,fore,elbow)
-    orient(fore,hand,origin.addScaledVector(dir,distance))
+    this.root.localToWorld(wrist)
+    solveLimb(arm,fore,hand,wrist,pole.transformDirection(this.root.matrixWorld))
   }
   poseHelm(steer:number){
     this.chest.rotateX(.079)
@@ -266,6 +250,10 @@ export class Person {
       this.rigByName.LeftLeg.rotateX(air*.52)
       this.rigByName.RightLeg.rotateX(air*.78)
       for(const side of [-1,1] as const)this.reach(side,new T.Vector3(.40*side,1.09+air*.22,.266),new T.Vector3(side,-.53,-.58))
+    }
+    if(opt.plant&&air<.001&&this.riding<.01){
+      this.footing??=new Footing(this.rigByName)
+      this.footing.update(this.root,this.body,dt,weight)
     }
     if(opt.umbrella&&!ride&&conditions.value.y>.131&&!sheltered(this.root.position,this.root.position.y+1.67)){
       if(!this.canopy){

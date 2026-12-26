@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { type Line, segments } from '../geo/city.ts'
 import { hill, hillPaths, eastPaths, eastSquare, monument, pavilions, stairCount, stairRun, stairStart,
-         stairZ, hillTop, stairSlope } from '../game/sites.ts'
+         stairZ, hillTop, stairSlope, stepTop } from '../game/sites.ts'
 import { TownBuilder, Surface, type World } from './builder.ts'
 import { roof } from './heritage.ts'
 import { inscription } from './lettering.ts'
@@ -59,9 +59,8 @@ export function baoshan(world:World){
   hillside(world)
   const w=new TownBuilder(world),b=w.base,d=w.detail
   const gray=0x959792,cap=0xc9c8bd
-  const stairRise=hillTop/stairCount
   for(let i=0;i<stairCount;i++){
-    const x=stairStart-(i+.5)*stairRun,y=stairRise*(i+.74)
+    const x=stairStart-(i+.5)*stairRun,y=stepTop(i)
     b.box(x,y-.16,stairZ,stairRun+.022,.32,7.58,gray)
     w.layer('slabs').plane(x,y+.004,stairZ,stairRun,7.58,0xc4c6c5,0,-Math.PI/2,[i*.11,0,.11,1.85])
     d.box(x+stairRun*.42,y+.014,stairZ,.057,.021,7.51,0xa6a29a)
