@@ -2,6 +2,7 @@ import * as T from 'three'
 import { sheltered } from './game/physics.ts'
 import { Graphics } from './game/quality.ts'
 import { Weather } from './game/weather.ts'
+import { SkidMarks } from './world/skidMarks.ts'
 import { RoadSpray } from './world/spray.ts'
 import { Rain } from './world/rain.ts'
 import { air } from './world/air.ts'
@@ -89,6 +90,7 @@ async function start(){
   const weather=new Weather()
   const roadMirror=new RoadMirror()
   const rain=new Rain(scene,camera)
+  const marks=new SkidMarks(scene)
   const spray=new RoadSpray(scene,life.traffic.fleet)
   await stage('准备街景光照',87)
   const graphics=new Graphics(s.quality)
@@ -147,6 +149,7 @@ async function start(){
       const forward=player.driving||player.transport==='scooter'?controls.throttle:controls.forward
       const event=player.move(dt,t,controls.horizontal,forward,controls.sprint,controls.brake)
       if(!player.mounted)life.train.trip.keepClear(s.position)
+      else if(player.driveState.impact)sound.effect('impact',player.driveState.impact)
       if(event==='step'||event==='land'){step=event;sound.effect(event)}
       if(event==='unreachable')hud.toast(player.driving?'暂无驾车路线，请开到附近道路或下车步行':'暂时找不到路线，可在地图选择直接到达')
       if(event==='stuck')hud.toast('前面有障碍，已停止带路')
@@ -173,7 +176,8 @@ async function start(){
     const high=airborne||player.view==='tower'
     air(t,around,weather)
     sky.update(t,minutes/60,around,high,fountain.update(around,t,minutes),airborne)
-    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.mounted?player.speed:0,player.driveState.braking,boating?player.boat:undefined)
+    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.mounted?player.speed:0,player.driveState.braking,
+      boating?player.boat:undefined,player.mounted&&!panels.paused?player.driveState.scrape:0)
     town.update(around,sky.night,quality,s.picked,high,t,minutes)
     player.updateBody(t,dt)
     player.rearView=!panels.paused&&player.mounted&&controls.rearView
@@ -183,6 +187,7 @@ async function start(){
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride,player.actor.root)
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)
+    marks.update(t,player.driving&&!panels.paused?player.body:undefined,player.motor,weather.wet)
     if(!panels.paused)hud.render(t)
     hud.notify(t)
     bridgeTime.value=t

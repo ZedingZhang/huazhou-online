@@ -29,6 +29,7 @@ export class Player extends Motion {
   private sedan?:Sedan
   private gradeAngle=0
   private speedFov=0
+  private reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
   readonly camera=new T.PerspectiveCamera(55,1,.081,1050)
   private zoom=4.45
   private arm=4.45
@@ -175,7 +176,8 @@ export class Player extends Motion {
     this.gradeAngle=grade?damp(this.gradeAngle,-Math.atan(grade.slope),24,dt):0
     const floor=grade?.height??groundHeight(p)
     a.root.position.set(p.x,floor+.008+this.y,p.z)
-    a.root.rotation.set(this.gradeAngle,s.heading,this.ride?this.rider.lean:0)
+    a.root.rotation.set(this.gradeAngle+(this.ride?this.rider.dip*.44:0),s.heading,
+      this.ride?this.rider.lean+this.rider.sway:0)
     riderLight(p,floor,s.heading,0,false,false)
     const foot=this.view==='walk'||this.view==='photo'
     const plant=foot&&!this.mounted&&floor>.065
@@ -275,6 +277,13 @@ export class Player extends Motion {
     const raised=pitch<-.16&&this.sightseeing===0
       ?cam.position.y-Math.sin(pitch)*len:-Infinity
     cam.lookAt(cx,Math.max(raised,lookY+rise*swerve),cz)
+    // One small, damped jolt in the chase view. Never perturb the
+    // saved orbit, a composed photograph or a reduced-motion camera.
+    if(this.view==='walk'&&this.mounted&&!instant&&!this.reducedMotion.matches){
+      const {dip,sway}=this.driveState
+      if(dip)cam.rotateX(-dip*.33)
+      if(sway)cam.rotateZ(sway*(this.rearView?.17:-.17))
+    }
     cam.updateMatrixWorld()
   }
 }

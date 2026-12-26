@@ -43,7 +43,7 @@ export class Soundscape {
   private mixAt=-1
   private bank=0
   private streetVolume=0
-  update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean,boat?:Launch){
+  update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean,boat?:Launch,scrape=0){
     if(!this.state.sound||!this.active)return
     if(t>=this.mixAt){
       this.mixAt=t+.311
@@ -61,7 +61,7 @@ export class Soundscape {
     if(this.context&&t-this.lastAudio>.058){
       this.lastAudio=t
       if(!this.layers&&(speed>.1||boat||weather.rain>.004||this.state.transport==='car'))this.layers=streetSounds(this.context)
-      this.layers?.mix(weather.rain,this.underCover,boat?Math.abs(boat.speed):speed,this.wet,braking,!!boat,this.state.transport)
+      this.layers?.mix(weather.rain,this.underCover,boat?Math.abs(boat.speed):speed,this.wet,braking,!!boat,this.state.transport,scrape)
     }
     this.ambience.volume=damp(this.ambience.volume,this.bank*damping,2.86,dt)
     if(train>0&&this.rail.paused&&!document.hidden)void this.rail.play().catch(()=>{})
@@ -93,7 +93,7 @@ export class Soundscape {
     toggle(this.street,this.state.sound)
     toggle(this.music,this.state.music)
   }
-  effect(type:'tap'|'step'|'land'|'camera'|'splash'|'bell'|'pop'|'door'|'horn') {
+  effect(type:'tap'|'step'|'land'|'camera'|'splash'|'bell'|'pop'|'door'|'horn'|'impact',strength=1) {
     if(!this.state.sound||!this.context||!this.buffer||document.hidden)return
     const ctx=this.context,now=ctx.currentTime,noise=this.buffer
     const burst=(delay:number,cutoff:number,duration:number,volume:number)=>{
@@ -126,6 +126,12 @@ export class Soundscape {
       burst(0,5700,.069,.26);burst(.101,3564,.109,.25)
     }else if(type==='splash') {
       for(let k=0;k<6;k++)burst(.033*k,2513+k*375,.214,.103)
+    }else if(type==='impact'){
+      const level=Math.sqrt(clamp(strength))
+      burst(0,1670,.081,level*.47)
+      burst(.012,343,.207,level*.91)
+      blip(117,43,.19,level*.16)
+      if(strength>.34)burst(.044,2480,.14,level*.19)
     }else if(type==='door'){
       burst(0,659,.142,.393);burst(.051,180,.209,.81);burst(.105,1504,.068,.088)
     }else if(type==='horn'){
@@ -160,6 +166,7 @@ function streetSounds(ctx:AudioContext){
     return {filter,gain:gain.gain}
   }
   const rain=channel(5200,'lowpass',1),tyre=channel(597,'bandpass',.59)
+  let rub:ReturnType<typeof channel>|undefined
   const hum=ctx.createOscillator(),motor=ctx.createGain()
   hum.type='triangle';motor.gain.value=0
   hum.connect(motor).connect(master);hum.start()
@@ -167,13 +174,18 @@ function streetSounds(ctx:AudioContext){
     enable(on:boolean){
       master.gain.setTargetAtTime(on?1:0,ctx.currentTime,.019)
     },
-    mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean,afloat:boolean,mode:Transport){
+    mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean,afloat:boolean,mode:Transport,scrape:number){
       const now=ctx.currentTime,k=speedRatio(mode,speed)
       const set=(p:AudioParam,value:number)=>p.setTargetAtTime(value,now,.094)
       set(rain.filter.frequency,indoors?761:5340)
       set(rain.gain,intensity*(indoors?.115:.248))
       set(tyre.filter.frequency,afloat?660+800*k:391+k*613+wet*1097)
       set(tyre.gain,(afloat?.329:.126+wet*.129+(braking?.107:0))*Math.sqrt(k))
+      if(scrape&&!rub)rub=channel(1500,'bandpass',.84)
+      if(rub){
+        set(rub.filter.frequency,1050+k*1520)
+        set(rub.gain,.235*scrape)
+      }
       const car=mode==='car'
       const ratio=speed<6?1:speed<11?.654:speed<17?.472:speed<24?.356:speed<31?.285:.234
       set(hum.frequency,afloat?48+speed*7.5:car?41+speed*ratio*10.4:83+speed*21.2)

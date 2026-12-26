@@ -1,6 +1,7 @@
 import * as T from 'three'
+import { suspension } from '../game/impact.ts'
 import { conditions } from './air.ts'
-import { clearance, crowds, crossingLimit, overlap, type Footprint, type Pedestrian } from '../game/contact.ts'
+import { clearance, crowds, crossingLimit, overlap, type Footprint, type Pedestrian, type TrafficMotion } from '../game/contact.ts'
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
 import { bridgeHeight } from '../game/bridges.ts'
@@ -20,8 +21,8 @@ import type { World } from './builder.ts'
 
 type Vehicle=Footprint&{
   car:T.Group,headlamp:T.Vector3,shade:ReturnType<typeof footShadow>,
-  speed:number,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
-  tails:T.Mesh,indicators?:T.Mesh,spin:number,steer:number,stopLight:number,
+  motion:TrafficMotion,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
+  tails:T.Mesh,indicators?:T.Mesh,spin:number,steer:number,
   mount?:{near:Scooter,far:T.Group},bus:boolean,rider?:Person,wheels:T.Mesh[],detail:DetailLevel,
 }
 
@@ -146,8 +147,9 @@ function build(world:World,id:VehicleModel,i:number,personalCoat?:number):Vehicl
   car.add(beam)
   car.visible=shade.visible=false
   world.scene.add(car,shade)
-  return {car,headlamp,rider,mount,shade,wheels,detail,width,long,speed:0,target:0,lamps,tails,bus,beam,indicators,
-    center:car.position,heading:0,spin:0,steer:0,stopLight:0}
+  return {car,headlamp,rider,mount,shade,wheels,detail,width,long,target:0,lamps,tails,bus,beam,indicators,
+    center:car.position,heading:0,spin:0,steer:0,
+    motion:{mass:bike?184:bus?11400:van?2870:1530,speed:0,stopLight:0}}
 }
 
 export class Traffic {
@@ -183,9 +185,10 @@ export class Traffic {
         if(!initial&&walkers.some(w=>overlap(w.center,.656,start)))continue
         c.drive=d
         c.target=c.rider?rnd(5.88,7.66):d.lane.rank===3?rnd(8.9,12.75):rnd(5.65,7.49)
-        c.speed=safeSpeed(d,0,c.target,c.long)
+        c.motion.speed=safeSpeed(d,0,c.target,c.long)
         c.heading=c.car.rotation.y=s.a
-        c.car.rotation.z=c.steer=c.stopLight=0
+        c.motion.bump=undefined
+        c.car.rotation.z=c.steer=c.motion.stopLight=0
         c.car.position.set(s.x,.018,s.z)
         break
       }
@@ -223,29 +226,34 @@ export class Traffic {
         if(distance(from,player.center)<c.long*.5+player.long*.5+2.8)near=true
       }
       for(const w of walkers){
-        target=Math.min(target,crossingLimit(c,c.speed,w,conditions.value.z))
+        target=Math.min(target,crossingLimit(c,c.motion.speed,w,conditions.value.z))
         if(!near&&distance(from,w.center)<c.long*.5+2.14)near=true
       }
       for(const [j,v] of this.traffic.entries())if(c!==v&&v.drive){
         const u=Math.abs(Math.cos(a.rotation.y-v.car.rotation.y))
         // Resolve crossing traffic in a stable order to avoid both cars waiting.
         if(u<.765&&j>i)continue
-        brake(v.car.position,(v.width*u+v.long*(1-u))*.5,(v.long*u+v.width*(1-u))*.5,v.speed*u)
+        brake(v.car.position,(v.width*u+v.long*(1-u))*.5,(v.long*u+v.width*(1-u))*.5,v.motion.speed*u)
       }
-      const previous=c.speed
-      c.speed=damp(previous,target,target<previous?8.5:1.43,dt)
+      const previous=c.motion.speed,bump=c.motion.bump
+      // Let the struck vehicle coast under braking instead of damping
+      // away the transferred momentum in a single low-rate frame.
+      c.motion.speed=bump?Math.max(0,previous-dt*(8.5-2*conditions.value.z)):
+        damp(previous,target,target<previous?8.5:1.43,dt)
       // A player can step in from the side during a turn. Reject only an
       // encroaching step, never push the player along with a moving bus.
-      const old=near?{...d}:undefined
-      if(!advance(d,c.speed*dt,this.rnd)){c.drive=undefined;a.visible=s.visible=false;continue}
+      const old=near||bump?{...d}:undefined
+      if(!advance(d,c.motion.speed*dt,this.rnd)){c.drive=undefined;a.visible=s.visible=false;continue}
       let pos=pose(d)
       const yaw=a.rotation.y
       let turn=angleDiff(yaw,pos.a)*clamp(17.4*dt)
       if(old){
         const candidate={center:pos,heading:yaw+turn,width:c.width,long:c.long}
         const encroaches=player&&clearance(candidate,player)<.09&&clearance(candidate,player)<clearance(c,player)
-        if(encroaches||crowds(p,safety,c,candidate)||walkers.some(w=>crowds(w.center,.316,c,candidate))){
-          c.drive=old;c.speed=0;pos=from;turn=0
+        // Do not pass an impulse on through the next stopped vehicle.
+        const queued=bump&&this.traffic.some(v=>v!==c&&v.drive&&clearance(candidate,v)<0&&clearance(candidate,v)<clearance(c,v))
+        if(encroaches||queued||crowds(p,safety,c,candidate)||walkers.some(w=>crowds(w.center,.316,c,candidate))){
+          c.drive=old;c.motion.speed=0;pos=from;turn=0
         }
       }
       this.streetUsers.push(c)
@@ -254,23 +262,23 @@ export class Traffic {
       s.rotation.y=c.heading
       const metres=distance(from,pos),rate=turn/Math.max(.001,dt)
       const axle=c.rider?wheelbase:c.bus?5.89:c.long*.58
-      const steer=clamp(Math.atan(rate*axle/Math.max(c.speed,1.4)),-.58,.58)
+      const steer=clamp(Math.atan(rate*axle/Math.max(c.motion.speed,1.4)),-.58,.58)
       c.steer=damp(c.steer,steer,10,dt)
       for(const wheel of c.wheels){
         wheel.rotation.x+=metres/wheel.position.y
         if(wheel.position.z>0)wheel.rotation.y=c.steer
       }
-      const braking=previous-c.speed>dt*1.41||target<.35||c.speed<.3
-      c.stopLight=braking?.34:Math.max(0,c.stopLight-dt)
+      const braking=previous-c.motion.speed>dt*1.41||target<.35||c.motion.speed<.3
+      c.motion.stopLight=Math.max(braking?.34:0,c.motion.stopLight-dt)
       if(c.mount&&c.rider){
         const {near,far}=c.mount
         const close=a.position.distanceToSquared(eye)<(q===1?22:13)**2
         near.root.visible=close;far.visible=!close
-        a.rotation.z=damp(a.rotation.z,leanAngle(c.speed,rate),7.8,dt)
+        a.rotation.z=damp(a.rotation.z,leanAngle(c.motion.speed,rate),7.8,dt)
         c.spin+=metres/tyreRadius
         if(close){
-          near.update(c.spin,c.steer,c.stopLight>0,night)
-          c.rider.animate(t,dt,{speed:c.speed,ride:true,braking:c.stopLight>0,steer:c.steer})
+          near.update(c.spin,c.steer,c.motion.stopLight>0,night)
+          c.rider.animate(t,dt,{speed:c.motion.speed,ride:true,braking:c.motion.stopLight>0,steer:c.steer})
         }
       }
       const h=bridgeHeight(pos)
@@ -278,6 +286,14 @@ export class Traffic {
         const slope=h>.001?Math.atan((bridgeHeight(local(pos,pos.a,0,1.1))-bridgeHeight(local(pos,pos.a,0,-1.1)))/2.2):0
         a.rotation.order='YXZ';a.rotation.x=-slope
         s.rotation.x=-Math.PI/2-slope
+      }
+      if(!c.rider)a.rotation.z=0
+      if(bump){
+        bump.age+=dt
+        const spring=suspension(bump.age)
+        a.rotation.x+=bump.pitch*spring
+        if(!c.rider)a.rotation.z=bump.roll*spring
+        if(bump.age>.7)c.motion.bump=undefined
       }
       a.position.set(pos.x,h+.015,pos.z)
       s.position.set(pos.x,h+.042,pos.z)
@@ -296,9 +312,9 @@ export class Traffic {
       c.rider?.setDetail(eye,q)
       const detailed=!!c.mount?.near.root.visible
       c.lamps.visible=!detailed&&night>.21
-      c.tails.visible=!detailed&&(night>.17||c.stopLight>0)
+      c.tails.visible=!detailed&&(night>.17||c.motion.stopLight>0)
       const red=c.tails.material as T.MeshBasicMaterial
-      red.color.setRGB(c.stopLight>0?2.8:.69,.014,.003)
+      red.color.setRGB(c.motion.stopLight>0?2.8:.69,.014,.003)
       if(c.indicators){
         const next=d.next,angle=next&&d.lane.len-d.at<21?angleDiff(d.lane.a,next.a):c.steer
         c.indicators.visible=Math.abs(angle)>.242&&(t+i*.19)%.86<.417

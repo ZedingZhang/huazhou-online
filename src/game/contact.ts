@@ -2,7 +2,34 @@ import { clamp, type Point } from './math.ts'
 
 // A vehicle carries its oriented footprint, separate from render visibility.
 // It stays solid when the follow camera has to hide its bodywork.
-export type Footprint={center:Point,heading:number,width:number,long:number}
+export type TrafficMotion={
+  mass:number,speed:number,stopLight:number,
+  bump?:{age:number,pitch:number,roll:number}
+}
+export type Footprint={center:Point,heading:number,width:number,long:number,motion?:TrafficMotion}
+
+// Unit normal pointing out of the obstacle and signed yaw lever in metres.
+// Only moving traffic has a finite mass. Scenery, trains and protected
+// pedestrian footprints are never displaced by a player's collision.
+export type Contact={nx:number,nz:number,arm:number,other?:Footprint}
+
+// Project the contacting bumper or corner onto the tangent (-nz,nx).
+// Flush bumpers share the load at the centre. While rotating, use
+// the leading corner so its actual normal velocity is brought to rest.
+function support(body:Footprint,nx:number,nz:number){
+  const s=Math.sin(body.heading),c=Math.cos(body.heading)
+  const x=nx*c-nz*s,z=nx*s+nz*c
+  const u=Math.abs(x)<1e-8?0:Math.sign(x),v=Math.abs(z)<1e-8?0:Math.sign(z)
+  const mid=(body.width*u*z-body.long*v*x)*.5
+  const span=(body.width*(1-Math.abs(u))*Math.abs(z)+body.long*(1-Math.abs(v))*Math.abs(x))*.5
+  return {mid,span}
+}
+export function surface(hit:Contact,body:Footprint,nx:number,nz:number,lo=-Infinity,hi=Infinity){
+  const {mid,span}=support(body,nx,nz)
+  hit.nx=nx;hit.nz=nz
+  hit.arm=(clamp(lo,mid-span,mid+span)+clamp(hi,mid-span,mid+span))*.5
+  hit.other=undefined
+}
 
 export function overlap(p:Point,r:number,car:Footprint,resolve=false){
   const x=p.x-car.center.x,z=p.z-car.center.z
@@ -25,15 +52,29 @@ export function overlap(p:Point,r:number,car:Footprint,resolve=false){
 
 // Separating axes of both vehicles. Negative values are penetration depths.
 // Rectangles include the front corners, which sweep out on a tight turn.
-export function clearance(a:Footprint,b:Footprint){
+export function clearance(a:Footprint,b:Footprint,hit?:Contact){
   const x=b.center.x-a.center.x,z=b.center.z-a.center.z
   const dx=Math.sin(a.heading),dz=Math.cos(a.heading),ux=Math.sin(b.heading),uz=Math.cos(b.heading)
   const c=Math.abs(dx*ux+dz*uz),s=Math.abs(dx*uz-dz*ux)
-  return Math.max(
-    Math.abs(x*dz-z*dx)-(a.width+c*b.width+s*b.long)*.5,
-    Math.abs(x*dx+z*dz)-(a.long+c*b.long+s*b.width)*.5,
-    Math.abs(x*uz-z*ux)-(b.width+c*a.width+s*a.long)*.5,
-    Math.abs(x*ux+z*uz)-(b.long+c*a.long+s*a.width)*.5)
+  const ax=x*dz-z*dx,az=x*dx+z*dz,bx=x*uz-z*ux,bz=x*ux+z*uz
+  const left=Math.abs(ax)-(a.width+c*b.width+s*b.long)*.5
+  const front=Math.abs(az)-(a.long+c*b.long+s*b.width)*.5
+  const side=Math.abs(bx)-(b.width+c*a.width+s*a.long)*.5
+  const end=Math.abs(bz)-(b.long+c*a.long+s*a.width)*.5
+  const gap=Math.max(left,front,side,end)
+  if(hit&&gap<0){
+    let nx:number,nz:number
+    if(gap===left){nx=dz;nz=-dx}
+    else if(gap===front){nx=dx;nz=dz}
+    else if(gap===side){nx=uz;nz=-ux}
+    else{nx=ux;nz=uz}
+    if(x*nx+z*nz>0){nx=-nx;nz=-nz}
+    const {mid,span}=support(b,nx,nz)
+    const offset=z*nx-x*nz-mid
+    surface(hit,a,nx,nz,offset-span,offset+span)
+    hit.other=b
+  }
+  return gap
 }
 
 export type Pedestrian=Footprint&{vx:number,vz:number}

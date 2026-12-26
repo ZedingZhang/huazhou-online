@@ -1,7 +1,8 @@
 import { local, nearestRoad, roadSegmentsNear } from '../geo/city.ts'
 import { angleDiff, clamp, damp, distance, type Point } from './math.ts'
-import { clearance, overlap, type Footprint } from './contact.ts'
+import { clearance, overlap, type Contact, type Footprint } from './contact.ts'
 import { isClear, roomFor } from './physics.ts'
+import { RoadMotion } from './impact.ts'
 import { groundHeight } from './town.ts'
 
 export type Transport='foot'|'bicycle'|'scooter'|'car'
@@ -23,23 +24,27 @@ export function speedRatio(mode:Transport,speed:number){
 // Wheel and bumper positions in the sedan's model frame, in metres.
 export const sedan={front:1.475,rear:-1.355,track:1.59,radius:.334,width:1.87,long:4.91}
 const wheelbase=sedan.front-sedan.rear
+const yawInertia=(sedan.width**2+sedan.long**2)/12
 export function vehicleBody(kind:VehicleKind,center:Point,heading:number):VehicleBody{
   return {kind,center,heading,width:kind==='car'?sedan.width:kind==='scooter'?.745:.61,
     long:kind==='car'?sedan.long:kind==='scooter'?1.904:1.82}
 }
-export function carFits(car:Footprint,traffic:readonly Footprint[],gap=0,previous?:Footprint){
-  if(!roomFor(car))return false
+export function carFits(car:Footprint,traffic:readonly Footprint[],gap=0,previous?:Footprint,hit?:Contact){
+  if(!roomFor(car,hit))return false
   for(const other of traffic){
     const space=clearance(car,other)
     // Re-entering a populated street can leave a bumper already inside
     // another hull. Always let the driver back out of an existing overlap.
     if(space>=gap)continue
-    if(!previous)return false
-    const before=clearance(previous,other)
-    if(before>=gap||space<before-1e-7)return false
-    // The narrow axis stays constant while two parallel vehicles slide
-    // apart lengthwise. Accept a tie only if their centres move apart.
-    if(space<=before+1e-7&&distance(car.center,other.center)<=distance(previous.center,other.center))return false
+    if(previous){
+      const before=clearance(previous,other)
+      // The narrow axis stays constant while two parallel vehicles
+      // slide apart lengthwise. Accept a tie only when moving apart.
+      if(before<gap&&space>=before-1e-7&&(space>before+1e-7||
+        distance(car.center,other.center)>distance(previous.center,other.center)))continue
+    }
+    if(hit)clearance(car,other,hit)
+    return false
   }
   return true
 }
@@ -116,8 +121,8 @@ export function axleGrade(p:Point,angle:number,front:number,rear:number){
 
 // Integrate from the rear axle so the tail follows its own path on a bend.
 // The signed speed also drives the gearbox, tyres, lights and camera.
-export class Motorist{
-  velocity=0
+export class Motorist extends RoadMotion{
+  private readonly hit:Contact={nx:0,nz:0,arm:0}
   steer=0
   spin=0
   roll=0
@@ -128,21 +133,87 @@ export class Motorist{
   private hold=0
   private brakingTime=0
   stop(){
-    this.velocity=this.steer=this.roll=this.pitch=this.delay=this.hold=this.brakingTime=0
+    this.resetMotion()
+    this.steer=this.roll=this.pitch=this.delay=this.hold=this.brakingTime=0
     this.braking=this.reversing=false
   }
   brake(){this.hold=.225}
+  private move(car:Footprint,next:Footprint,dt:number,ds:number,curve:number,grip:number,traffic:readonly Footprint[]){
+    const p=car.center,hit=this.hit
+    let travel=0
+    // A first impact may send the car along the barrier into a second
+    // face. Spend the remaining time on that slide, testing the full hull
+    // again. Bound the work at tight corners and never accept an overlap.
+    for(let pass=0;pass<3;pass++){
+      const a=car.heading,turn=ds*curve,mid=a+turn*.5
+      const twist=this.yawRate*dt,side=this.lateral*dt
+      const x=Math.sin(mid)*ds+Math.cos(mid)*side-sedan.rear*(Math.sin(a+turn)-Math.sin(a))
+      const z=Math.cos(mid)*ds-Math.sin(mid)*side-sedan.rear*(Math.cos(a+turn)-Math.cos(a))
+      next.heading=a+turn+twist
+      next.center.x=p.x+x;next.center.z=p.z+z
+      const free=carFits(next,traffic,0,car,hit)
+      let fraction=1
+      if(!free){
+        // Refine only rejected steps to sub-millimetre precision. This
+        // also selects the first face when several obstacles are close.
+        let hi=1
+        fraction=0
+        const span=Math.abs(x)+Math.abs(z)+Math.abs(turn+twist)*sedan.long*.5
+        // Probe just ahead first: sustained contact usually needs
+        // only that one test instead of a full search on every tick.
+        let t=.00045/span
+        while((hi-fraction)*span>.00045){
+          next.center.x=p.x+x*t;next.center.z=p.z+z*t
+          next.heading=a+(turn+twist)*t
+          if(carFits(next,traffic,0,car,hit))fraction=t
+          else hi=t
+          t=(hi+fraction)*.5
+        }
+      }
+      p.x+=x*fraction;p.z+=z*fraction
+      car.heading=a+(turn+twist)*fraction
+      this.rotateFrame(twist*fraction)
+      travel+=(side?Math.hypot(ds,side):Math.abs(ds))*fraction
+      this.spin+=ds*fraction/sedan.radius
+      if(free)break
+      const changed=this.collide(hit,car.heading,this.velocity*curve,sedan.rear,1530,yawInertia,grip)
+      if(this.impact||!this.speed)this.brakingTime=.26
+      if(!this.speed&&!this.yawRate)break
+      dt*=1-fraction
+      ds=this.velocity*dt
+      if(!changed||pass===2){
+        // When both corners run flush, neither can rotate any farther
+        // into the rail. Keep the remaining tangential travel if clear.
+        const s=Math.sin(car.heading),c=Math.cos(car.heading)
+        const parallel=hit.nx*c-hit.nz*s
+        const slide=parallel*ds-(hit.nx*s+hit.nz*c)*this.lateral*dt
+        if(Math.abs(slide)<1e-7)break
+        next.heading=car.heading
+        next.center.x=p.x-hit.nz*slide
+        next.center.z=p.z+hit.nx*slide
+        if(carFits(next,traffic,0,car)){
+          p.x=next.center.x;p.z=next.center.z
+          travel+=Math.abs(slide)
+          this.spin+=slide*parallel/sedan.radius
+        }
+        break
+      }
+    }
+    return travel
+  }
   advance(car:Footprint,dt:number,turn:number,input:number,fast:boolean,brake:boolean,wet:number,traffic:readonly Footprint[]){
+    this.beginFrame()
     const p=car.center,grade=axleGrade(p,car.heading,sedan.front,sedan.rear).slope
     const grip=1-.255*clamp(wet)
     const offRoad=nearestRoad(p,false,1,3).distance>1.4
     const limit=offRoad?5.58:(fast?roadSpeeds.car.boost:roadSpeeds.car.normal)/3.6
     // Keep bumper motion close to 18 cm per collision test at high speeds.
-    const n=Math.max(1,Math.ceil(dt*Math.max(120,Math.abs(this.velocity)/.18))),step=dt/n
+    const n=Math.max(1,Math.ceil(dt*Math.max(120,this.speed/.18))),step=dt/n
     const next={...car,center:{...p}}
     const lock=clamp(-turn,-1,1),pedal=clamp(input,-1,1)
     let travel=0
     for(let i=0;i<n;i++){
+      this.settle(step,grip)
       this.hold=Math.max(0,this.hold-step)
       const old=this.velocity,stop=brake||this.hold>0
       if(stop||pedal>=-.06)this.delay=0
@@ -162,24 +233,11 @@ export class Motorist{
       this.steer=clamp(damp(this.steer,lock*maxAngle,lock?6.9:10.8,step),-maxAngle,maxAngle)
       const curvature=Math.tan(this.steer)/wheelbase
       const ds=(old+speed)*.5*step
-      let acceleration=(speed-old)/step
-      if(ds){
-        const a=car.heading,delta=ds*curvature,mid=a+delta*.5
-        next.heading=a+delta
-        next.center.x=p.x+Math.sin(mid)*ds-sedan.rear*(Math.sin(a+delta)-Math.sin(a))
-        next.center.z=p.z+Math.cos(mid)*ds-sedan.rear*(Math.cos(a+delta)-Math.cos(a))
-        if(carFits(next,traffic,0,car)){
-          p.x=next.center.x;p.z=next.center.z;car.heading=next.heading
-          travel+=Math.abs(ds)
-          this.spin+=ds/sedan.radius
-        }else{
-          this.velocity=0
-          acceleration=-Math.sign(speed)*Math.min(15,Math.abs(speed)*2)
-          this.brakingTime=.26
-        }
-      }
+      if(ds||this.lateral||this.yawRate)travel+=this.move(car,next,step,ds,curvature,grip,traffic)
+      const acceleration=clamp((this.velocity-old)/step,-change,change)
       this.brakingTime=Math.max(0,this.brakingTime-step)
-      this.braking=brakeOn||this.brakingTime>0
+      if(this.velocity>=0||this.reversing)this.recoiling=false
+      this.braking=brakeOn||this.brakingTime>0||this.recoiling
       this.roll=damp(this.roll,this.velocity**2*curvature*.007,6,step)
       this.pitch=damp(this.pitch,-acceleration*.0039,7.7,step)
     }

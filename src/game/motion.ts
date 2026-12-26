@@ -144,25 +144,17 @@ export class Motion {
   private drive(dt:number,turn:number,throttle:number,fast:boolean,brake:boolean){
     const s=this.state,p=s.position,r=this.rider
     this.vx=this.vz=0
-    const steps=Math.max(1,Math.ceil(dt*Math.max(90,Math.abs(r.velocity)/.15))),tick=dt/steps
+    const steps=Math.max(1,Math.ceil(dt*Math.max(90,r.speed/.15))),tick=dt/steps
     const grade=this.grade()
     let travelled=0
     for(let i=0;i<steps;i++){
       const delta=r.drive(tick,turn,throttle,fast,brake,grade.slope)
-      const a=s.heading+delta*.5,v=r.velocity
-      if(!v)continue
-      const x=p.x,z=p.z,dx=Math.sin(a),dz=Math.cos(a)
-      p.x+=dx*v*tick;p.z+=dz*v*tick
-      s.heading+=delta
-      constrainBike(p,s.heading,this.traffic)
-      const metres=(p.x-x)*dx+(p.z-z)*dz
-      const speed=clamp(metres/tick,Math.min(v,0),Math.max(v,0))
-      r.velocity=Math.abs(speed)<Math.abs(v)*.25?0:speed
-      r.roll(speed*tick,throttle>.05)
+      const x=p.x,z=p.z
+      s.heading+=r.move(p,s.heading,delta,tick,this.traffic,throttle>.05)
       travelled+=Math.hypot(p.x-x,p.z-z)
     }
     s.totalMeters+=travelled
-    this.speed=Math.abs(r.velocity)
+    this.speed=r.speed
     if(this.speed>.3&&this.lookHold<=0){
       s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*(1-Math.exp(-dt*4.9))
     }
@@ -178,7 +170,7 @@ export class Motion {
       s.boost=Math.max(0,s.boost-dt)
       s.energy=clamp(s.energy+dt*12,0,100)
       s.totalMeters+=this.motor.advance(this.car,dt,horizontal,forward,run,brake,this.rider.wetness,this.traffic)
-      this.speed=Math.abs(this.motor.velocity)
+      this.speed=this.motor.speed
       s.heading=this.car.heading
       const routeEvent=this.directions.step(p,s.heading,t)
       if(this.speed>.15&&this.lookHold<=0)s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*(1-Math.exp(-dt*5.5))
@@ -190,6 +182,7 @@ export class Motion {
       this.plan(3)
       if(!this.guiding)result='unreachable'
     }
+    this.rider.beginFrame()
     const beforeHeading=s.heading
     if(this.tour.length){
       const last=this.tour[this.tour.length-1]

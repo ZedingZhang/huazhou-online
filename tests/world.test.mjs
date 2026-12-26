@@ -4,7 +4,7 @@ import { fresh, load, nearby, readState, slot } from '../src/game/progress.ts'
 import { allPlaces, approach, buildGrid, cameraClearance, cats, drum, groundHeight, home, isClear, onStreet, pagoda, places, route, streetName, trees } from '../src/game/town.ts'
 import { prepareGrid, previewRoute } from '../src/game/navigation.ts'
 import { rasterize } from '../src/game/raster.ts'
-import { layout } from '../src/game/layout.ts'
+import { layout, streetBoards } from '../src/game/layout.ts'
 import { greenery } from '../src/game/greenery.ts'
 import { Motion } from '../src/game/motion.ts'
 import { distance } from '../src/game/math.ts'
@@ -16,6 +16,16 @@ import { bounds, buildings, coords, decks, streets, water, inside, local } from 
 layout()
 greenery(()=>{})
 buildGrid()
+
+test('street sign posts block the bumper but only the elevated panels intercept the chase camera',()=>{
+  for(const {x,z,y} of streetBoards){
+    assert.equal(isClear(onStreet(x,z),.05),false)
+    const from=onStreet(x+.52,z-1),to=onStreet(x+.52,z+1)
+    const sightline=h=>cameraClearance(from,h,to.x-from.x,0,to.z-from.z)
+    assert.equal(sightline(1.71),1)
+    assert.ok(sightline(y)<.5)
+  }
+})
 
 test('real city projection, extent and named transport network',()=>{
   assert.equal(bounds.east-bounds.west,4820)

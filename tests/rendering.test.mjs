@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { SkidMarks } from '../src/world/skidMarks.ts'
+import { Motorist, sedan, vehicleBody } from '../src/game/driving.ts'
 import { clipAbove } from '../src/world/clip.ts'
 import { drainage } from '../src/game/drainage.ts'
 import { nearestRoad } from '../src/geo/city.ts'
@@ -11,6 +13,34 @@ import { Headlights, projectors } from '../src/world/headlights.ts'
 import { FootShadows } from '../src/world/footShadows.ts'
 import { stairStart, stairRun, stairZ, stepHeight, treadAt } from '../src/game/sites.ts'
 import { SurfaceRange } from '../src/world/surfaceRange.ts'
+
+test('only sliding tyres lay down tracks, which follow the axle positions, skip wet roads and fade',()=>{
+  const scene=new T.Scene(),marks=new SkidMarks(scene)
+  const mesh=scene.getObjectByName('skid-marks'),p={x:0,z:0},body=vehicleBody('car',p,0)
+  const r=new Motorist()
+  r.velocity=12;r.steer=.24
+  marks.update(0,body,r,0)
+  p.z=1;marks.update(.1,body,r,0)
+  assert.ok(!mesh.visible)
+  r.lateral=5
+  marks.update(.2,body,r,0)
+  p.z=2;marks.update(.3,body,r,0)
+  assert.ok(mesh.visible)
+  const g=mesh.geometry
+  assert.equal(g.instanceCount,4)
+  const {startPatch,endPatch}=g.attributes
+  for(let i=0;i<4;i++){
+    const axle=i<2?sedan.front:sedan.rear
+    assert.ok(Math.abs(Math.abs(startPatch.getX(i))-sedan.track/2)<.0001)
+    assert.ok(Math.abs(startPatch.getZ(i)-1-axle)<.0001)
+    assert.ok(Math.abs(endPatch.getZ(i)-2-axle)<.0001)
+  }
+  p.z=3;marks.update(.4,body,r,1)
+  p.z=33;marks.update(.5,body,r,0)
+  assert.equal(g.instanceCount,4)
+  marks.update(8.4,undefined,r,0)
+  assert.equal(mesh.visible,false)
+})
 
 test('distant roofs preserve the winding, height and area of every footprint',()=>{
   const tiles=new Map()

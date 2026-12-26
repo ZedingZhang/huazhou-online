@@ -1,5 +1,6 @@
 import { clamp, damp, type Point } from './math.ts'
-import { overlap, type Footprint } from './contact.ts'
+import { RoadMotion } from './impact.ts'
+import { overlap, type Contact, type Footprint } from './contact.ts'
 import { roadSpeeds } from './driving.ts'
 import { constrain } from './physics.ts'
 
@@ -18,8 +19,8 @@ function approach(value:number,target:number,step:number){
   return value+clamp(target-value,-step,step)
 }
 
-export class Rider {
-  velocity=0
+export class Rider extends RoadMotion {
+  private readonly hit:Contact={nx:0,nz:0,arm:0}
   steer=0
   lean=0
   braking=false
@@ -33,17 +34,20 @@ export class Rider {
     if(this.bicycle&&pedalling&&metres>0&&!this.braking)this.crank+=metres/(cycle.radius*2.52)
   }
   wetness=0
+  private get grip(){return 1-clamp(this.wetness)*.186}
   private reverseDelay=0
   private hold=0
 
   stop(){
-    this.velocity=this.steer=this.lean=this.hold=this.reverseDelay=0
+    this.resetMotion()
+    this.steer=this.lean=this.hold=this.reverseDelay=0
     this.braking=false
   }
   brake(){this.hold=.18}
   // Bicycle model. Integrate in short intervals so a low frame rate
   // changes neither the stopping distance nor the radius of a bend.
   drive(dt:number,turn:number,throttle:number,fast:boolean,brake:boolean,grade:number){
+    this.settle(dt,this.grip)
     this.hold=Math.max(0,this.hold-dt)
     brake=brake||this.hold>0
     if(throttle>=-.1||brake)this.reverseDelay=0
@@ -60,10 +64,12 @@ export class Rider {
     this.braking=brake||this.reverseDelay>0||this.velocity*target<0||this.bicycle&&slowing&&Math.abs(pedal)>.1
     const accel=this.bicycle?(this.braking?5.93:slowing||!pedal?1.63:backing?1.68:fast?3.21:2.46):
       this.braking?8.76:slowing||!pedal?4.65:backing?2.25:fast?4.96:3.83
-    const grip=1-clamp(this.wetness)*.186
+    const grip=this.grip
     const uphill=clamp(9.81*grade,-2.4,2.4)*Math.sign(target-this.velocity)
     this.velocity=approach(this.velocity,target,Math.max(.42,accel*grip-uphill)*dt)
     const v=this.velocity
+    if(v>=0||backing)this.recoiling=false
+    if(this.recoiling)this.braking=true
     // Full steering lock at parking speeds. Ease the bars back on faster
     // bends to keep the lateral acceleration within the grip of the tyres.
     const maxAngle=Math.min(.584,Math.atan(7.12*grip*this.axle/(v*v+.01)))
@@ -72,9 +78,25 @@ export class Rider {
     this.lean=damp(this.lean,leanAngle(v,turnRate),7.8,dt)
     return turnRate*dt
   }
+  move(p:Point,heading:number,delta:number,dt:number,traffic:readonly Footprint[],pedal:boolean){
+    if(!this.speed&&!this.yawRate)return 0
+    const a=heading+delta*.5,x=p.x,z=p.z,s=Math.sin(a),c=Math.cos(a)
+    p.x+=(s*this.velocity+c*this.lateral)*dt
+    p.z+=(c*this.velocity-s*this.lateral)*dt
+    const twist=this.yawRate*dt
+    this.rotateFrame(twist)
+    if(constrainBike(p,heading+delta+twist,traffic,this.hit)){
+      this.collide(this.hit,heading+delta+twist,delta/dt,0,this.bicycle?92:184,.34,this.grip)
+      if(this.impact||this.recoiling)this.braking=true
+    }
+    this.roll((p.x-x)*s+(p.z-z)*c,pedal)
+    return delta+twist
+  }
   follow(speed:number,turnRate:number,dt:number){
+    this.settle(dt,this.grip)
     this.braking=this.velocity-speed>dt*4
     this.velocity=speed
+    this.lateral=this.yawRate=0
     const target=clamp(Math.atan(turnRate*this.axle/Math.max(1.8,speed)),-.53,.53)
     this.steer=damp(this.steer,target,10,dt)
     this.lean=damp(this.lean,leanAngle(speed,turnRate),7.8,dt)
@@ -84,14 +106,28 @@ export class Rider {
 // Three overlapping discs keep both ends out of walls, while the centre
 // stays narrow enough for the footpaths that admit a scooter.
 const wheel={x:0,z:0}
-export function constrainBike(p:Point,heading:number,traffic:readonly Footprint[]){
+export function constrainBike(p:Point,heading:number,traffic:readonly Footprint[],hit?:Contact){
   const dx=Math.sin(heading),dz=Math.cos(heading)
-  for(const car of traffic)overlap(p,.407,car,true)
-  constrain(p,.407)
-  for(const u of [.571,-.568]){
+  let strongest=0
+  // The correction of each disc supplies the surface normal, including
+  // rounded wall ends. The front and rear wheels turn in opposite senses.
+  for(const u of [0,.571,-.568]){
+    const radius=u?.356:.407
     wheel.x=p.x+u*dx;wheel.z=p.z+u*dz
-    for(const car of traffic)overlap(wheel,.356,car,true)
-    constrain(wheel,.356)
-    p.x=wheel.x-u*dx;p.z=wheel.z-u*dz
+    let other:Footprint|undefined
+    for(const car of traffic)if(overlap(wheel,radius,car,true))other=car
+    const x=wheel.x,z=wheel.z
+    constrain(wheel,radius)
+    const rx=wheel.x-u*dx-p.x,rz=wheel.z-u*dz-p.z
+    const d2=rx*rx+rz*rz
+    if(hit&&d2>strongest&&d2>1e-16){
+      strongest=d2
+      const depth=Math.sqrt(d2)
+      hit.nx=rx/depth;hit.nz=rz/depth
+      hit.arm=u*(hit.nx*dz-hit.nz*dx)
+      hit.other=wheel.x===x&&wheel.z===z?other:undefined
+    }
+    p.x+=rx;p.z+=rz
   }
+  return strongest>0
 }

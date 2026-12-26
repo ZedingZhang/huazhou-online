@@ -82,7 +82,7 @@ export class Sedan{
     car.rotation.set(-Math.atan(slope),heading,0,'YXZ')
     shade.position.set(p.x,height+.046,p.z)
     shade.rotation.set(-Math.PI/2+car.rotation.x,heading,0,'YXZ')
-    this.shell.rotation.set(m.pitch,0,m.roll)
+    this.shell.rotation.set(m.pitch+m.dip,0,m.roll+m.sway)
     this.wheel.rotation.z=m.steer*2.34
     // Steer the front wheels at different angles on the same turning circle.
     const curve=Math.tan(m.steer)/(sedan.front-sedan.rear)
@@ -95,7 +95,7 @@ export class Sedan{
     const red=tails.material as T.MeshBasicMaterial
     red.color.setRGB(m.braking?3.36:.696,.013,.004)
     this.stopLight.visible=!!driver&&m.braking
-    this.backup.visible=!!driver&&(m.reversing||m.velocity<-.01)
+    this.backup.visible=!!driver&&(m.reversing||m.velocity<-.01&&!m.braking)
     if(indicators){
       indicators.visible=!!driver&&Math.abs(m.steer)>.124&&t%.86<.412
       indicators.position.x=Math.sign(m.steer)*.814

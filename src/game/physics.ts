@@ -1,5 +1,5 @@
 import { AreaIndex, blockedWater, bounds, buildings, extent, inside, rectangle, type Line } from '../geo/city.ts'
-import type { Footprint } from './contact.ts'
+import { surface, type Contact, type Footprint } from './contact.ts'
 import { hill } from './sites.ts'
 import { clamp, type Point } from './math.ts'
 
@@ -82,19 +82,54 @@ export function constrain(p:Point,r=.34) {
     if(!moved)break
   }
 }
+// Recover the least-penetrating axis of the segment/rectangle test below.
+// An end post can touch the bumper even if the fence runs along the car.
+function edgeContact(hit:Contact,car:Footprint,a:number,b:number,c:number,d:number,dx:number,dz:number){
+  const w=car.width*.5,h=car.long*.5
+  const x=Math.max(Math.min(a,c),-Math.max(a,c))-w
+  const z=Math.max(Math.min(b,d),-Math.max(b,d))-h
+  let u=d-b,v=a-c
+  const len=Math.hypot(u,v),dot=a*d-b*c
+  const edge=len?(Math.abs(dot)-w*Math.abs(u)-h*Math.abs(v))/len:-Infinity
+  if(edge>=Math.max(x,z)){
+    const scale=(dot<0?1:-1)/len
+    u*=scale;v*=scale
+  }else if(x>z){u=a+c<0?1:-1;v=0}
+  else{u=0;v=b+d<0?1:-1}
+  const first=b*u-a*v,last=d*u-c*v
+  const depth=(a-c)*u+(b-d)*v
+  const lo=depth>.001?first:depth<-.001?last:Math.min(first,last)
+  const hi=Math.abs(depth)>.001?lo:Math.max(first,last)
+  surface(hit,car,u*dz+v*dx,v*dz-u*dx,lo,hi)
+}
+
 // A moving car needs the entire oriented rectangle clear, even at oblique
 // angles. Check the hull against each polygon edge in the vehicle frame.
 // This also handles a thin fence crossing the body with both ends outside it.
-export function roomFor({center,heading,width,long}:Footprint){
+export function roomFor(car:Footprint,hit?:Contact){
+  const {center,heading,width,long}=car
   const {x,z}=center,dx=Math.sin(heading),dz=Math.cos(heading),w=width*.5,h=long*.5
   const rx=Math.abs(dx)*h+Math.abs(dz)*w,rz=Math.abs(dz)*h+Math.abs(dx)*w
-  if(x-rx<bounds.west||x+rx>bounds.east||z-rz<bounds.north||z+rz>bounds.south)return false
+  if(x-rx<bounds.west||x+rx>bounds.east||z-rz<bounds.north||z+rz>bounds.south){
+    if(hit){
+      if(x-rx<bounds.west||x+rx>bounds.east)surface(hit,car,x-rx<bounds.west?1:-1,0)
+      else surface(hit,car,0,z-rz<bounds.north?1:-1)
+    }
+    return false
+  }
   // A half-car fits within the 1.85 m margin of the obstacle bins.
   const front=index.at(x+dx*h*.5,z+dz*h*.5),back=index.at(x-dx*h*.5,z-dz*h*.5)
   for(let pass=0;pass<(front===back?1:2);pass++)for(const o of pass?back:front){
     if(o.base>=1.55||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
     const p=o.p
-    if(inside(x,z,p))return false
+    if(inside(x,z,p)){
+      if(hit){
+        const depth=closest(center,o,0)
+        if(depth<0)surface(hit,car,edgeX/depth,edgeZ/depth)
+        else surface(hit,car,-dx,-dz)
+      }
+      return false
+    }
     const u=p[p.length-2]-x,v=p[p.length-1]-z
     let a=u*dz-v*dx,b=u*dx+v*dz
     for(let i=0;i<p.length;i+=2){
@@ -102,7 +137,10 @@ export function roomFor({center,heading,width,long}:Footprint){
       // A segment and a rectangle are disjoint on at least one of the
       // two body axes or on the normal of the segment.
       if(Math.min(a,c)<=w&&Math.max(a,c)>=-w&&Math.min(b,d)<=h&&Math.max(b,d)>=-h&&
-        Math.abs(a*d-b*c)<=w*Math.abs(d-b)+h*Math.abs(c-a))return false
+        Math.abs(a*d-b*c)<=w*Math.abs(d-b)+h*Math.abs(c-a)){
+        if(hit)edgeContact(hit,car,a,b,c,d,dx,dz)
+        return false
+      }
       a=c;b=d
     }
   }

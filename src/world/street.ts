@@ -5,7 +5,7 @@ import { shopBySign } from '../game/interiors.ts'
 import { interiors } from './interiors.ts'
 import { crate, marketStall } from './produce.ts'
 import { street,market,drum } from '../game/town.ts'
-import { rowLeft,rowRight,signHeights,utilityPoles,stackedChairs,streetProps,streetTrees } from '../game/layout.ts'
+import { rowLeft,rowRight,signHeights,utilityPoles,stackedChairs,streetBoards,streetProps,streetTrees } from '../game/layout.ts'
 import { randomGenerator } from '../game/math.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { shopUV,flatUV,names,civicUV } from './signs.ts'
@@ -232,12 +232,10 @@ export function zhongshan(world:World){
       }
     }
     overheadLines(w)
-    for(const s of [-1,1]){
-      w.base.cyl(s*5.26,1.754,-25.81,.052,3.51,0x798483)
-      w.sign('中山路',s*5.26,3.11,-25.81+s*.123,1.653,.596,s<0?Math.PI:0)
+    for(const {name,x,z,offset,y,w:width,h,r,top,color} of streetBoards){
+      w.base.cyl(x,top*.5,z,r,top,color)
+      w.sign(name,x,y,z+offset,width,h,offset<0?Math.PI:0)
     }
-    w.base.cyl(-5.05,1.915,24.6,.066,3.83,0x858c8d)
-    w.sign('文仙路',-5.05,3.47,24.471,1.84,.642,Math.PI)
   })
   w.flush(street.x,street.z,455,103)
   const m=new TownBuilder(world)

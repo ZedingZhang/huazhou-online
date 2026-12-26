@@ -17,6 +17,11 @@ export const rowLeft=[27,11,0,12,17,6,7,28]
 export const rowRight=[8,5,25,31,1,14,3,2]
 export const signHeights=[[3,4,5,4,4,6,5,5],[4,4,3,5,6,4,5,3]]
 export const utilityPoles=[[5.22,10.86],[5.25,-22.4],[-5.25,-3.9]] as const
+// The posts block wheels, but the elevated boards only obstruct the camera.
+export const streetBoards=[
+  ...[-1,1].map(s=>({name:'中山路',x:s*5.26,z:-25.81,offset:s*.123,y:3.11,w:1.653,h:.596,r:.052,top:3.51,color:0x798483})),
+  {name:'文仙路',x:-5.05,z:24.6,offset:-.129,y:3.47,w:1.84,h:.642,r:.066,top:3.83,color:0x858c8d},
+]
 export const streetProps:[string,number,number,number,number,number,number,number?,number?][]=[
   // local x,z, heading, width, depth, height, optional scale and tint
   ['motor-scooter',-5.57,1.4,1.07,.76,1.82,1.23],
@@ -128,6 +133,11 @@ export function layout(){
   for(const s of [-1,1]){
     const p=local(drum,drum.a,s*1.66,0)
     overhang(p.x,p.z,.57,drumIsland.depth*2,3.14,3.76,drum.a)
+  }
+  for(const {x,z,offset,y,w,h,r,top} of streetBoards){
+    rotated(street,street.a,x,z,r*2,r*2,top,'prop')
+    const p=onStreet(x,z+offset-Math.sign(offset)*.055)
+    overhang(p.x,p.z,w+.045,.11,y-h*.5-.023,y+h*.5+.023,street.a)
   }
   for(const [,x,z,a,w,d,h] of streetProps){
     const p=onStreet(x,z);prop(p.x,p.z,w,d,h,a+street.a)

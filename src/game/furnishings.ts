@@ -1,6 +1,6 @@
 import { along, local, nearestRoad, streets } from '../geo/city.ts'
 import { type Point, distance, randomGenerator } from './math.ts'
-import { isClear, prop } from './physics.ts'
+import { isClear, overhang, prop } from './physics.ts'
 import { byPath } from './riverside.ts'
 import { onAvenue } from './jucheng.ts'
 import { street, drum, places, cats, type Place, approach, hotel, civicSquare, orchard, pagoda } from './town.ts'
@@ -76,7 +76,8 @@ export function furnish(){
       for(const side of one?[-1]:[-1,1]){
         const p=local({x,z},a,side*(width+1.051),0)
         if(exclude(p)||!free(p,.753))continue
-        place('nameplate',p,a-side*Math.PI/2,1,117,.15,.15,3.08,0xffffff,road)
+        place('nameplate',p,a-side*Math.PI/2,1,117,.15,.15,3.14,0xffffff,road)
+        overhang(p.x,p.z,2.103,.173,2.528,3.166,a-side*Math.PI/2)
         break
       }
     })
