@@ -105,9 +105,10 @@ function build(world:World,id:string,i:number):Vehicle{
     if(child.name!=='coating')continue
     child.material=child.material.clone()
     roadFinish(child.material,false)
-    if(!bus&&!van){
-      if(i!==5){child.material.color.setHex(tint[i]);child.material.map=null}
-    }else if(van)child.material.color.setHex(i%2===1?0x737e87:0xadada9)
+    // Moving and parked sedans share the neutralised, textured panels.
+    // Removing the map would expose the colour correction on its own.
+    if(van)child.material.color.setHex(i%2===1?0x737e87:0xadada9)
+    else if(!bus)child.material.color.setHex(tint[i])
   }
   const face=bus?.813:van?.926:.759
   const headlamp=bike?new T.Vector3(0,1.101,.376):
