@@ -1,0 +1,90 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
+import { packFamily } from '../scripts/city-assets.mjs'
+import { AssetError, loadBatches } from '../src/world/delivery.ts'
+
+test('all city models and textures survive packing and concurrent unpacking byte for byte',async t=>{
+  const dir=new URL('../src/assets/city/',import.meta.url)
+  const files=readdirSync(dir).filter(n=>/\.(glb|webp)$/.test(n)).map(name=>({
+    name,data:readFileSync(new URL(name,dir)),
+  }))
+  const groups=['glb','webp'].flatMap(ext=>{
+    const list=files.filter(f=>f.name.endsWith('.'+ext)&&f.name!=='cuisine.webp')
+    const packs=packFamily(list)
+    assert.deepEqual(packFamily(list.reverse()).map(p=>p.files),packs.map(p=>p.files))
+    return packs
+  })
+  const sheet=files.find(f=>f.name==='cuisine.webp')
+  groups.push({source:sheet.data,files:[[sheet.name,sheet.data.length]]})
+  assert.ok(groups.length<=10)
+  const batches=groups.map(({files,gzip},i)=>({url:String(i),files,gzip}))
+  const rawBytes=files.reduce((sum,file)=>sum+file.data.length,0)
+  assert.ok(groups.reduce((sum,pack)=>sum+pack.source.length,0)<rawBytes*.9)
+  const loaded=new Map(),ticks=[]
+  t.mock.method(globalThis,'fetch',async url=>new Response(groups[Number(url)].source))
+  await loadBatches(batches,async(name,data)=>loaded.set(name,Buffer.from(data)),(n,total)=>ticks.push([n,total]))
+  assert.deepEqual(ticks,files.map((_,i)=>[i+1,files.length]))
+  assert.equal(loaded.size,files.length)
+  for(const {name,data} of files)assert.ok(data.equals(loaded.get(name)),name)
+})
+
+test('models also decode when the native gzip stream is unavailable',async t=>{
+  const pack=packFamily([{name:'test.glb',data:Buffer.from('city')}])[0]
+  const stream=globalThis.DecompressionStream
+  globalThis.DecompressionStream=undefined
+  t.after(()=>{globalThis.DecompressionStream=stream})
+  const url='data:application/octet-stream;base64,'+Buffer.from(pack.source).toString('base64')
+  let text=''
+  await loadBatches([{url,files:pack.files,gzip:true}],async(_,data)=>{text=Buffer.from(data).toString()},()=>{})
+  assert.equal(text,'city')
+})
+
+test('a transient error and truncated reply retry only the affected group',async t=>{
+  const attempts={one:[],two:[]},loaded=[]
+  t.mock.method(globalThis,'fetch',async(url,{cache})=>{
+    const n=attempts[url].push(cache)
+    if(url==='one'&&n===1)return new Response(null,{status:503})
+    if(url==='one'&&n===2)return new Response('a')
+    return new Response(url==='one'?'abc':'d')
+  })
+  await loadBatches([{url:'one',files:[['a',1],['bc',2]]},{url:'two',files:[['d',1]]}],
+    async(name,data)=>loaded.push([name,Buffer.from(data).toString()]),()=>{})
+  assert.deepEqual(attempts,{one:['default','reload','reload'],two:['default']})
+  assert.deepEqual(loaded.sort(),[['a','a'],['bc','bc'],['d','d']])
+})
+
+test('a permanent error stops waiting workers and late image decoding cannot mask the failure',async t=>{
+  let calls=0,ticks=0,release,ready,aborted=false
+  const pending=new Promise(resolve=>release=resolve)
+  const started=new Promise(resolve=>ready=resolve)
+  t.mock.method(globalThis,'fetch',async (url,{signal})=>{
+    calls++
+    if(url==='delayed')return new Response('a')
+    if(url==='missing'){await started;return new Response(null,{status:404})}
+    return new Promise((_,reject)=>signal.addEventListener('abort',()=>{
+      aborted=true
+      reject(new Error('cancelled'))
+    }))
+  })
+  const batches=['delayed','missing','pending'].map(url=>({url,files:[[url,1]]}))
+  await assert.rejects(loadBatches(batches,async()=>{ready();await pending},()=>ticks++),/HTTP 404/)
+  release()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(ticks,0)
+  assert.equal(calls,3)
+  assert.ok(aborted)
+})
+
+test('inlined assets have no length table and decoder failures identify the file without downloading it again',async()=>{
+  const inline=[{url:'data:application/octet-stream;base64,YWJj',files:[['tree.glb',0]]}]
+  let decoded=0
+  await assert.rejects(loadBatches(inline,async(name,bytes)=>{
+    assert.equal(name,'tree.glb')
+    assert.equal(Buffer.from(bytes).toString(),'abc')
+    decoded++
+    throw new Error('invalid geometry')
+  },()=>assert.fail('failed decode cannot count as progress')),error=>
+    error instanceof AssetError&&error.message.includes('tree.glb')&&error.cause.message==='invalid geometry')
+  assert.equal(decoded,1)
+})

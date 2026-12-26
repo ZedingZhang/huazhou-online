@@ -14,12 +14,29 @@
     #boot i{width:230px;height:2px;background:#ffffff23;margin:28px 0 15px}
     #boot i:before{content:"";display:block;width:var(--loaded,3%);height:100%;background:#e4ca93;transition:width .17s}
     #boot small{font-size:10px;letter-spacing:.36em;color:#e4ca93;margin:0 0 13px}
+    #boot button{display:none;font:500 14px system-ui,sans-serif;margin-top:22px;color:#1c2c30;background:#e4ca93;padding:10px 25px;border:none;border-radius:5px;pointer-events:auto;cursor:pointer}
+    #boot.failed button,.missing #boot button{display:block}
+    #boot em,.missing #boot span{display:none}
+    .missing #boot em{display:block;max-width:85vw;font:14px system-ui,sans-serif;color:#c4cecd}
+    #boot.failed i,.missing #boot i{visibility:hidden}
   </style>
+  <script>
+    // Show a recovery action even if the entry module never runs.
+    addEventListener('error',function(event){
+      const el=event.target
+      if((el instanceof HTMLScriptElement&&el.src)||(el instanceof HTMLLinkElement&&el.rel==='stylesheet'))
+        document.documentElement.classList.add('missing')
+    },true)
+  </script>
 </head>
 <body>
   <canvas id="scene" aria-label="化州漫游，第三人称城市模拟游戏"></canvas>
   <div id="ui"></div>
-  <div id="boot"><small>GUANGDONG · HUAZHOU</small><b>化州漫游</b><i></i><span>正在加载化州城区</span></div>
+  <div id="boot"><small>GUANGDONG · HUAZHOU</small><b>化州漫游</b><i></i>
+    <span role="status">正在加载化州城区</span>
+    <em role="alert">游戏文件加载失败，请检查网络后重试。</em>
+    <button type="button" onclick="location.reload()">重新加载</button>
+  </div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

@@ -2,6 +2,8 @@ import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
+import catalog from './catalog.ts'
+import { loadBatches } from './delivery.ts'
 import { atlasBudget } from './textureBudget.ts'
 import { breeze } from './wind.ts'
 import { distantMesh } from './detail.ts'
@@ -9,8 +11,6 @@ import { roadFinish } from './reflections.ts'
 import { AreaIndex } from '../geo/city.ts'
 import type { Point } from '../game/math.ts'
 
-const modelURLs=import.meta.glob<string>('../assets/city/*.glb',{query:'?url',import:'default',eager:true})
-const textureURLs=import.meta.glob<string>('../assets/city/*.webp',{query:'?url',import:'default',eager:true})
 const maps=new Map<string,T.Texture>()
 const rigs=new Map<string,GLTF>()
 export const texture=(name:string)=>maps.get(name)!
@@ -124,12 +124,10 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(loaded:number
   await MeshoptSimplifier.ready
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const images=new T.TextureLoader()
-  async function atlas(url:string,name:string){
+  async function atlas(data:ArrayBuffer,name:string){
+    const blob=new Blob([data],{type:'image/webp'})
     if(typeof createImageBitmap==='function'){
       try{
-        const response=await fetch(url)
-        if(!response.ok)throw new Error('HTTP '+response.status)
-        const blob=await response.blob()
         // Keep portraits, store displays and the sky a little sharper.
         const width=name.endsWith('normal')||name==='japanese_camphor_bark'?512:
           ['cuisine','shops','faces','civic','day','sunset','night'].includes(name)?1024:768
@@ -147,37 +145,29 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(loaded:number
         // bitmap resizing. Keep the original artwork on those browsers.
       }
     }
-    return images.loadAsync(url)
+    const url=URL.createObjectURL(blob)
+    try{return await images.loadAsync(url)}
+    finally{URL.revokeObjectURL(url)}
   }
-  const total=Object.keys(modelURLs).length+Object.keys(textureURLs).length
-  let count=0
-  const key=(p:string)=>p.split('/').pop()!.split('.')[0]
-  const jobs=[
-    ...Object.entries(modelURLs).map(([file,url])=>async()=>{
-      const asset=await loader.loadAsync(url),name=key(file)
+  await loadBatches(catalog,async(file,data)=>{
+    const name=file.slice(0,file.lastIndexOf('.'))
+    if(file.endsWith('.glb')){
+      const asset=await loader.parseAsync(data,'')
       if(asset.animations.some(a=>a.name==='walk'))rigs.set(name,asset)
       else{
         if(name==='motor-scooter')rigs.set(name,asset)
         objects.set(name,bake(asset,name))
       }
-    }),
-    ...Object.entries(textureURLs).map(([file,url])=>async()=>{
-      const name=key(file),t=await atlas(url,name)
+    }else{
+      const t=await atlas(data,name)
       t.anisotropy=8
       if(!name.endsWith('normal'))t.colorSpace=T.SRGBColorSpace
       if(!['cuisine','shops'].includes(name))t.wrapS=T.RepeatWrapping
       if(!['cuisine','shops','day','sunset','night'].includes(name))t.wrapT=T.RepeatWrapping
       maps.set(name,t)
       renderer.initTexture(t)
-    }),
-  ]
-  async function worker(){
-    while(jobs.length){
-      const job=jobs.shift()!
-      await job();onProgress(++count,total)
     }
-  }
-  await Promise.all(Array.from({length:5},worker))
+  },onProgress)
   for(const o of objects.get('plane-tree')!.children){
     if(o instanceof T.Mesh&&o.material.alphaTest===0)o.material.map=texture('japanese_camphor_bark')
   }

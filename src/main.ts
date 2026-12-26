@@ -11,6 +11,7 @@ import { StreetProbe } from './world/reflections.ts'
 import { Film } from './world/film.ts'
 import { atlasBudget, smallAtlases } from './world/textureBudget.ts'
 import { preload } from './world/assets.ts'
+import { AssetError } from './world/delivery.ts'
 import { buildTown } from './world/townscape.ts'
 import { bridgeTime } from './world/bridges.ts'
 import { Fountain } from './world/fountain.ts'
@@ -38,6 +39,7 @@ async function stage(label:string,percent:number){
   await new Promise<void>(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
 }
 async function start(){
+  if(document.documentElement.classList.contains('missing'))return
   const canvas=el<HTMLCanvasElement>('scene')
   const renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
@@ -48,10 +50,10 @@ async function start(){
     (matchMedia('(pointer:coarse)').matches&&Math.min(innerWidth,innerHeight)<=700)
   const compact=()=>renderer.capabilities.maxTextureSize<4096||smallAtlases(s.quality,limited)
   atlasBudget.step(compact())
-  await Promise.all([
-    document.fonts.load('28px Ink','化州').catch(()=>{}),
-    preload(renderer,(n,total)=>progress('正在加载化州城区',Math.floor(n/total*48))),
-  ])
+  const ink=document.fonts.load('28px Ink','化州').catch(()=>{})
+  await preload(renderer,(n,total)=>progress('正在加载化州城区',Math.floor(n/total*48)))
+  // A delayed calligraphy font should not keep a loaded city behind the title.
+  await Promise.race([ink,new Promise(resolve=>setTimeout(resolve,1600))])
   await stage('整理道路与建筑轮廓',49)
   const scene=new T.Scene()
   const film=new Film()
@@ -180,6 +182,11 @@ async function start(){
   renderer.setAnimationLoop(loop)
 }
 start().catch(error=>{
-  boot.querySelector('span')!.textContent='启动失败，请使用支持 WebGL 2 的浏览器。'+(error instanceof Error?error.message:String(error))
+  boot.classList.add('failed')
+  const offline=location.protocol==='file:'
+  status.textContent=error instanceof AssetError?
+    (offline?'城区资源读取失败，请重新解压离线包。':'城区资源加载失败，请检查网络后重试。'):
+    error instanceof Error&&/webgl|context creation/i.test(error.message)?
+      '无法启动 3D 画面，请使用支持 WebGL 2 的浏览器。':'街区启动失败，请重新加载。'
   console.error(error)
 })
