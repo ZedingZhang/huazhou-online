@@ -67,16 +67,18 @@ function indices(value:unknown,count:number){
   if(!Array.isArray(value))return []
   return Array.from(new Set<number>(value.filter(k=>Number.isInteger(k)&&k>=0&&k<count)))
 }
-export function readState(raw:string|null):Progress{
-  if(!raw)return fresh()
+function decodeState(raw:string|null,partial=false){
+  if(!raw)return undefined
   try{
     const source=JSON.parse(raw)
-    if(!source||typeof source!=='object')return fresh()
-    const s:Progress={...fresh(),...source}
+    if(!source||typeof source!=='object')return undefined
+    const {albumId,...game}=source
+    if(partial&&(!game.position||game.day===undefined||game.minutes===undefined||game.stage===undefined))return undefined
+    const s:Progress={...fresh(),...game}
     const ints=[s.day,s.stage,s.orders,s.outfit,s.fruit,s.coins,s.recipe]
-    if(!ints.every(n=>Number.isSafeInteger(n)&&n>=0)||s.stage>story.length||s.day<1||s.recipe>=menu.length)return fresh()
+    if(!ints.every(n=>Number.isSafeInteger(n)&&n>=0)||s.stage>story.length||s.day<1||s.recipe>=menu.length)return undefined
     const numbers=[s.minutes,s.heading,s.yaw,s.energy,s.boost,s.position.x,s.position.z,s.totalMeters]
-    if(!numbers.every(Number.isFinite)||s.minutes<0||s.minutes>=1440)return fresh()
+    if(!numbers.every(Number.isFinite)||s.minutes<0||s.minutes>=1440)return undefined
     if(s.position.x<bounds.west||s.position.x>bounds.east||s.position.z<bounds.north||s.position.z>bounds.south)s.position={...home}
     if(!allPlaces.includes(s.pin as Place))s.pin=null
     const dest=s.waypoint
@@ -104,20 +106,69 @@ export function readState(raw:string|null):Progress{
       &&typeof pic.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(pic.time))
     if(!validWeather(s.weather))s.weather='auto'
     if(!['auto','high','low'].includes(s.quality))s.quality='auto'
-    return s
-  }catch{return fresh()}
+    return {state:s,albumId:typeof albumId==='string'?albumId:undefined}
+  }catch{return undefined}
 }
+export function readState(raw:string|null):Progress{
+  return decodeState(raw)?.state??fresh()
+}
+
+// A full save is always independently readable, including by old builds.
+// While the album is unchanged, checkpoint movement, settings and quests
+// without repeatedly serializing megabytes of JPEGs on the render thread.
+export const checkpoint=slot+'-progress'
+let album:{id:string,photos:Photo[]}|undefined
+function recordAlbum(id:string,photos:Photo[]){
+  return {id,photos:photos.map(pic=>({...pic}))}
+}
+function matches(photos:Photo[],previous:Photo[]){
+  return photos.length===previous.length&&photos.every(({day,time,place,data},i)=>{
+    const old=previous[i]
+    return old.day===day&&old.time===time&&old.place===place&&old.data===data
+  })
+}
+if(typeof window!=='undefined')window.addEventListener('storage',e=>{
+  if(e.key===slot||e.key===null)album=undefined
+})
+
 export function load(){
+  album=undefined
   try {
     const raw=localStorage.getItem(slot)
-    if(raw)return readState(raw)
-    const old=readState(localStorage.getItem('hz-walk-v1'))
-    return {...old,position:{...home},heading:Math.PI+.303,yaw:-.303,pin:null,waypoint:null}
+    if(!raw){
+      const old=readState(localStorage.getItem('hz-walk-v1'))
+      return {...old,position:{...home},heading:Math.PI+.303,yaw:-.303,pin:null,waypoint:null}
+    }
+    const base=decodeState(raw)
+    if(!base)return fresh()
+    const {state,albumId}=base
+    if(albumId&&state.photos.length){
+      album=recordAlbum(albumId,state.photos)
+      try{
+        const recent=decodeState(localStorage.getItem(checkpoint),true)
+        if(recent?.albumId===albumId)return {...recent.state,photos:state.photos}
+      }catch{ /* The last full save still has the album and progress. */ }
+    }
+    return state
   }catch{return fresh()}
 }
-export function save(s:Progress) {
-  try {localStorage.setItem(slot,JSON.stringify(s));return true}
-  catch {return false}
+export function save(s:Progress){
+  const photos=s.photos
+  if(album&&matches(photos,album.photos)){
+    try{
+      localStorage.setItem(checkpoint,JSON.stringify({...s,photos:[],albumId:album.id}))
+      return true
+    }catch{ /* A browser at quota may still allow replacing the full save. */ }
+  }
+  const id=photos.length?Date.now().toString(36)+'-'+Math.random().toString(36).slice(2):undefined
+  try{
+    localStorage.setItem(slot,JSON.stringify(id?{...s,albumId:id}:s))
+  }catch{return false}
+  // Commit the new snapshot first. A stale checkpoint from a failed
+  // cleanup, another tab or an interrupted write cannot apply to this ID.
+  if(album)try{localStorage.removeItem(checkpoint)}catch{ /* optional */ }
+  album=id?recordAlbum(id,photos):undefined
+  return true
 }
 export function clockText(minutes:number) {
   return [Math.floor(minutes/60)%24,Math.floor(minutes%60)].map(k=>String(k).padStart(2,'0')).join(':')

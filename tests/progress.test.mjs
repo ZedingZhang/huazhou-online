@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  fresh, save, load, slot, readState, story, storyStep, goal, arrive, stamped, harvest, sell, tradeFruit,
+  fresh, save, load, slot, checkpoint, readState, story, storyStep, goal, arrive, stamped, harvest, sell, tradeFruit,
   eat, cook, giveBowl, menu, deliver, deliveries, passTime, sleepUntil, clockText, fishingScore, catchFish,
   feast, changeOutfit, nearby,
 } from '../src/game/progress.ts'
@@ -239,4 +239,71 @@ test('camera relighting is temporary and only the photograph records the chosen 
   assert.equal(s.photos[0].place,places.school.name+'航拍')
   assert.deepEqual(readState(JSON.stringify(s)).photos,s.photos)
   assert.deepEqual({...s,photos:[]},before)
+})
+
+function browserStore(t){
+  const original=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  const data=new Map()
+  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:storage})
+  t.after(()=>{
+    if(original)Object.defineProperty(globalThis,'localStorage',original)
+    else delete globalThis.localStorage
+  })
+  return {storage,data}
+}
+
+test('a legacy album checkpoints progress without rewriting its photos or losing a new shot',t=>{
+  const {data}=browserStore(t)
+  const old=fresh()
+  old.photos=[{place:'中山路',time:'09:01',day:1,data:'data:image/jpeg;base64,'+'A'.repeat(250000)}]
+  data.set(slot,JSON.stringify(old))
+  const s=load()
+  assert.deepEqual(s,old)
+  assert.ok(save(s))
+  const full=data.get(slot)
+  assert.ok(full.length>250000)
+  s.position.x+=9;s.quality='low';s.coins=312;s.stage=2;s.weather='after'
+  assert.ok(save(s))
+  assert.equal(data.get(slot),full)
+  const snapshot=data.get(checkpoint)
+  assert.ok(snapshot.length<1000&&!snapshot.includes('jpeg'))
+  assert.deepEqual(load(),s)
+  s.photos.unshift({place:'鉴江',time:'19:43',day:1,data:'data:image/jpeg;base64,MTIz'})
+  s.coins=96
+  assert.ok(save(s))
+  assert.ok(!data.has(checkpoint))
+  data.set(checkpoint,snapshot)
+  assert.deepEqual(load(),s)
+  s.photos[0].time='19:44'
+  assert.ok(save(s))
+  assert.deepEqual(load(),s)
+  assert.ok(save(fresh()))
+  assert.deepEqual(load(),fresh())
+  assert.equal(data.size,1)
+})
+
+test('quota failures and broken checkpoints keep the complete last committed game',t=>{
+  const {data,storage}=browserStore(t)
+  const s=fresh()
+  s.coins=900;s.photos=[{place:'文光塔',time:'11:22',day:1,data:'data:image/jpeg;base64,YWJj'}]
+  assert.ok(save(s))
+  const {albumId}=JSON.parse(data.get(slot))
+  for(const bad of ['broken',JSON.stringify({albumId}),JSON.stringify({...s,albumId,minutes:1440})]){
+    data.set(checkpoint,bad)
+    assert.deepEqual(load(),s)
+  }
+  storage.setItem=(k,v)=>{
+    if(k===checkpoint)throw Error('quota')
+    data.set(k,v)
+  }
+  storage.removeItem=()=>{throw Error('interrupted')}
+  s.coins=92
+  assert.ok(save(s))
+  assert.deepEqual(load(),s)
+  const before=structuredClone(s)
+  storage.setItem=()=>{throw Error('quota')}
+  s.coins=12
+  assert.equal(save(s),false)
+  assert.deepEqual(load(),before)
 })
