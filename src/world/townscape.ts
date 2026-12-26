@@ -46,7 +46,7 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,stage:(la
       districts.update(p,high,q)
       drains.update(p,high)
       world.update(p,night,q,high)
-      plants.update(p,night,picked,high)
+      plants.update(p,night,picked,high,q)
     }
   }
 }

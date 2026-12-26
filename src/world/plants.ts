@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { Grass } from './grass.ts'
 import { conditions, seconds } from './air.ts'
 import { type Point, distance, randomGenerator } from '../game/math.ts'
 import { orchard, trees } from '../game/town.ts'
@@ -8,29 +9,31 @@ import { TownBuilder, type World } from './builder.ts'
 import { orchardStand,soil } from './produce.ts'
 import { part } from './geometry.ts'
 
-type Impostor={name:string,mesh:T.InstancedMesh<T.PlaneGeometry,T.MeshBasicMaterial>,scale:number,dy:number}
+type Impostor={name:string,mesh:T.InstancedMesh<T.PlaneGeometry,T.MeshBasicMaterial>,scale:number,centre:T.Vector3}
 function distantTree(renderer:T.WebGLRenderer,name:string):Impostor{
   const s=new T.Scene(),tree=model(name)
   const bounds=new T.Box3().setFromObject(tree),dims=bounds.getSize(new T.Vector3())
   const centre=bounds.getCenter(new T.Vector3())
   const half=Math.max(dims.x,dims.y,dims.z)*.547
   const eye=new T.OrthographicCamera(-half,half,half,-half,.1,130)
-  // Render the same botanical model at four elevations. A single side
-  // view becomes a thin line when looking almost straight down.
+  // Four side views, three angled ones and two overhead. Nearby models
+  // and distant cards now share scale, orientation and canopy offset.
   const sun=new T.DirectionalLight(0xfff7e4,2.52)
   sun.position.set(8,14,5)
   s.add(tree,sun,new T.HemisphereLight(0xe0f0ff,0xffeecc,2.03))
-  const px=320
-  const target=new T.WebGLRenderTarget(px*2,px*2,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  const px=248
+  const target=new T.WebGLRenderTarget(px*3,px*3,{generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   const prev=renderer.getRenderTarget(),old=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
   renderer.setClearColor(0,0)
   target.scissorTest=true
-  for(let i=0;i<4;i++){
-    const a=i*Math.PI/6
-    eye.position.set(centre.x,centre.y+61*Math.sin(a),centre.z+61*Math.cos(a))
-    eye.up.set(0,Math.cos(a),-Math.sin(a))
+  for(let i=0;i<9;i++){
+    const a=i<4?0:i<7?Math.PI/6:Math.PI/2.41
+    const az=i<4?i*Math.PI*.5:i<7?(i-4)*Math.PI*2/3:(i-7)*Math.PI
+    const x=Math.sin(az),z=Math.cos(az)
+    eye.position.set(x*Math.cos(a),Math.sin(a),z*Math.cos(a)).multiplyScalar(61).add(centre)
+    eye.up.set(-x*Math.sin(a),Math.cos(a),-z*Math.sin(a))
     eye.lookAt(centre)
-    target.viewport.set(i%2*px,Math.floor(i/2)*px,px,px)
+    target.viewport.set(i%3*px,Math.floor(i/3)*px,px,px)
     target.scissor.copy(target.viewport)
     renderer.setRenderTarget(target)
     renderer.render(s,eye)
@@ -45,11 +48,14 @@ function distantTree(renderer:T.WebGLRenderer,name:string):Impostor{
       vec3 eyeDir=normalize(cameraPosition-root);
       vec3 tangent=normalize(vec3(eyeDir.z+.0001,0.,-eyeDir.x));
       vec3 upright=normalize(cross(eyeDir,tangent));
-      float elevation=floor(clamp(asin(clamp(eyeDir.y,0.,1.))*1.909859+.5,0.,3.));
-      vMapUv=(vMapUv+vec2(mod(elevation,2.),floor(elevation*.5)))*.5;
-      vec3 point=root+(tangent*position.x+upright*position.y)*instanceMatrix[0].x;
+      float width=length(instanceMatrix[0].xyz);
+      float az=atan(dot(eyeDir,instanceMatrix[0].xyz),dot(eyeDir,instanceMatrix[2].xyz)+.00001)*.159154943;
+      float count=eyeDir.y<.259?4.:(eyeDir.y<.798?3.:2.);
+      float slot=mod(floor(az*count+.5),count)+(count>3.?0.:(count>2.?4.:7.));
+      vMapUv=(vMapUv+vec2(mod(slot,3.),floor(slot/3.)))/3.;
+      vec3 point=root+(tangent*position.x+upright*position.y)*width;
       float phase=gameTime*1.31+.131*root.x+.072*root.z;
-      point.xz+=vec2(1.,-.374)*sin(phase+.73)*.012*instanceMatrix[0].x*(.5+position.y)*weather.w;
+      point.xz+=vec2(1.,-.374)*sin(phase+.73)*.012*width*(.5+position.y)*weather.w;
       vec4 mvPosition=modelViewMatrix*vec4(point,1.);
       gl_Position=projectionMatrix*mvPosition;
     `)
@@ -62,15 +68,18 @@ function distantTree(renderer:T.WebGLRenderer,name:string):Impostor{
   }
   const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),material,3600)
   mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-  return {name,mesh,scale:half*2,dy:centre.y}
+  mesh.name='canopy-'+name
+  return {name,mesh,scale:half*2,centre}
 }
 
 export class Plants{
+  private grass:Grass
   private lod:Impostor[]
   private props:Props
   private fruit:T.Mesh[]=[]
   private revision=-1
   constructor(world:World,renderer:T.WebGLRenderer){
+    this.grass=new Grass(world.scene)
     this.props=world.props
     const rnd=randomGenerator(96043)
     greenery((...args)=>world.props.add(...args))
@@ -103,28 +112,36 @@ export class Plants{
     })
     w.flush(orchard.x,orchard.z,360)
   }
-  update(p:Point,night:number,picked:number[],high:boolean){
+  update(p:Point,night:number,picked:number[],high:boolean,q:number){
+    this.grass.update(p,high,q)
     this.fruit.forEach((f,i)=>f.visible=distance(p,trees[i])<44&&!picked.includes(i))
     for(const {mesh} of this.lod)mesh.material.color.setRGB(1-night*.885,1-night*.851,1-night*.765).multiplyScalar(1-.343*conditions.value.x)
     if(this.revision===this.props.revision)return
     this.revision=this.props.revision
-    const mat=new T.Matrix4()
+    const mat=new T.Matrix4(),size=new T.Vector3(),pivot=new T.Vector3()
     const limit=high?722:422
-    for(const {name,mesh,scale,dy} of this.lod){
+    for(const {name,mesh,scale,centre} of this.lod){
+      size.setScalar(scale)
       let n=0
       const far=this.props.placements(name)?.within(p.x,p.z,limit)??[]
       for(const it of far){
         const x=p.x-it.x,z=p.z-it.z
         if(n>=3600||x*x+z*z>limit*limit||this.props.active.has(it))continue
-        const k=Math.sqrt(it.mat.elements[0]**2+it.mat.elements[2]**2)
-        mat.makeScale(k*scale,k*scale,k*scale).setPosition(it.x,it.y+dy*k,it.z)
+        pivot.copy(centre).applyMatrix4(it.mat)
+        mat.copy(it.mat).scale(size).setPosition(pivot)
         mesh.setMatrixAt(n,mat)
         mesh.setColorAt(n,it.tint)
         n++
       }
       mesh.count=n;mesh.visible=n>0
+      mesh.instanceMatrix.clearUpdateRanges()
+      mesh.instanceMatrix.addUpdateRange(0,n*16)
       mesh.instanceMatrix.needsUpdate=true
-      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+      if(mesh.instanceColor){
+        mesh.instanceColor.clearUpdateRanges()
+        mesh.instanceColor.addUpdateRange(0,n*3)
+        mesh.instanceColor.needsUpdate=true
+      }
     }
   }
 }

@@ -64,7 +64,7 @@ function bake(gltf:GLTF,name:string){
       if(/lamp_red|lens_red/.test(m.name))c.setHex(0xa6221c)
       if(/lamp_amber/.test(m.name))c.setHex(0xef9826)
       if(name==='traffic-signal-mast'&&m.name.startsWith('lamp_'))c.setHex(0x242929)
-      if(name==='plane-tree'&&m.name==='plane_bark_lod1')c.setHex(0xbda786)
+      if(name==='plane-tree'&&m.name==='plane_bark_lod1')c.setHex(0xb0b0a9)
       if(/chrome|alloy/.test(m.name))c.multiplyScalar(.75)
       if(vegetation)c.multiplyScalar(m.alphaTest?1.29:.87)
       chunk.rgb.push(c.r,c.g,c.b)
@@ -92,7 +92,23 @@ function bake(gltf:GLTF,name:string){
       m.roughness=chunk.glass?.103:.225
       roadFinish(m,chunk.glass)
     }
-    if(vegetation)breeze(m,chunk.cut)
+    if(vegetation){
+      if(chunk.cut){
+        // Darken sheltered leaves and vary the sun-exposed tips. Bake this
+        // once so the near mesh and the distant tree atlas stay in sync.
+        const {center,radius}=g.boundingSphere!
+        const colors=g.attributes.color
+        for(let i=0;i<colors.count;i++){
+          vec.fromBufferAttribute(g.attributes.position,i).sub(center).multiplyScalar(1/radius)
+          const light=T.MathUtils.clamp(.54+.729*vec.lengthSq()+.423*vec.y,.36,1.42)
+          const tone=.975+.17*Math.sin(vec.x*12+7*vec.z-vec.y*6.4)
+          const k=light*tone
+          colors.setXYZ(i,colors.getX(i)*k*(.853+.205*light),
+            colors.getY(i)*k,colors.getZ(i)*(.157+.914*k))
+        }
+      }
+      breeze(m,chunk.cut,!chunk.cut&&name==='plane-tree')
+    }
     if(m.map)m.map.anisotropy=4
     const object=new T.Mesh(g,m)
     if(!vegetation)distantMesh(g)
