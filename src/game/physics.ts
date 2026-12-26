@@ -41,6 +41,17 @@ function closest(p:Point,o:Obstacle,r:number){
   const d=Math.sqrt(best)
   return inside(x,z,a)?-d:d
 }
+// Share the collision bins with rain cover and the moving light texture.
+// Long obstacles span multiple bins and must only be painted once.
+export function obstaclesNear(p:Point,r:number){
+  return new Set(index.within(p.x,p.z,r))
+}
+export function sheltered(p:Point,y=1.68){
+  for(const o of index.at(p.x,p.z)){
+    if((o.kind==='wall'||o.kind==='ceiling')&&o.h>y&&inside(p.x,p.z,o.p))return true
+  }
+  return false
+}
 export function isClear(p:Point,r=.38) {
   if(p.x<bounds.west+r||p.x>bounds.east-r||p.z<bounds.north+r||p.z>bounds.south-r)return false
   for(const o of index.at(p.x,p.z))if(!o.base&&closest(p,o,r)<r)return false

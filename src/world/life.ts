@@ -179,7 +179,7 @@ export class Life {
       const a=d<7.5?Math.atan2(p.x-pos.x,p.z-pos.z):bearing
       person.root.rotation.y+=angleDiff(person.root.rotation.y,a)*clamp(5.77*dt)
       person.setDetail(eye,q)
-      person.animate(t,dt,{speed:0})
+      person.animate(t,dt,{speed:0,umbrella:true})
     }
     for(const w of this.walkers){
       const a=w.person
@@ -210,7 +210,7 @@ export class Life {
       const heading=s.heading+Math.asin(clamp(offset/(dt*w.v),-.87,.87))*w.forward
       a.root.rotation.y+=angleDiff(a.root.rotation.y,heading)*clamp(dt*5.41)
       a.setDetail(eye,q)
-      a.animate(t,dt,{speed:blocked?0:w.v})
+      a.animate(t,dt,{speed:blocked?0:w.v,umbrella:true})
     }
     this.traffic.update(p,t,dt,night,view,eye,q,riding)
     this.train.update(p,dt,night)

@@ -1,4 +1,8 @@
 import * as T from 'three'
+import { Weather } from './game/weather.ts'
+import { Rain } from './world/rain.ts'
+import { air } from './world/air.ts'
+import { RoadMirror } from './world/wet.ts'
 import { StreetProbe } from './world/reflections.ts'
 import { Film } from './world/film.ts'
 import { preload } from './world/assets.ts'
@@ -40,6 +44,9 @@ async function start(){
   const player=new Player(scene,s)
   player.traffic=life.traffic.nearby
   const camera=player.camera
+  const weather=new Weather()
+  const roadMirror=new RoadMirror()
+  const rain=new Rain(scene,camera)
   const hud=new Hud(s,player)
   const sound=new Soundscape(s)
   const panels=new Panels(s,player,hud,canvas,sound,life)
@@ -77,6 +84,8 @@ async function start(){
     renderer.info.reset()
     last=now;t+=dt
     panels.tick(t)
+    weather.update(s,dt)
+    player.rider.wetness=weather.wet
     if(!panels.paused){
       if(panels.started)passTime(s,dt*.76)
       if(controls.spin)player.rotate(controls.spin*dt*2.22,0)
@@ -98,8 +107,10 @@ async function start(){
     const airborne=player.view==='aerial'
     const around=airborne?player.aerial.target:s.position
     const high=airborne||player.view==='tower'
+    air(t,around,weather)
+    rain.update(camera,quality,airborne)
     sky.update(t,s.minutes/60,around,high,fountain.update(around,t,s.minutes),airborne)
-    sound.update(t,dt,sky.night,life.train.trip.proximity)
+    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.ride?player.speed:0,player.rider.braking)
     town.update(around,sky.night,quality,s.picked,high,t,s.minutes)
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
     if(!panels.paused)hud.render(t)
@@ -107,6 +118,7 @@ async function start(){
     bridgeTime.value=t
     if(!panels.covered&&!high)probe.update(renderer,scene,s.position,t,sky.night,quality)
     sky.reflect(renderer,scene,camera,t,quality)
+    roadMirror.update(renderer,scene,camera,t,quality===1&&!high&&!panels.covered)
     film.render(renderer,scene,camera,sky.night,quality===1)
     panels.afterRender()
     if(first){

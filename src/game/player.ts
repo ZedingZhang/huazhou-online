@@ -127,7 +127,8 @@ export class Player extends Motion {
     a.shadow.position.set(p.x,floor+.034,p.z)
     this.waving=Math.max(0,this.waving-dt)
     a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.ride,wave:this.waving>0,
-      steer:this.rider.steer,braking:this.rider.braking,land:clamp(this.shake/.067)})
+      steer:this.rider.steer,braking:this.rider.braking,land:clamp(this.shake/.067),
+      umbrella:this.view==='walk'||this.view==='photo'})
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
   }
   updateCamera(dt:number,instant=false){
@@ -180,7 +181,10 @@ export class Player extends Motion {
     const z=Math.cos(s.yaw)*Math.cos(this.pitch)
     const y=Math.sin(this.pitch)
     // On wide landmark views keep the player to the left of the sightline.
-    const side=this.shoulder*Math.min(1,this.sightseeing*2)*Math.min(cam.aspect,1)
+    // Keep the road visible beyond the canopy. Retain the framing for
+    // photos, and taper the offset on portrait screens and near walls.
+    const side=(this.shoulder*Math.min(1,this.sightseeing*2)+
+      (this.view==='walk'?this.actor.carryingUmbrella*.967:0))*Math.min(cam.aspect,1)
     const dx=side*Math.cos(s.yaw),dz=side*Math.sin(s.yaw)
     const rise=side*.443
     const fraction=cameraClearance(this.lead,focusY,x*d+dx,y*d+rise,z*d+dz)

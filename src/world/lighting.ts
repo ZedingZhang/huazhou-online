@@ -1,8 +1,9 @@
 import * as T from 'three'
+import { wetUniforms, wetLibrary, wetAsphalt } from './wet.ts'
 import { plans, roomVertex, roomFragment } from './indoorLight.ts'
 import { skyline,sunlight,bakeHeights,distantShadow } from './skyline.ts'
 import { texture } from './assets.ts'
-import { obstacles } from '../game/physics.ts'
+import { obstaclesNear } from '../game/physics.ts'
 import { type Point } from '../game/math.ts'
 
 const size=768, range=192
@@ -25,7 +26,7 @@ export function riderLight(p:Point,floor:number,heading:number,slope:number,brak
 
 // The light and ambient occlusion tile follows the camera. Red carries the
 // pools from real street and storefront lights. Green carries contact shadows.
-export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'interior'|'actor'='normal'){
+export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'='normal'){
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
@@ -59,6 +60,10 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       #include <project_vertex>
       streetPos=(modelMatrix*vec4(transformed,1.)).xyz;
     `)
+    if(lit==='road'){
+      Object.assign(s.uniforms,wetUniforms())
+      s.fragmentShader=wetLibrary+s.fragmentShader
+    }
     if(lit==='interior'){
       s.uniforms.plans=plans
       s.vertexShader='uniform vec4 plans[4];varying vec4 room;\n'+s.vertexShader.replace(
@@ -74,6 +79,7 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       outgoingLight*=1.-.64*info.g*(1.-smoothstep(.02,1.85,streetPos.y));
       float falloff=1.-smoothstep(1.55,8.,streetPos.y);
       outgoingLight+=info.r*vec3(.96,.621,.325)*dark*falloff*diffuseColor.rgb;
+      ${lit==='road'?wetAsphalt:''}
       if(headlight.w>0.){
         vec3 delta=streetPos-headlight.xyz;
         float f=dot(delta.xz,lampAim.xz);
@@ -178,7 +184,7 @@ export class Lights {
     ctx.setTransform(s,0,0,s,size/2-at.x*s,size/2-at.y*s)
     ctx.lineJoin='round'
     const minX=at.x-range*.51,maxX=at.x+range*.51,minZ=at.y-range*.51,maxZ=at.y+range*.51
-    for(const o of obstacles){
+    for(const o of obstaclesNear(p,range*.54)){
       if(o.kind==='water'||o.base>0||o.x2<minX||o.z2<minZ||o.x1>maxX||o.z1>maxZ)continue
       const p=o.p
       ctx.beginPath();ctx.moveTo(p[0],p[1])

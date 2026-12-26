@@ -32,6 +32,14 @@ button:disabled{opacity:.38;cursor:default}
 .settings-head svg{color:var(--pine)}
 .setting{width:100%;border-top:1px solid var(--line);text-align:left;gap:12px;min-height:50px}
 .setting b{font-weight:500}
+.weather-options,.weather-options>b,.weather-options>div{display:flex;align-items:center}
+.weather-options{min-height:53px;justify-content:space-between;border-top:1px solid var(--line);gap:6px}
+.weather-options b{font-weight:500;gap:12px;flex-shrink:0}
+.weather-options>div{background:#e9edeb;border-radius:7px;padding:3px}
+.weather-options button{border-radius:5px;min-width:clamp(35px,11vw,52px);min-height:32px;font-size:13px;color:#3c5555;transition:background .14s}
+.weather-options button:hover{background:#d8e1dd}
+.weather-options button[aria-pressed=true]{background:#35665e;color:#fff}
+@media(max-width:410px){.weather-options b{gap:5px}.weather-options b svg{display:none}.weather-options button{min-width:10.9vw;font-size:12px}}
 .setting span,.setting i{margin-left:auto}
 .setting span{color:var(--faint);font-size:14px}
 .setting i{width:38px;height:22px;background:#c6cbcc;border-radius:20px;position:relative}

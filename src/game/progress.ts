@@ -1,3 +1,4 @@
+import { validWeather, type WeatherMode } from './weather.ts'
 import { currentShop } from './interiors.ts'
 import { clamp, distance, type Point } from './math.ts'
 import { allPlaces, bounds, cats, home, places, stamps, trees, streetName, type Place } from './town.ts'
@@ -48,6 +49,7 @@ export type Progress = {
   yaw:number
   music:boolean
   sound:boolean
+  weather:WeatherMode
   quality:'auto'|'high'|'low'
   photos:Photo[]
   totalMeters:number
@@ -57,7 +59,7 @@ export function fresh():Progress{
   return {
     day:1,minutes:510,coins:26,energy:100,boost:0,fruit:0,caught:[0,0,0,0,0],
     visited:[],cats:[],picked:[],stage:0,orders:0,recipe:0,delivery:null,owned:[0],outfit:0,pin:null,waypoint:null,
-    position:{...home},heading:Math.PI+.303,yaw:-.303,music:true,sound:true,quality:'auto',photos:[],totalMeters:0,bonus:false,
+    position:{...home},heading:Math.PI+.303,yaw:-.303,music:true,sound:true,weather:'auto',quality:'auto',photos:[],totalMeters:0,bonus:false,
   }
 }
 
@@ -100,6 +102,7 @@ export function readState(raw:string|null):Progress{
     s.photos=s.photos.slice(0,6).filter(pic=>typeof pic?.data==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(pic.data)
       &&typeof pic.place==='string'&&/^[\u3400-\u9fff0-9]{1,24}$/.test(pic.place)&&Number.isSafeInteger(pic.day)&&pic.day>=1
       &&typeof pic.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(pic.time))
+    if(!validWeather(s.weather))s.weather='auto'
     if(!['auto','high','low'].includes(s.quality))s.quality='auto'
     return s
   }catch{return fresh()}

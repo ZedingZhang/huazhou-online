@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { skyIcon } from '../game/weather.ts'
 import { clockText, goal, nearby, type Progress } from '../game/progress.ts'
 import { distance, clamp } from '../game/math.ts'
 import { groundHeight, streetName } from '../game/town.ts'
@@ -18,7 +19,7 @@ export class Hud {
   private player:Player
   private popups:string[]=[]
   private toastTime=0
-  private night=false
+  private sky='sun'
   private project=new T.Vector3()
   private prevGold=-1
   private lastTick=-2
@@ -133,8 +134,13 @@ export class Hud {
     text('area',streetName(p))
     text('day','第 '+s.day+' 天')
     text('clock',clockText(s.minutes))
-    const night=s.minutes<370||s.minutes>1090
-    if(this.night!==night){this.night=night;el('sun').innerHTML=icon(night?'moon':'sun',17)}
+    const sky=skyIcon(s)
+    if(this.sky!==sky){
+      this.sky=sky
+      const slot=el('sun')
+      slot.innerHTML=icon(sky,17)
+      slot.className=sky
+    }
     if(this.prevGold!==s.coins) {
       text('cash',String(s.coins))
       if(this.prevGold>=0)el('wallet').animate([{scale:1},{scale:1.14},{scale:1}],{duration:360})

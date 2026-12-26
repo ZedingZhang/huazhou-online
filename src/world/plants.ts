@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { conditions, seconds } from './air.ts'
 import { type Point, distance, randomGenerator } from '../game/math.ts'
 import { orchard, trees } from '../game/town.ts'
 import { greenery } from '../game/greenery.ts'
@@ -38,7 +39,8 @@ function distantTree(renderer:T.WebGLRenderer,name:string):Impostor{
   const material=new T.MeshBasicMaterial({map:target.texture,alphaTest:.302,side:T.DoubleSide})
   material.customProgramCacheKey=()=> 'tree-atlas'
   material.onBeforeCompile=s=>{
-    s.vertexShader=s.vertexShader.replace('#include <project_vertex>',`
+    s.uniforms.weather=conditions;s.uniforms.gameTime=seconds
+    s.vertexShader='uniform vec4 weather;uniform float gameTime;\n'+s.vertexShader.replace('#include <project_vertex>',`
       vec3 root=instanceMatrix[3].xyz;
       vec3 eyeDir=normalize(cameraPosition-root);
       vec3 tangent=normalize(vec3(eyeDir.z+.0001,0.,-eyeDir.x));
@@ -46,6 +48,8 @@ function distantTree(renderer:T.WebGLRenderer,name:string):Impostor{
       float elevation=floor(clamp(asin(clamp(eyeDir.y,0.,1.))*1.909859+.5,0.,3.));
       vMapUv=(vMapUv+vec2(mod(elevation,2.),floor(elevation*.5)))*.5;
       vec3 point=root+(tangent*position.x+upright*position.y)*instanceMatrix[0].x;
+      float phase=gameTime*1.31+.131*root.x+.072*root.z;
+      point.xz+=vec2(1.,-.374)*sin(phase+.73)*.012*instanceMatrix[0].x*(.5+position.y)*weather.w;
       vec4 mvPosition=modelViewMatrix*vec4(point,1.);
       gl_Position=projectionMatrix*mvPosition;
     `)
@@ -101,7 +105,7 @@ export class Plants{
   }
   update(p:Point,night:number,picked:number[],high:boolean){
     this.fruit.forEach((f,i)=>f.visible=distance(p,trees[i])<44&&!picked.includes(i))
-    for(const {mesh} of this.lod)mesh.material.color.setRGB(1-night*.885,1-night*.851,1-night*.765)
+    for(const {mesh} of this.lod)mesh.material.color.setRGB(1-night*.885,1-night*.851,1-night*.765).multiplyScalar(1-.343*conditions.value.x)
     if(this.revision===this.props.revision)return
     this.revision=this.props.revision
     const mat=new T.Matrix4()

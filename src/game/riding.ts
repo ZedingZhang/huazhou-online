@@ -19,6 +19,7 @@ export class Rider {
   lean=0
   braking=false
   spin=0
+  wetness=0
   private reverseDelay=0
   private hold=0
 
@@ -44,12 +45,13 @@ export class Rider {
     const slowing=this.velocity*target<0||Math.abs(target)<Math.abs(this.velocity)-.1
     this.braking=brake||this.reverseDelay>0||slowing&&Math.abs(pedal)>.1
     const accel=this.braking?8.76:slowing||!pedal?4.65:backing?2.25:fast?4.96:3.83
+    const grip=1-clamp(this.wetness)*.186
     const uphill=clamp(9.81*grade,-2.4,2.4)*Math.sign(target-this.velocity)
-    this.velocity=approach(this.velocity,target,Math.max(.42,accel-uphill)*dt)
+    this.velocity=approach(this.velocity,target,Math.max(.42,accel*grip-uphill)*dt)
     const v=this.velocity
     // Full steering lock at parking speeds. Ease the bars back on faster
     // bends to keep the lateral acceleration within the grip of the tyres.
-    const maxAngle=Math.min(.584,Math.atan(7.12*wheelbase/(v*v+.01)))
+    const maxAngle=Math.min(.584,Math.atan(7.12*grip*wheelbase/(v*v+.01)))
     this.steer=clamp(damp(this.steer,lock*maxAngle,11.4,dt),-maxAngle,maxAngle)
     const turnRate=v*Math.tan(this.steer)/wheelbase
     this.lean=damp(this.lean,leanAngle(v,turnRate),7.8,dt)

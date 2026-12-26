@@ -11,17 +11,17 @@ import { makeSigns,signUV } from './signs.ts'
 import { type Point } from '../game/math.ts'
 
 export function materials(){
-  const flat=(name:string,lit:'windows'|'normal'|'store'='normal')=>townLight(new T.MeshLambertMaterial({
+  const flat=(name:string,lit:'windows'|'normal'|'store'|'road'='normal')=>townLight(new T.MeshLambertMaterial({
     map:texture(name),vertexColors:true,side:T.DoubleSide,
   }),lit)
-  const aged=flat('worn_asphalt')
+  const aged=flat('worn_asphalt','road')
   aged.color.setRGB(.962,1.414,2.095)
   const stone=flat('concrete_wall_004')
   const signs=townLight(new T.MeshLambertMaterial({map:makeSigns(),vertexColors:true,side:T.DoubleSide}),'store')
   const asphalt=townLight(new T.MeshStandardMaterial({map:texture('asphalt_02'),roughness:.93,vertexColors:true,
-    normalMap:texture('asphalt_02_normal'),normalScale:new T.Vector2(.55,.55),side:T.DoubleSide}))
+    normalMap:texture('asphalt_02_normal'),normalScale:new T.Vector2(.55,.55),side:T.DoubleSide}),'road')
   const pavement=townLight(new T.MeshStandardMaterial({map:texture('concrete_pavement_02'),vertexColors:true,roughness:.94,side:T.DoubleSide,
-    normalMap:texture('concrete_pavement_02_normal'),normalScale:new T.Vector2(.33,.33)}))
+    normalMap:texture('concrete_pavement_02_normal'),normalScale:new T.Vector2(.33,.33)}),'road')
   const glass=new T.MeshStandardMaterial({color:0x78949f,metalness:.49,roughness:.14,transparent:true,opacity:.194,depthWrite:false,side:T.DoubleSide})
   roadFinish(glass,true)
   const steel=new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roughness:.29})
@@ -38,8 +38,8 @@ export function materials(){
     historic:townLight(new T.MeshLambertMaterial({vertexColors:true}),'historic'),
     pond:new T.MeshStandardMaterial({vertexColors:true,roughness:.18,metalness:.1,side:T.DoubleSide}),signs,asphalt,pavement,flats:flat('flats','windows'),apartments:flat('apartments','windows'),shops:flat('shops','store'),
     civic:flat('civic','windows'),
-    soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving'),
-    markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})),
+    soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving','road'),
+    markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'road'),
     glass,
     contact:new T.MeshBasicMaterial({map:shadowTexture,color:0x211e18,transparent:true,depthWrite:false,opacity:.65,vertexColors:true}),
   }

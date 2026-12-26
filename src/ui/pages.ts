@@ -1,3 +1,4 @@
+import { weatherNames } from '../game/weather.ts'
 import { icon, coin, diamond } from './icons.ts'
 import { fishArt, ingredient } from './illustrations.ts'
 import { menu, story, stamped, clockText, foods, fishTypes, outfitPrices, type Progress } from '../game/progress.ts'
@@ -115,6 +116,10 @@ export function settings(s:Progress) {
     ${toggle('music','背景音乐',s.music)}
     ${toggle('sound','环境与音效',s.sound)}
     <button class="setting" data-action="quality">${icon('sun',20)}<b>画质</b><span>${({auto:'自动',high:'清晰',low:'流畅'})[s.quality]}</span>${icon('enter',17)}</button>
+    <div class="weather-options" role="group" aria-label="天气">
+      <b>${icon('cloud',20)}天气</b>
+      <div>${Object.entries(weatherNames).map(([mode,label])=>`<button data-action="weather-${mode}" aria-pressed="${mode===s.weather}">${label}</button>`).join('')}</div>
+    </div>
     <button class="setting" data-action="sources">${icon('map',20)}<b>地图资料与版权</b><span>数据下载</span>${icon('enter',17)}</button>
     <div class="menu-options">
     ${button('help',icon('book',19)+'操作说明')}
@@ -126,7 +131,7 @@ export function settings(s:Progress) {
 export function helpPage(){
   const lines=[['WASD / 方向键','移动'],['拖动 / 滚轮','转动视角 / 缩放'],['Q、R / Z','左右转动 / 镜头回正'],['Shift / 空格','奔跑或加速 / 跳跃或刹车'],['骑车 W、S、A / D','加速、减速倒车、左右转向'],['V / H','骑车或下车 / 挥手'],['E / 回车','互动 / 确定'],['M / G','地图 / 自动前往目标'],['J / B','旅行手账 / 背包'],['C / Esc','拍照 / 返回或菜单']]
   return `<div class="instructions">${lines.map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
-  <p class="notes">手机用左侧摇杆移动，拖动画面转向。点任务可查看详情，点地图选择目的地。移动或按 Esc 可停止自动前往。</p>
+  <p class="notes">手机用左侧摇杆移动，拖动画面转向。菜单可以切换天气，自动模式下天气会随游戏时间变化。点任务可查看详情，点地图选择目的地。移动或按 Esc 可停止自动前往。</p>
   <p class="notes">在地图上选好地点，点「航拍」从上空查看。用 WASD 或摇杆平移，按住 Shift 加速，拖动环绕，滚轮升降。点「回到选点」复位，空格拍照，Esc 回到人物身边。</p>
   <p class="notes">路网、河岸和建筑轮廓参考化州城区开放地理数据。楼高、立面和店铺为模拟，地图仅供游戏使用。进度保存在当前浏览器。</p>
   ${button('menu','返回菜单','sub',true)}`

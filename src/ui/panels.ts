@@ -1,4 +1,5 @@
 import type { Progress } from '../game/progress.ts'
+import { validWeather } from '../game/weather.ts'
 import { save, goal, nearby, giveBowl, tradeFruit, feast, changeOutfit, fresh, eat, cook, deliver, fishingScore, catchFish,
   menu, foods, outfitPrices, sell, harvest, sleepUntil, passTime, story, fishTypes } from '../game/progress.ts'
 import { type Place, places, pavilion, temple } from '../game/town.ts'
@@ -235,6 +236,15 @@ export class Panels {
     const p=this.player,s=this.s,g=goal(s)
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
+    if(key.startsWith('weather-')){
+      const mode=key.slice(8)
+      if(!validWeather(mode))return
+      s.weather=mode
+      this.persist()
+      for(const button of document.querySelectorAll<HTMLButtonElement>('.weather-options button'))
+        button.setAttribute('aria-pressed',String(button.dataset.action===key))
+      return
+    }
     if(key.startsWith('marker-')||key.startsWith('stamp-')){
       this.selected=key.split('-')[1] as Place
       this.map()
@@ -447,7 +457,7 @@ export class Panels {
       case 'new-game':
         if(this.mode==='reset'){
           if(p.ride)p.toggleRide()
-          Object.assign(s,fresh(),{sound:s.sound,music:s.music,quality:s.quality})
+          Object.assign(s,fresh(),{sound:s.sound,music:s.music,quality:s.quality,weather:s.weather})
           p.actor.dress(0)
           p.lookAt(-.303)
           this.close()

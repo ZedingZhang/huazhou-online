@@ -23,6 +23,8 @@ svg{display:block;flex-shrink:0}
 .time{font-size:12px;gap:7px;font-variant-numeric:tabular-nums;white-space:nowrap}
 #clock{font-size:14px;font-weight:600}
 #sun{color:#ffda97}
+#sun.rain,#sun.cloud{color:#b9def6}
+#sun.after{color:#dfe5d9}
 #day{opacity:.82}
 #quest{gap:11px;padding:5px 17px 6px 0;background:linear-gradient(90deg,#0c161dbf,#0d19219c 70%,transparent);min-width:218px;max-width:100%;text-align:left;text-shadow:0 1px 4px #09131b}
 .mission-line{width:3px;height:43px;flex-shrink:0;background:var(--gold)}

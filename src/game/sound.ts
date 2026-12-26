@@ -1,6 +1,8 @@
 import railway from '../assets/train.mp3'
 import town from '../assets/city.mp3'
 import { distanceToBank, nearestRoad, inside, parks } from '../geo/city.ts'
+import { sheltered } from './physics.ts'
+import type { Weather } from './weather.ts'
 import { clamp, damp } from './math.ts'
 import ambience from '../assets/river.mp3'
 import theme from '../assets/theme.mp3'
@@ -15,6 +17,10 @@ export class Soundscape {
   private context?:AudioContext
   private buffer?:AudioBuffer
   private active=false
+  private layers?:ReturnType<typeof streetSounds>
+  private lastAudio=-1
+  private underCover=false
+  private wet=0
   constructor(s:Progress){
     this.state=s
     this.rail.loop=this.ambience.loop=this.music.loop=this.street.loop=true
@@ -26,11 +32,12 @@ export class Soundscape {
   private mixAt=-1
   private bank=0
   private streetVolume=0
-  update(t:number,dt:number,night:number,train:number){
+  update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean){
     if(!this.state.sound||!this.active)return
     if(t>=this.mixAt){
       this.mixAt=t+.311
       const p=this.state.position
+      this.underCover=sheltered(p)
       const water=1-clamp((distanceToBank(p)-6)/113)
       const path=nearestRoad(p)
       const main=path.lane&&path.lane.rank>=2&&path.lane.rank<5
@@ -38,11 +45,18 @@ export class Soundscape {
       this.bank=.418*water*water+(green?.117:0)
       this.streetVolume=(green?.072:(main?.393:.266)*(1-clamp(path.distance/75)*.786))*(1-.51*water)*(1-.33*night)
     }
-    this.ambience.volume=damp(this.ambience.volume,this.bank,2.86,dt)
+    const damping=this.underCover?.49:1
+    this.wet=this.underCover?0:weather.wet
+    if(this.context&&t-this.lastAudio>.058){
+      this.lastAudio=t
+      if(!this.layers&&(speed>.1||weather.rain>.004))this.layers=streetSounds(this.context)
+      this.layers?.mix(weather.rain,this.underCover,speed,this.wet,braking)
+    }
+    this.ambience.volume=damp(this.ambience.volume,this.bank*damping,2.86,dt)
     if(train>0&&this.rail.paused&&!document.hidden)void this.rail.play().catch(()=>{})
     this.rail.volume=damp(this.rail.volume,train*.54,4.21,dt)
     if(!this.rail.paused&&this.rail.volume<.002&&train<=0)this.rail.pause()
-    this.street.volume=damp(this.street.volume,this.streetVolume,2.78,dt)
+    this.street.volume=damp(this.street.volume,this.streetVolume*damping,2.78,dt)
   }
   unlock(){
     if(!this.active){
@@ -62,6 +76,7 @@ export class Soundscape {
       if(this.active&&enabled&&!document.hidden)void sound.play().catch(()=>{})
       else sound.pause()
     }
+    this.layers?.enable(this.active&&this.state.sound&&!document.hidden)
     toggle(this.ambience,this.state.sound)
     toggle(this.rail,this.state.sound&&this.rail.volume>.002)
     toggle(this.street,this.state.sound)
@@ -95,6 +110,7 @@ export class Soundscape {
     if(type==='step'||type==='land'){
       burst(0,448+Math.random()*268,.094,type==='step'?.253:.47)
       burst(.028,1137,.096,.059)
+      if(this.wet>.19)burst(.009,3287,.184,.094*this.wet)
     }else if(type==='camera'){
       burst(0,5700,.069,.26);burst(.101,3564,.109,.25)
     }else if(type==='splash') {
@@ -103,5 +119,48 @@ export class Soundscape {
       blip(1203,1203,.71,.053);blip(2464,2450,.5,.036)
     }else if(type==='pop') blip(350,1198,.209,.105)
     else blip(795,411,.082,.057)
+  }
+}
+
+// Filtered noise for rain, rolling tyres and the motor, mixed independently
+// from the in-game soundtrack. No network audio or per-frame nodes.
+function streetSounds(ctx:AudioContext){
+  const master=ctx.createGain()
+  master.connect(ctx.destination)
+  const noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*3.29),ctx.sampleRate)
+  const samples=noise.getChannelData(0)
+  let low=0
+  for(let i=0;i<samples.length;i++){
+    const white=Math.random()*2-1
+    low=low*.921+.079*white
+    samples[i]=white*.37+low*.63
+  }
+  const channel=(hz:number,type:BiquadFilterType,rate:number)=>{
+    const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain()
+    src.buffer=noise;src.loop=true;src.playbackRate.value=rate
+    filter.type=type;filter.frequency.value=hz;filter.Q.value=.536
+    gain.gain.value=0
+    src.connect(filter).connect(gain).connect(master)
+    src.start()
+    return {filter,gain:gain.gain}
+  }
+  const rain=channel(5200,'lowpass',1),tyre=channel(597,'bandpass',.59)
+  const hum=ctx.createOscillator(),motor=ctx.createGain()
+  hum.type='triangle';motor.gain.value=0
+  hum.connect(motor).connect(master);hum.start()
+  return {
+    enable(on:boolean){
+      master.gain.setTargetAtTime(on?1:0,ctx.currentTime,.019)
+    },
+    mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean){
+      const now=ctx.currentTime,k=clamp(speed/13.5)
+      const set=(p:AudioParam,value:number)=>p.setTargetAtTime(value,now,.094)
+      set(rain.filter.frequency,indoors?761:5340)
+      set(rain.gain,intensity*(indoors?.115:.248))
+      set(tyre.filter.frequency,391+k*613+wet*1097)
+      set(tyre.gain,(.126+wet*.129+(braking?.107:0))*Math.sqrt(k))
+      set(hum.frequency,83+speed*21.2)
+      set(motor.gain,(braking?.011:.024)*Math.sqrt(k))
+    }
   }
 }

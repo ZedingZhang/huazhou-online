@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { conditions } from './air.ts'
 import { overlap, type Footprint } from '../game/contact.ts'
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
@@ -178,12 +179,12 @@ export class Traffic {
       const from=pose(d),range=distance(p,from)
       if(range>152){a.visible=s.visible=false;c.drive=undefined;continue}
       const dx=Math.sin(from.a),dz=Math.cos(from.a)
-      let target=safeSpeed(d,t,c.target,c.long)
+      let target=safeSpeed(d,t,c.target*(1-conditions.value.z*.17),c.long)
       const brake=(other:Point,halfWidth:number,halfLength:number,velocity:number)=>{
         const x=other.x-from.x,z=other.z-from.z
         const forward=x*dx+z*dz
         if(forward<=0||forward>17||Math.abs(x*dz-z*dx)>c.width*.5+halfWidth+.295)return
-        const gap=forward-halfLength-c.long*.5-.947
+        const gap=forward-halfLength-c.long*.5-.947-conditions.value.z*.635
         target=Math.min(target,Math.max(0,gap*1.233+velocity*.54))
       }
       brake(p,safety,safety,0)

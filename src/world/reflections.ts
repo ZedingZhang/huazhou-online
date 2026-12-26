@@ -7,6 +7,7 @@ import { bridgeHeight } from '../game/bridges.ts'
 // into a separate target so the cars never sample a target being rendered.
 const front={value:null as T.CubeTexture|null}
 const amount={value:0}
+export { front as roadProbe, amount as probeStrength }
 export function roadFinish(m:T.MeshStandardMaterial,glass:boolean){
   m.customProgramCacheKey=()=>glass?'windscreen':'body-clearcoat'
   m.onBeforeCompile=s=>{

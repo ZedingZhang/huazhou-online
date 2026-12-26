@@ -1,4 +1,7 @@
 import * as T from 'three'
+import { umbrella } from './umbrella.ts'
+import { sheltered } from '../game/physics.ts'
+import { conditions } from './air.ts'
 import { wrist } from './scooter.ts'
 import { townLight } from './lighting.ts'
 import { DetailLevel } from './detail.ts'
@@ -15,7 +18,7 @@ export const outfits=[
   {name:'藏青',shirt:0x284360,trim:0x112e4d},
 ]
 const bodies=['man','woman-in-sweater','farmer-woman','business-woman','fisherman','hoodie-teen','chef-woman']
-type Motion={speed:number,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number}
+type Motion={speed:number,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean}
 type Pose={node:T.Object3D,q:T.Quaternion,p:T.Vector3}
 const neutral=new T.Color(1,1,1)
 
@@ -32,6 +35,9 @@ export class Person {
   private pose:Pose[]=[]
   private seated:Pose[]=[]
   private riding=0
+  private canopy?:T.Mesh
+  private opened=0
+  private close=true
   private tint={value:new T.Color()}
   private helmet?:T.Mesh
   private phase:number
@@ -148,8 +154,11 @@ export class Person {
     this.dress(clothes)
     this.animate(0,.01,{speed:0})
   }
+  get carryingUmbrella(){return this.opened}
   setDetail(eye:T.Vector3,quality:number){
-    this.detail.update(eye.distanceTo(this.root.position),quality===1?13.5:9)
+    const d=eye.distanceTo(this.root.position)
+    this.close=d<(quality===1?20:13)
+    this.detail.update(d,quality===1?13.5:9)
   }
   dress(i:number) {
     if(i===0)this.tint.value.copy(neutral)
@@ -245,6 +254,24 @@ export class Person {
       this.rigByName.LeftLeg.rotateX(air*.52)
       this.rigByName.RightLeg.rotateX(air*.78)
       for(const side of [-1,1] as const)this.reach(side,new T.Vector3(.40*side,1.09+air*.22,.266),new T.Vector3(side,-.53,-.58))
+    }
+    if(opt.umbrella&&!ride&&conditions.value.y>.131&&!sheltered(this.root.position,this.root.position.y+1.67)){
+      if(!this.canopy){
+        this.canopy=umbrella(Math.floor(this.phase*3.736))
+        this.root.add(this.canopy)
+      }
+      this.opened=damp(this.opened,1,12,dt)
+    }else if(this.opened)this.opened=damp(this.opened,0,14,dt)
+    if(this.canopy){
+      const u=this.canopy,scale=this.body.scale.y
+      u.visible=this.opened>.063&&!ride
+      if(u.visible){
+        const bob=.018*weight*Math.sin(t*10.2+this.phase)
+        u.scale.set(scale*this.opened,scale,scale*this.opened)
+        u.position.set(.254*scale,1.213*scale+bob,.266*scale)
+        u.rotation.set(-.172+.027*Math.sin(f*.883),0,.184+.049*Math.cos(f*1.822))
+        if(this.close)this.reach(1,u.position.clone().add(new T.Vector3(.031,-.026,-.048)),new T.Vector3(.76,-1,-.233))
+      }else this.opened=0
     }
     if(opt.wave&&!ride){
       this.reach(-1,new T.Vector3(-.338+.083*Math.sin(t*11),1.625,.199),new T.Vector3(-.88,-.419,-.127))

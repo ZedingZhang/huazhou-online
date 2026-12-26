@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier'
+import { breeze } from './wind.ts'
 import { distantMesh } from './detail.ts'
 import { roadFinish } from './reflections.ts'
 import { AreaIndex } from '../geo/city.ts'
@@ -91,6 +92,7 @@ function bake(gltf:GLTF,name:string){
       m.roughness=chunk.glass?.103:.225
       roadFinish(m,chunk.glass)
     }
+    if(vegetation)breeze(m,chunk.cut)
     if(m.map)m.map.anisotropy=4
     const object=new T.Mesh(g,m)
     if(!vegetation)distantMesh(g)
@@ -183,6 +185,12 @@ export class Props{
         const template=obj as T.Mesh
         const m=new T.InstancedMesh(far?distantMesh(template.geometry):template.geometry,template.material,20)
         m.castShadow=m.receiveShadow=true
+        if(veg){
+          const mat=template.material as T.MeshLambertMaterial
+          m.customDepthMaterial=breeze(new T.MeshDepthMaterial({
+            depthPacking:T.RGBADepthPacking,map:mat.map,alphaTest:mat.alphaTest,side:T.DoubleSide,
+          }),mat.alphaTest>0)
+        }
         m.name=template.name
         m.instanceMatrix.setUsage(T.DynamicDrawUsage)
         this.world.add(m)
