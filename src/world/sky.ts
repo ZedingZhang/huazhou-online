@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { clamp, mix, TAU, type Point } from '../game/math.ts'
+import { clipAbove } from './clip.ts'
 import { riverLevel } from '../game/boating.ts'
 import { hill } from '../game/sites.ts'
 import { distanceToBank } from '../geo/city.ts'
@@ -233,6 +234,7 @@ export class Sky {
     c.lookAt(this.look.add(c.position))
     c.projectionMatrix.copy(camera.projectionMatrix)
     c.updateMatrixWorld()
+    if(!clipAbove(c,level-.026)){this.u.hasReflection.value=0;return}
     this.matrix.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     this.river.visible=false
     const update=renderer.shadowMap.autoUpdate

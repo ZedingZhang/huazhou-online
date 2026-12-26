@@ -4,6 +4,7 @@ import { layout } from '../game/layout.ts'
 import { baoshan, dongshan } from './parks.ts'
 import { publicSquare, riverHotel } from './landmarks.ts'
 import { passengerStation } from './station.ts'
+import { Drainage } from './drainage.ts'
 import { Districts } from './districts.ts'
 import { World } from './builder.ts'
 import { Plants } from './plants.ts'
@@ -17,6 +18,7 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,stage:(la
   await stage('铺设道路',53)
   const world=new World(scene)
   ground(world)
+  const drains=new Drainage(scene)
   await stage('构建滨江街道',59)
   riverfront(world)
   streetFurniture(world)
@@ -42,6 +44,7 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,stage:(la
     update(p:Point,night:number,q:number,picked:number[],high:boolean,t:number,minutes:number){
       business.update(p,t,minutes)
       districts.update(p,high,q)
+      drains.update(p,high)
       world.update(p,night,q,high)
       plants.update(p,night,picked,high)
     }

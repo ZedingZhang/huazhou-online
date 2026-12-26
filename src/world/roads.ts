@@ -1,6 +1,7 @@
 import { banks, extent, inside, islands, ponds, local, parks, lawns, pitches, segments, streets, water } from '../geo/city.ts'
 import { drum,jetty,temple,orchard,street,pagoda,pavilion } from '../game/town.ts'
 import { furnishings } from '../game/furnishings.ts'
+import { riverWall } from './embankment.ts'
 import { dockSize } from '../game/boating.ts'
 import { buildBridges } from './bridges.ts'
 import { randomGenerator } from '../game/math.ts'
@@ -105,10 +106,11 @@ export function riverfront(world:World){
   for(const bank of banks){
     segments(bank,(x,z,u,v,len)=>{
       const a=Math.atan2(u-x,v-z)
-      edge.local((x+u)*.5,0,(z+v)*.5,a,()=>{
-        edge.base.box(0,-1.82,0,.79,3.62,len+.75,0x797974)
-        for(const s of [-1,1])edge.layer('stone').plane(.408*s,-1.51,0,len+.23,3.01,0xe3ebf0,s*Math.PI*.5,0,[0,0,len/4.52,1.6])
-        edge.base.box(0,.086,0,.563,.217,len+.41,0x9da4a2)
+      const centre={x:(x+u)*.5,z:(z+v)*.5}
+      const test=local(centre,a,1,0)
+      const side=water.some(p=>inside(test.x,test.z,p))?1:-1
+      edge.local(centre.x,0,centre.z,a,()=>{
+        riverWall(edge,len,side)
         edge.base.box(0,1.114,0,.125,.108,len+.12,0x6f797b)
         if(z<1510&&z>-1110){
           // Concealed tape in the lower fascia lights the walk at night.

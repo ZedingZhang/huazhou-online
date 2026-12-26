@@ -59,7 +59,11 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
     s.uniforms.headlight=headlight;s.uniforms.lampAim=lampAim
     s.vertexShader='varying vec3 streetPos;\n'+s.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
-      streetPos=(modelMatrix*vec4(transformed,1.)).xyz;
+      vec4 localPosition=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        localPosition=instanceMatrix*localPosition;
+      #endif
+      streetPos=(modelMatrix*localPosition).xyz;
     `)
     if(lit==='road'){
       Object.assign(s.uniforms,wetUniforms())
@@ -68,8 +72,8 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
     if(lit==='interior'){
       s.uniforms.plans=plans
       s.vertexShader='uniform vec4 plans[4];varying vec4 room;\n'+s.vertexShader.replace(
-        'streetPos=(modelMatrix*vec4(transformed,1.)).xyz;',
-        'streetPos=(modelMatrix*vec4(transformed,1.)).xyz;'+roomVertex)
+        'streetPos=(modelMatrix*localPosition).xyz;',
+        'streetPos=(modelMatrix*localPosition).xyz;'+roomVertex)
       s.fragmentShader='varying vec4 room;\n'+s.fragmentShader
     }
     s.fragmentShader='varying vec3 streetPos;uniform sampler2D streetLight,heightField;uniform vec3 solar;uniform vec2 lightCenter;uniform float dark;uniform vec4 headlight,lampAim;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`

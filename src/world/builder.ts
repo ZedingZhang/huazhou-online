@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { revetment } from './embankment.ts'
 import { roadFinish } from './reflections.ts'
 import { type Line } from '../geo/city.ts'
 import { Batch, paint, solid, shadowTexture, type Paint } from './geometry.ts'
@@ -29,7 +30,7 @@ export function materials(){
   townLight(steel,'interior')
   return {
     interior:townLight(new T.MeshLambertMaterial({vertexColors:true}),'interior'),steel,
-    base:solid,detail:solid,stone,aged,
+    base:solid,detail:solid,stone,aged,riverWall:revetment(),
     block:townLight(new T.MeshLambertMaterial({map:texture('flats'),vertexColors:true}),'block'),
     cuisine:flat('cuisine'),
     flowers:new T.MeshLambertMaterial({map:texture('flowers'),vertexColors:true,alphaTest:.41,side:T.DoubleSide}),

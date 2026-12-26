@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { clipAbove } from './clip.ts'
 import { airShader, climateUniforms, conditions } from './air.ts'
 import { roadProbe, probeStrength } from './reflections.ts'
 
@@ -66,9 +67,6 @@ export class RoadMirror{
   private aim=new T.Vector3()
   private previous=new T.Vector3(1e4,1e4,1e4)
   private facing=new T.Vector3()
-  private plane=new T.Plane()
-  private clip=new T.Vector4()
-  private corner=new T.Vector4()
   private next=0
   update(renderer:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,t:number,enabled:boolean){
     if(!enabled||conditions.value.z<.033||eye.position.y>6.7||eye.position.y<.16){
@@ -88,16 +86,7 @@ export class RoadMirror{
     c.aspect=eye.aspect;c.fov=eye.fov;c.zoom=eye.zoom;c.near=.106;c.far=162
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
-    const cut=this.plane
-    cut.normal.set(0,1,0);cut.constant=-.052
-    cut.applyMatrix4(c.matrixWorldInverse)
-    const m=c.projectionMatrix.elements
-    const v=this.clip.set(cut.normal.x,cut.normal.y,cut.normal.z,cut.constant)
-    const corner=this.corner.set(Math.sign(v.x)/m[0],Math.sign(v.y)/m[5],-1,(1+m[10])/m[14])
-    if(v.dot(corner)<.012){useMirror.value=0;return}
-    v.multiplyScalar(2/v.dot(corner))
-    m[2]=v.x;m[6]=v.y;m[10]=v.z+1;m[14]=v.w
-    c.projectionMatrixInverse.copy(c.projectionMatrix).invert()
+    if(!clipAbove(c,.052)){useMirror.value=0;return}
     mirrorMatrix.value.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     const current=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate
     renderer.shadowMap.autoUpdate=false

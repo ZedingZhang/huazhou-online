@@ -1,6 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { clipAbove } from '../src/world/clip.ts'
+import { drainage } from '../src/game/drainage.ts'
+import { nearestRoad } from '../src/geo/city.ts'
 import { facadeSeed } from '../src/world/facade.ts'
 import { blockGeometry } from '../src/world/blocks.ts'
 import { area2,blocks,buildings } from '../src/geo/city.ts'
@@ -44,6 +47,38 @@ test('distant roofs preserve the winding, height and area of every footprint',()
       assert.ok(Math.abs(areas[i]-area)<Math.max(.02,area*.0003),'roof area of '+b.id)
     }
     g.dispose()
+  }
+})
+
+test('street fittings follow the kerb and avoid paths, railways and bridge decks',()=>{
+  let covers=0,grates=0
+  drainage(f=>{
+    const {lane,distance}=nearestRoad(f,false,1,3)
+    assert.ok(lane&&!lane.road[5])
+    assert.ok(Number.isFinite(f.a)&&distance<-.48)
+    if(f.grate){
+      assert.ok(lane.rank>1&&distance>-.906)
+      grates++
+    }else covers++
+  })
+  assert.ok(covers>3000&&grates>4000)
+})
+
+test('mirrors clip below each surface at shallow and overhead viewing angles',()=>{
+  for(const height of [-2.666,.052])for(const pitch of [.025,.43,1.31]){
+    const c=new T.PerspectiveCamera(61,1.8,.1,1000)
+    c.position.set(341,height-3,-811)
+    c.rotation.set(pitch,.35,0,'YXZ')
+    c.updateMatrixWorld()
+    assert.ok(clipAbove(c,height))
+    const dir=c.getWorldDirection(new T.Vector3())
+    for(const delta of [-.24,0,.24]){
+      const point=c.position.clone().addScaledVector(dir,(3+delta)/dir.y)
+      const projected=point.clone().project(c)
+      if(!delta)assert.ok(Math.abs(projected.z+1)<1e-8)
+      else assert.equal(projected.z<-1,delta<0)
+      assert.ok(projected.unproject(c).distanceTo(point)<1e-7)
+    }
   }
 })
 
