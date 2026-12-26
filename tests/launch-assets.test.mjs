@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bodyTriangles, sockets } from '../src/world/tailor.ts'
 import { distantMesh } from '../src/world/detail.ts'
-import { unusedPart } from '../src/world/modelParts.ts'
+import { restoreStone, unusedPart } from '../src/world/modelParts.ts'
+import { headCount, headMesh } from '../src/world/headMesh.ts'
 import { MeshBuffer } from '../src/world/meshBuffer.ts'
 import { Color } from 'three'
 import sharp from 'sharp'
@@ -92,11 +93,25 @@ test('optimized props retain visible parts, transforms and their original textur
     if(sockets[id])continue
     const data=readFileSync(new URL(name,dir))
     const {file,original}=await prepareModel({name,data})
+    if(id==='concrete-utility-pole'){
+      assert.ok(file.data.length<data.length)
+      assert.deepEqual((await parse(file.data)).parts.map(p=>p.name),['pole'])
+    }
     if(file.data===data)continue
     if(original)assert.deepEqual(original.data,albedo(data))
-    const expected=(await parse(data)).parts.filter(node=>!unusedPart(id,node.material.name))
-    const {parts}=await parse(file.data)
+    const expected=(await parse(data)).parts.filter(node=>!unusedPart(id,node.material.name,node.name))
+    const {parts,gltf}=await parse(file.data)
     assert.equal(parts.length,expected.length,name)
+    if(id==='lion'){
+      const {parser}=gltf
+      const faces=await parser.getDependency('accessor',parser.json.meshes[0].extras.faceNormals)
+      const original=expected[0].geometry,restored=restoreStone(parts[0].geometry,faces)
+      assert.ok(file.data.length<data.length*.57)
+      assert.deepEqual(parts[0].matrixWorld,expected[0].matrixWorld)
+      assert.equal(faces.count*3,original.index.count)
+      assert.deepEqual(surface(restored),surface(original.toNonIndexed()))
+      continue
+    }
     for(const [i,node] of parts.entries()){
       const a=expected[i]
       assert.equal(a.material.name,node.material.name)
@@ -104,6 +119,26 @@ test('optimized props retain visible parts, transforms and their original textur
       assert.deepEqual(a.geometry.index.array,node.geometry.index.array)
       for(const [k,attr] of Object.entries(a.geometry.attributes))
         assert.deepEqual(node.geometry.attributes[k].array,attr.array)
+    }
+  }
+})
+
+test('portrait buffers transfer intact at both levels of detail',()=>{
+  for(let i=0;i<headCount;i++){
+    const full=headMesh(i)
+    const lo=headMesh(i,true)
+    assert.ok(full.pos.length>lo.pos.length)
+    for(const mesh of [full,lo]){
+      const sent=structuredClone(mesh,{transfer:Object.values(mesh).map(v=>v.buffer)})
+      assert.equal(mesh.pos.byteLength,0)
+      const {pos,uv,rgb,idx}=sent,n=pos.length/3
+      assert.equal(rgb.length,pos.length)
+      assert.equal(uv.length,n*2)
+      assert.ok(pos.every(Number.isFinite))
+      assert.ok(rgb.every(Number.isFinite))
+      assert.ok(uv.every(x=>x>=0&&x<=1))
+      assert.ok(idx.length%3===0&&idx.every(j=>j<n))
+      assert.ok(n<=65535)
     }
   }
 })

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { shops } from '../game/interiors.ts'
+import { displays, hotPots, minzhu } from '../game/minzhu.ts'
 import { local } from '../geo/city.ts'
 import { distance, randomGenerator, TAU, type Point } from '../game/math.ts'
 import { part, shadowTexture } from './geometry.ts'
@@ -10,16 +11,23 @@ import type { World } from './builder.ts'
 function cooking(){
   const pos:number[]=[],data:number[]=[]
   const rnd=randomGenerator(391)
-  function pot(shop:typeof shops.dessert,x:number,height:number){
-    const p=local(shop,shop.a,shop.counter.x+x,shop.counter.z)
+  function steamAt(p:Point,height:number){
     for(let i=0;i<19;i++){
       pos.push(p.x+rnd(-.083,.083),height,p.z+rnd(-.072,.072))
       data.push(i/19,rnd(.44,.73),rnd(0,TAU),rnd(.61,1.19))
     }
   }
+  function pot(shop:typeof shops.dessert,x:number,height:number){
+    steamAt(local(shop,shop.a,shop.counter.x+x,shop.counter.z),height)
+  }
   pot(shops.dessert,-.704,1.416)
   pot(shops.noodles,-.544,1.423)
   pot(shops.noodles,.041,1.423)
+  for(const [kind,x,z,a,,dish] of displays){
+    if(kind!=='stall'||(dish!=='老街牛杂'&&dish!=='韭菜油簸箕炊'))continue
+    const pot=hotPots[dish],cart=local(minzhu,minzhu.a,x,z)
+    steamAt(local(cart,minzhu.a+a,pot.x,pot.z),pot.rim)
+  }
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   g.setAttribute('vapor',new T.Float32BufferAttribute(data,4))
@@ -70,7 +78,7 @@ export class ShopActivity{
     }
   }
   update(p:Point,t:number,minutes:number){
-    this.steam.visible=distance(p,shops.dessert)<30||distance(p,shops.noodles)<30
+    this.steam.visible=distance(p,shops.dessert)<30||distance(p,shops.noodles)<30||distance(p,minzhu)<36
     if(this.steam.visible){
       const u=this.steam.material.uniforms
       u.sec.value=t;u.pixels.value=innerHeight*Math.min(1.59,devicePixelRatio)

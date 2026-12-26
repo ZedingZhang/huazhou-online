@@ -16,6 +16,7 @@ def main():
         'LICENSES.txt': DIST / 'LICENSES.txt',
         'docs/地理数据.md': DOCS / '地理数据.md',
         'docs/素材来源.md': DOCS / '素材来源.md',
+        'docs/实景参考.md': DOCS / '实景参考.md',
     }
     for shot in sorted((DOCS / '实机').glob('*.jpg')):
         files[shot.relative_to(ROOT).as_posix()] = shot

@@ -8,6 +8,10 @@ export type Line = number[]   // consecutive x,z in metres
 export type Street = [id:number,name:string,rank:number,radius:number,oneway:number,bridge:number,path:Line]
 export type Deck = [number,number,number,number,number,string,number]
 export const streets=streetData as Street[]
+// These closed highway=pedestrian ways carry area=yes in the source.
+// Keep the rings for street search and walk routing, and fill their interiors.
+export const plazas=[1225580972,1225583410,1225583411].map(id=>streets.find(s=>s[0]===id)![6].slice(0,-2))
+export const [schoolSquare]=plazas
 export const water=shoreline.water
 export const ponds=shoreline.ponds
 export const islands=shoreline.islands

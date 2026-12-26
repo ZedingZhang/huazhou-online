@@ -2,6 +2,8 @@ import * as T from 'three'
 import { type Point, angleDiff, clamp, distance, randomGenerator } from '../game/math.ts'
 import { streets, segments, local, extent } from '../geo/city.ts'
 import { cats, groundHeight, isClear, pavilion, places, type Place } from '../game/town.ts'
+import { byWater } from '../game/riverside.ts'
+import { marketWalk, sellerSites } from '../game/marketplaces.ts'
 import { shopPeople } from '../game/layout.ts'
 import { model } from './assets.ts'
 import type { Pedestrian } from '../game/contact.ts'
@@ -37,8 +39,11 @@ for(const [id,path] of [
   [1,[268,-1420,308,-1421,358,-1421,408,-1422]],
   [2,[326,-1462,326,-1402]],
   [3,[-159,-619,-78,-619]],
-  [4,[1192,1371,1209,1371,1224,1364,1229,1344,1229,1300,1229,1269]],
+  [4,[1192,1371,1209,1371,1224,1364,1229,1344,1287,1341]],
 ] as const)track(-id-1,4,3,0,[...path])
+byWater.forEach((path,i)=>track(-7-i,4,1.73,0,path))
+const walkEnd=local(marketWalk,marketWalk.a,0,74)
+track(-6,4,1.69,0,[pavilion.x,pavilion.z,walkEnd.x,walkEnd.z])
 function sample(t:Track,d:number,side:number,forward:number):Sample {
   const s=t.route.find(p=>p.start+p.len>=d)??t.route[t.route.length-1]
   const at=clamp(d-s.start,0,s.len),a=s.a
@@ -91,11 +96,13 @@ export class Life {
   private nextSearch=0
   private partyUntil=0
   private guests:Person[]=[]
+  private scene:T.Scene
+  private sellers:Person[]=[]
   private rng=randomGenerator(47351)
   private last:Point={x:Infinity,z:Infinity}
   petTime=0
   constructor(world:World){
-    const scene=world.scene
+    const scene=this.scene=world.scene
     this.train=new Train(scene)
     const characters={dessert:1,pier:4,market:5,cakes:0,noodles:6,grove:2,park:3}
     for(const k of Object.keys(shopPeople) as (keyof typeof shopPeople)[]){
@@ -136,7 +143,8 @@ export class Life {
       this.pets.push(c)
       scene.add(c)
     }
-    this.shadows=new FootShadows([...this.people.map(p=>p.person),...this.walkers.map(w=>w.person),...this.guests])
+    this.shadows=new FootShadows([...this.people.map(p=>p.person),...this.walkers.map(w=>w.person),...this.guests],
+      Math.max(...sellerSites.map(row=>row.length)))
     scene.add(this.shadows.mesh)
     this.traffic=new Traffic(world)
   }
@@ -149,11 +157,12 @@ export class Life {
     }).sort((a,b)=>a.d-b.d)
     if(!near.length)return
     const rnd=this.rng
+    const market=near.find(n=>(n.track.id===-6||n.track.id===963220102)&&n.d<23)
     const next=(i:number)=>near[(i%3===0?0:Math.floor(rnd(0,Math.min(7,near.length))))]
     for(const [i,w] of this.walkers.entries()){
       if(w.track||q<1&&i>=8)continue
       for(let j=0;j<18;j++){
-        const {track,at}=next(i+j)
+        const {track,at}=market&&i<6&&j<9?market:next(i+j)
         const side=(track.one||rnd()<.5?-1:1)*(track.rank===4?rnd(.27,track.r-.66):track.rank===1?track.r-rnd(.394,.89):track.r+(rnd()<.55?.262:1.88))
         const f=rnd()>.5?1:-1
         const start=at+(initial&&i<4?rnd(-29,23):rnd(-69,69))
@@ -179,6 +188,27 @@ export class Life {
     }
     this.last.x=p.x;this.last.z=p.z
     this.pedestrians.length=0
+    const vendors=sellerSites.find(row=>distance(row[0],p)<98)
+    // Reuse the same rigs in both markets. Warm up one per frame on the
+    // approach instead of constructing another crowd at the starting street.
+    if(vendors&&this.sellers.length<vendors.length){
+      const i=this.sellers.length
+      const actor=new Person([0,6,1,0,1][i],.994+i*.011,i%3+1,i+11,[1,5,7,2,4][i])
+      this.sellers.push(actor)
+      this.scene.add(actor.root)
+      this.shadows.track(actor)
+    }
+    for(const [i,vendor] of this.sellers.entries()){
+      const pos=vendors?.[i],r=pos?distance(p,pos):Infinity
+      vendor.root.visible=!!pos&&r<(q===1?55:32)
+      if(!pos||!vendor.root.visible)continue
+      vendor.root.position.set(pos.x,groundHeight(pos)+.007,pos.z)
+      const turn=clamp(angleDiff(pos.a,Math.atan2(p.x-pos.x,p.z-pos.z)),-.86,.86)
+      vendor.root.rotation.y=pos.a+.42*turn*clamp((5.2-r)*.64)
+      vendor.setDetail(eye,q)
+      vendor.animate(t,dt,{speed:0})
+      if(r<12)vendor.poseCounter(t,clamp((4.8-r)*.65))
+    }
     for(const {person,pos,bearing} of this.people){
       const d=distance(p,pos)
       person.root.visible=d<69

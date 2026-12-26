@@ -1,9 +1,12 @@
 import { extent, inside, nearestRoad, parks } from '../geo/city.ts'
 import { distance, randomGenerator } from './math.ts'
 import { eastPaths, eastSquare, hill, hillPaths, monument, nearPaths, pavilions, stairZ } from './sites.ts'
+import { marketApron } from './marketplaces.ts'
 import { orchard, pagoda, pavilion } from './town.ts'
 
 const lawns=parks.map(extent)
+const {start,end,radius}=marketApron
+const counters=[[start.x,start.z,end.x,end.z]]
 const axis=[ [pagoda.x,pagoda.z,pavilion.x,pavilion.z],[pagoda.x,pagoda.z,1290,1341] ]
 export const patchSize=8
 export const tuftCount=87
@@ -38,7 +41,8 @@ export function lawnPatch(i:number,j:number){
     if(n===0&&(nearPaths(p,hillPaths,1.821)||distance(p,monument)<16.4||
        pavilions.some(a=>distance(p,a)<4.39)||(x> -556&&Math.abs(z-stairZ)<6.3)))continue
     if(n===1&&(nearPaths(p,eastPaths,2.82)||distance(p,eastSquare)<17.89))continue
-    if(n===2&&(distance(p,pavilion)<10.54||distance(p,pagoda)<33.59||nearPaths(p,axis,3.99)))continue
+    if(n===2&&(distance(p,pavilion)<10.54||distance(p,pagoda)<33.59||
+       nearPaths(p,axis,3.99)||nearPaths(p,counters,radius+.439)))continue
     if(n===3){
       const u=x-orchard.x,v=z-orchard.z
       if(Math.abs(v)<1.893||Math.abs(v-8*Math.round(v/8))<1.437||

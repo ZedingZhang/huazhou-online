@@ -6,10 +6,11 @@ import catalog from './catalog.ts'
 import { MeshBuffer } from './meshBuffer.ts'
 import { loadBatches, detailQueue } from './delivery.ts'
 import { atlasBudget } from './textureBudget.ts'
-import { trafficModel, unusedPart } from './modelParts.ts'
+import { restoreStone, trafficModel, unusedPart } from './modelParts.ts'
 import { breeze } from './wind.ts'
 import { cacheDetail, distantMesh } from './detail.ts'
 import { roadFinish } from './reflections.ts'
+import { parkedPlates } from './numberPlates.ts'
 import { AreaIndex } from '../geo/city.ts'
 import type { Point } from '../game/math.ts'
 
@@ -45,7 +46,7 @@ function bake(gltf:GLTF,name:string){
   gltf.scene.traverse(item=>{
     if(!(item instanceof T.Mesh))return
     const m=item.material as T.MeshStandardMaterial
-    if(unusedPart(name,m.name))return
+    if(unusedPart(name,m.name,item.name))return
     const wheel=traffic&&/^(rim_|tire)/.test(m.name)
     const glass=traffic&&m.name==='glass'
     const axle=wheel?Math.sign(vec.fromBufferAttribute(item.geometry.attributes.position,0).applyMatrix4(item.matrixWorld).z):0
@@ -65,6 +66,14 @@ function bake(gltf:GLTF,name:string){
     // Material factors are constant across the primitive. Only source
     // vertex colours vary on the foliage and street furniture.
     c.copy(m.color)
+    // Colour the sedan with its assigned paint, without multiplying it by
+    // the source model's dark blue. Leave the factory bus livery intact.
+    if(name==='family-sedan'&&paint){
+      // Body panels have the same albedo baked into a WebP, mirrors and
+      // handles use a flat material factor. Preserve the baked occlusion.
+      if(m.map)c.setRGB(.73/.035,.73/.06,.73/.115)
+      else c.setRGB(.73,.73,.73)
+    }
     if(m.name==='glass')c.setRGB(.014,.024,.033)
     if(wheel&&m.name==='rim_paint')c.setHex(0x3f4546)
     if(wheel&&m.name==='rim_machined')c.setHex(0x939798)
@@ -172,7 +181,14 @@ export const refineTextures=detailQueue(details,async(file,data)=>{
 // The web build supplies a pre-fitted body and an index-only distant
 // mesh. The local and portable versions still accept the original GLBs.
 async function bindModel(asset:GLTF,name:string){
-  const lod=asset.parser.json.meshes[0]?.extras?.distantIndices
+  const {distantIndices:lod,faceNormals}=asset.parser.json.meshes[0]?.extras??{}
+  if(faceNormals!==undefined){
+    const faces=await asset.parser.getDependency('accessor',faceNormals)
+    asset.scene.traverse(node=>{
+      if(node instanceof T.Mesh)node.geometry=restoreStone(node.geometry,faces)
+    })
+    return
+  }
   const indices=lod!==undefined?await asset.parser.getDependency('accessor',lod):null
   const key=name+'-albedo'
   const preview=previews.has(key+'.webp')
@@ -222,11 +238,13 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(fraction:numb
   }
 }
 
+const poolSize=20
 export type Placement={x:number,z:number,y:number,mat:T.Matrix4,tint:T.Color,radius:number}
 export class Props{
   private world:T.Scene
   private bins=new Map<string,AreaIndex<Placement>>()
   private pool=new Map<string,T.InstancedMesh[]>()
+  private plates?:ReturnType<typeof parkedPlates>
   private lastX=Infinity
   private lastZ=Infinity
   private range=0
@@ -239,7 +257,7 @@ export class Props{
   }
   placements(name:string){return this.bins.get(name)}
   active=new Set<Placement>()
-  update(p:Point,q:number,high:boolean){
+  update(p:Point,q:number,high:boolean,signs:T.Material){
     const range=high?0:q===1?24:15
     if(this.range===range&&(p.x-this.lastX)**2+(p.z-this.lastZ)**2<2.56)return
     this.range=range;this.revision++
@@ -249,7 +267,11 @@ export class Props{
       const veg=/tree|shrub/.test(name)
       const d=(a:Placement)=>(p.x-a.x)**2+(p.z-a.z)**2
       const ordered=near.filter(a=>d(a)<(veg?Math.min(range*1.6,a.radius):a.radius*(q===1?1:.77))**2)
-        .sort((a,b)=>d(a)-d(b)).slice(0,veg?q===1?10:6:20)
+        .sort((a,b)=>d(a)-d(b)).slice(0,veg?q===1?10:6:poolSize)
+      if(name==='family-sedan'&&(ordered.length||this.plates)){
+        this.plates??=parkedPlates(this.world,signs,poolSize)
+        this.plates(high?[]:ordered.filter(a=>d(a)<32*32))
+      }
       if(veg){
         for(const entry of ordered)this.active.add(entry)
         this.batch(name,ordered,true,false)
@@ -266,7 +288,7 @@ export class Props{
     if(!this.pool.has(key)){
       const pieces=objects.get(name)!.children.map(obj=>{
         const template=obj as T.Mesh
-        const m=new T.InstancedMesh(far?distantMesh(template.geometry):template.geometry,template.material,20)
+        const m=new T.InstancedMesh(far?distantMesh(template.geometry):template.geometry,template.material,poolSize)
         m.castShadow=m.receiveShadow=true
         if(veg){
           const mat=template.material as T.MeshLambertMaterial

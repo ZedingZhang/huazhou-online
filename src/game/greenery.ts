@@ -1,7 +1,11 @@
 import { type Point, randomGenerator } from './math.ts'
-import { type Line, along, banks, extent, inside, local, nearestRoad, parks, pitches, schoolLot, streets, water } from '../geo/city.ts'
+import { type Line, along, banks, extent, inside, local, nearestRoad, parks, pitches, schoolLot, schoolSquare, streets, water } from '../geo/city.ts'
+import { byPath } from './riverside.ts'
+import { onAvenue } from './jucheng.ts'
+import { marketWalk } from './marketplaces.ts'
+import { minzhu } from './minzhu.ts'
 import { civicSquare, hotel, promenade, drum, jetty, orchard, pagoda, pavilion, places, street } from './town.ts'
-import { hillPaths, eastPaths, eastSquare, hill, monument, nearPaths, station, platform, pavilions } from './sites.ts'
+import { hillPaths, eastPaths, eastSquare, hill, monument, nearPaths, station, platform, onRailway, pavilions } from './sites.ts'
 import { coverAt } from '../geo/land.ts'
 import { isClear, wall } from './physics.ts'
 
@@ -34,11 +38,17 @@ function parcel(poly:Line){
 }
 
 export function greenery(add:(id:string,x:number,z:number,a:number,k:number,r:number,y:number,tint:number)=>void){
-  const rivers=water.map(shoreline),green=parks.map(parcel),fields=pitches.map(parcel),school=parcel(schoolLot)
+  const rivers=water.map(shoreline),green=parks.map(parcel),fields=pitches.map(parcel),school=parcel(schoolLot),plaza=parcel(schoolSquare)
   const rnd=randomGenerator(160359)
   const exclude=(p:Point)=>near(p,street,35)||near(p,drum,17)||near(p,pavilion,11)||
-    near(p,pagoda,31)||near(p,jetty,13)||near(p,places.arch,9)||near(p,orchard,48)
+    near(p,pagoda,31)||near(p,jetty,13)||near(p,places.arch,12)||near(p,orchard,48)||
+    (p.z>minzhu.z-55&&p.z<minzhu.z+12&&Math.abs(p.x-minzhu.x)<9.435)
   const tree=(p:Point,shrub=false)=>{
+    if(p.x>258&&p.x<419&&p.z> -1373&&p.z< -1250)return
+    if(p.x>pagoda.x-9&&p.x<pavilion.x+8&&p.z>pavilion.z+6&&p.z<pagoda.z-9){
+      const dx=p.x-marketWalk.x,dz=p.z-marketWalk.z
+      if(Math.abs(dx*Math.cos(marketWalk.a)-dz*Math.sin(marketWalk.a))<6.38)return
+    }
     if(near(p,promenade,15.5)||near(p,civicSquare,125)||near(p,hotel,115))return
     if(exclude(p)||!isClear(p,.97)||nearestRoad(p).distance<.51||rivers.some(test=>test(p)))return
     if(near(p,station,43)||near(p,platform,57))return
@@ -53,7 +63,7 @@ export function greenery(add:(id:string,x:number,z:number,a:number,k:number,r:nu
     const tint=[0xb3cca4,0xffefce,0xe7f3d2,0xffffff,0xc3dea7][Math.floor(rnd(0,5))]
     const heading=rnd(0,6.28)
     // Hand-planted courtyard trees flank the axis of the Confucian temple.
-    if(school(p))return
+    if(school(p)||plaza(p)||onAvenue(p)||byPath(p)||onRailway(p))return
     const elevation=hill(p.x,p.z)
     add(type,p.x,p.z,heading,k,shrub?37:54,elevation-.037,tint)
     if(!shrub)wall(p.x,p.z,.4,.4,3.8+elevation,'plant')

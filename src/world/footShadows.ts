@@ -14,9 +14,9 @@ export class FootShadows {
   private stamp=new T.Object3D()
   private toe=new T.Vector3()
   private ankle=new T.Vector3()
-  constructor(actors:Person[]){
+  constructor(actors:Person[],reserve=0){
     this.actors=actors
-    const capacity=3*(actors.length+1)
+    const capacity=3*(actors.length+1+reserve)
     const geo=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
     this.strength=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage)
     geo.setAttribute('strength',this.strength)
@@ -46,6 +46,7 @@ export class FootShadows {
     this.mesh.renderOrder=2
     this.mesh.count=0
   }
+  track(person:Person){this.actors.push(person)}
   private add(x:number,y:number,z:number,yaw:number,w:number,d:number,opacity:number,pitch=0){
     if(opacity<.008)return
     const a=this.stamp

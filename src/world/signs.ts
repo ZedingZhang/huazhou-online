@@ -15,9 +15,11 @@ const extra=[
   '橘城中路','橘城南路','北京东路','文仙路','东堤南路','宝山公园','东山公园','河茂线','鉴江','西堤路',
   '粤  K · 63D91','粤  K · 92F26','粤  K · 6B719','粤  K · 509L2','化州市公共汽车','化州站  ⇄  河西','化州','南门','江畔茶座','橘城花坊',
   '红豆沙      清补凉','化州传统小食','老城骑楼街','三官塘','橘香','拖罗饼','簸箕炊','北岸','登高路','化橘红','河西','礼门','义路','东庑','西庑','崇圣祠','名宦祠','乡贤祠','罗江大桥','鉴江大桥',
-  '今日糖水','现烤拖罗饼','韭菜油簸箕炊','阿杰花衫铺','椰丝瓜仁','新款到店',
+  '今日糖水','现烤拖罗饼','韭菜油簸箕炊','阿杰花衫铺','椰丝瓜仁','新款到店','全路段禁停','振玉','聲金','民主街','生意兴隆通四海','财源广进达三江',
 ]
 const atlas=[...names,...extra]
+// Both texture budgets use the same 8-column sign grid.
+if(Math.ceil(atlas.length/8)*136>2048)throw new Error('街道招牌超出图集范围')
 const paints=['#862c23','#173d36','#803321','#294369','#e3ddd4','#97452c','#e9e3db','#315b67','#40532f',
               '#8b2523','#ccaf73','#73342b','#226154','#2c2d2c','#b73d24','#4f342a','#135d95','#603327']
 const roman:Record<string,string>={'中山路':'ZHONGSHAN  LU','鼓楼路':'GULOU  LU','民主路':'MINZHU  LU','东堤路':'DONGDI  LU','橘城路':'JUCHENG  LU','文仙路':'WENXIAN  LU','东堤南路':'DONGDI NANLU','西堤路':'XIDI  LU','北京东路':'BEIJING DONGLU','登高路':'DENGGAO  LU'}
@@ -29,10 +31,12 @@ export function makeSigns(){
       c.save();c.translate(i%8*512,Math.floor(i/8)*136)
       const shop=i<names.length
       const road=!!roman[str],plate=str.startsWith('粤')
-      const heritage=['鼓楼','化州学宫','大成殿','大成门','明伦堂','棂星门','文光塔','义路','礼门','东庑','西庑','崇圣祠','名宦祠','乡贤祠'].includes(str)
-      const bg=shop?paints[i%paints.length]:road?'#13529b':plate?'#144b9c':heritage?'#39291f':
+      const heritage=['民主街','鼓楼','化州学宫','大成殿','大成门','明伦堂','棂星门','文光塔','义路','礼门','东庑','西庑','崇圣祠','名宦祠','乡贤祠'].includes(str)
+      const sideTablet=str==='振玉'||str==='聲金'
+      const couplet=str==='生意兴隆通四海'||str==='财源广进达三江'
+      const bg=couplet?'#ae1b1a':str==='民主街'?'#191c20':sideTablet?'#c3af88':str==='全路段禁停'?'#e7e6dc':shop?paints[i%paints.length]:road?'#13529b':plate?'#144b9c':heritage?'#39291f':
         str==='民主路步行街'?'#57261d':str==='化州站'?'#9e2522':str.endsWith('桥')?'#e6e2d8':i%2?'#3f4f32':'#78261b'
-      const ink=heritage||i===0||i===1?'#ffdf95':bg[1]==='e'||bg==='#ccaf73'?'#452719':'#fffaf2'
+      const ink=couplet?'#ffcc71':sideTablet?'#513125':str==='全路段禁停'?'#242528':heritage||i===0||i===1?'#ffdf95':bg[1]==='e'||bg==='#ccaf73'?'#452719':'#fffaf2'
       c.fillStyle=bg;c.fillRect(0,0,512,136)
       const grad=c.createLinearGradient(0,0,0,136)
       grad.addColorStop(0,'#00000056');grad.addColorStop(.32,'#ffffff07');grad.addColorStop(.95,'#00000011')
@@ -46,8 +50,17 @@ export function makeSigns(){
       c.textAlign='center';c.textBaseline='middle'
       c.font=`bold ${size}px ${face}`
       const y=road?50:72
-      c.fillStyle='#00000067';c.fillText(str,258,y+4,451)
-      c.fillStyle=ink;c.fillText(str,256,y,451)
+      if(str==='大成门'||couplet){
+        // Reuse one atlas cell for vertical plaques and door couplets.
+        const step=462/str.length
+        for(let j=0;j<str.length;j++){
+          c.save();c.translate(25+(j+.5)*step,68);c.rotate(-Math.PI/2)
+          c.fillStyle=ink;c.fillText(str[j],0,4,104);c.restore()
+        }
+      }else{
+        c.fillStyle='#00000067';c.fillText(str,258,y+4,451)
+        c.fillStyle=ink;c.fillText(str,256,y,451)
+      }
       if(road){
         c.font='600 24px Arial';c.fillText(roman[str],256,104)
         c.font='24px sans-serif'

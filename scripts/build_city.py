@@ -274,10 +274,14 @@ for k in sorted(range(len(axes)),key=lambda k:-streets[k][2]):
             store(p,True)
             for c in cells(p):occupied.setdefault(c,[]).append(p)
 print('added',len(infill),'floors median',np.median([row[0] for row in data]),'max',max(row[0] for row in data))
-# Keep the surveyed passenger building but omit synthetic infill on the station square.
+# Closed pedestrian areas are plazas, not streets lined with shops.
+# As at the station, remove only synthetic lots after generating the
+# frontages so this local correction keeps the other districts stable.
 forecourt=rectangle(1596,-217,63,21,.19)
-data=[row for row in data if row[2]==0 or
-      not g.Polygon(list(zip(row[3::2],row[4::2]))).intersects(forecourt)]
+plazas=[polygon(i) for i,(p,t) in ways.items() if t.get('area')=='yes' and
+        t.get('highway')=='pedestrian' and len(p)>3 and p[0]==p[-1]]
+open_ground=unary_union([forecourt,*plazas])
+sh.prepare(open_ground)
 # Infer a second, conservative set of residential blocks inside unmapped
 # courtyards. Only use high-density CNBH observations confirmed by WorldCover.
 # Missing outlines remain synthetic, even if the measured heights agree.
@@ -340,5 +344,7 @@ def fill_interior():
     print('Additional height-supported residential estimates',added)
 
 fill_interior()
+data=[row for row in data if row[2]==0 or
+      not open_ground.intersects(g.Polygon(list(zip(row[3::2],row[4::2]))))]
 print('Heights with CNBH observations:',by_height)
 write('buildings',data)

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import sharp from 'sharp'
+import { gzipSync } from 'node:zlib'
 import { atlasPacks, packFamily } from '../scripts/city-assets.mjs'
 import { AssetError, loadBatches, detailQueue } from '../src/world/delivery.ts'
 
@@ -56,6 +57,49 @@ test('a transient error and truncated reply retry only the affected group',async
   assert.ok(progress.includes(.5),'the partial response counts once')
   assert.deepEqual(attempts,{one:['default','reload','reload'],two:['default']})
   assert.deepEqual(loaded.sort(),[['a','a'],['bc','bc'],['d','d']])
+})
+
+test('a complete model decodes before the last chunk and only once across retries',{timeout:4000},async t=>{
+  const a=Buffer.alloc(16000,1),b=Buffer.alloc(160000,2)
+  const bytes=gzipSync(Buffer.concat([a,b]),{level:0})
+  let attempts=0,controller
+  t.mock.method(globalThis,'fetch',async()=>{
+    if(++attempts>1)return new Response(bytes)
+    return new Response(new ReadableStream({
+      start(c){controller=c;c.enqueue(bytes.subarray(0,96000))},
+    }))
+  })
+  const names=[],steps=[],progress=[]
+  const batch={url:'models',gzip:true,files:[['gate.glb',a.length],['bench.glb',b.length]]}
+  await loadBatches([batch],async(name,data)=>{
+    names.push(name)
+    if(name==='gate.glb'){
+      assert.equal(attempts,1)
+      assert.deepEqual(Buffer.from(data),a)
+      controller.error(new Error('connection interrupted'))
+    }else assert.deepEqual(Buffer.from(data),b)
+  },n=>steps.push(n),fraction=>progress.push(fraction))
+  assert.equal(attempts,2)
+  assert.deepEqual(names,['gate.glb','bench.glb'])
+  assert.deepEqual(steps,[1,2])
+  assert.ok(progress.every((p,i)=>p>(progress[i-1]??0)))
+  assert.equal(progress.at(-1),1)
+})
+
+test('invalid streamed geometry cancels its unfinished request without a retry',{timeout:4000},async t=>{
+  let calls=0,request
+  const bytes=gzipSync(Buffer.alloc(140000),{level:0})
+  t.mock.method(globalThis,'fetch',async(_,{signal})=>{
+    request=signal;calls++
+    return new Response(new ReadableStream({
+      start(c){c.enqueue(bytes.subarray(0,90000))},
+    }))
+  })
+  const batch={url:'models',gzip:true,files:[['broken.glb',11000],['tree.glb',129000]]}
+  await assert.rejects(loadBatches([batch],async()=>{throw new Error('invalid')},()=>assert.fail()),
+    error=>error instanceof AssetError&&error.message.includes('broken.glb'))
+  assert.equal(calls,1)
+  assert.ok(request.aborted)
 })
 
 test('a permanent error stops waiting workers and late image decoding cannot mask the failure',async t=>{
@@ -119,6 +163,26 @@ test('the first street view includes every sheet, then restores all source pixel
     decoded.set(name,Buffer.from(data))
   },()=>{})
   for(const {name,data} of files)assert.ok(data.equals(decoded.get(name)),name)
+})
+
+test('a single preview pack pipelines small decodes and retains the byte boundaries',async t=>{
+  const files=Array.from({length:17},(_,i)=>['tile-'+i+'.webp',i+1])
+  const chunks=files.map(([,size],i)=>Buffer.alloc(size,i))
+  let active=0,peak=0
+  const seen=new Set(),ticks=[]
+  t.mock.method(globalThis,'fetch',async()=>new Response(Buffer.concat(chunks)))
+  await loadBatches([{url:'street',files}],async(name,data)=>{
+    const i=files.findIndex(f=>f[0]===name)
+    assert.ok(!seen.has(name))
+    seen.add(name)
+    assert.deepEqual(Buffer.from(data),chunks[i])
+    peak=Math.max(peak,++active)
+    await new Promise(resolve=>setImmediate(resolve))
+    active--
+  },(n,total)=>ticks.push([n,total]))
+  assert.equal(peak,4)
+  assert.equal(seen.size,files.length)
+  assert.deepEqual(ticks,files.map((_,i)=>[i+1,files.length]))
 })
 
 test('optional detail packs leave spare connections and recover independently',async t=>{

@@ -23,7 +23,7 @@ function stool(b:Batch,x:number,z:number,angle:number){
     b.box(0,.422,0,.098,.003,.026,0x4a1812)
   })
 }
-function bowlStack(b:Batch,x:number,y:number,z:number,count:number){
+export function bowlStack(b:Batch,x:number,y:number,z:number,count:number){
   b.cyl(x,y+.016,z,.066,.032,porcelain,12)
   for(let i=0;i<count;i++){
     const h=y+.023*i+.037
@@ -32,7 +32,7 @@ function bowlStack(b:Batch,x:number,y:number,z:number,count:number){
   }
 }
 
-function urn(w:TownBuilder,x:number,y:number,z:number,lid:boolean){
+export function urn(w:TownBuilder,x:number,y:number,z:number,lid:boolean){
   const b=w.layer('steel'),r=.195
   b.cyl(x,y+.035,z,r*.957,.07,0x434648,24)
   b.cyl(x,y+.284,z,r,.485,steel,24)
@@ -54,7 +54,7 @@ function urn(w:TownBuilder,x:number,y:number,z:number,lid:boolean){
   b.box(x,y+.194,z+.248,.035,.017,.116,0x962e20)
 }
 
-function bamboo(b:Batch,x:number,y:number,z:number){
+export function bamboo(b:Batch,x:number,y:number,z:number){
   b.cyl(x,y+.084,z,.243,.168,0x85847f,22,1.05)
   for(let i=0;i<3;i++){
     const h=y+.236+i*.117
@@ -66,6 +66,20 @@ function bamboo(b:Batch,x:number,y:number,z:number){
   b.box(x,y+.573,z,.137,.032,.039,0x90572e)
 }
 
+export function cakeTray(b:Batch,cx:number,y:number,z:number,rnd:ReturnType<typeof randomGenerator>,golden=true){
+  b.box(cx,y+.021,z,.724,.024,.662,0x986536)
+  b.box(cx,y+.034,z,.709,.005,.643,0xdbc59e)
+  for(let k=-1;k<=1;k++)for(const j of [-1,1]){
+    const px=cx+k*.213+rnd(-.008,.008),pz=z+j*.139+rnd(-.016,.016)
+    b.cyl(px,y+.07,pz,.095,.062,golden?0xb5732c:0xad5f21,14,.984)
+    b.cyl(px,y+.105,pz,.09,.012,golden?0xe1b461:0xd3943c,14,.923)
+    if(golden)for(let t=0;t<7;t++){
+      const a=t*TAU/7
+      b.cyl(px+Math.sin(a)*.059,y+.113,pz+Math.cos(a)*.059,.012,.004,0xb77329,6)
+    }
+  }
+}
+
 function cakes(w:TownBuilder,x:number,z:number,width:number){
   const b=w.layer('interior'),m=w.layer('steel'),glass=w.layer('glass')
   const rnd=randomGenerator(38192)
@@ -74,17 +88,7 @@ function cakes(w:TownBuilder,x:number,z:number,width:number){
     m.box(x,y,z,width-.084,.03,.748,steel)
     for(let i=-1;i<=1;i++){
       const cx=x+i*.764
-      b.box(cx,y+.021,z,.724,.024,.662,0x986536)
-      b.box(cx,y+.034,z,.709,.005,.643,0xdbc59e)
-      for(let k=-1;k<=1;k++)for(const j of [-1,1]){
-        const px=cx+k*.213+rnd(-.008,.008),pz=z+j*.139+rnd(-.016,.016)
-        b.cyl(px,y+.07,pz,.095,.062,level===2?0xb5732c:0xad5f21,14,.984)
-        b.cyl(px,y+.105,pz,.09,.012,level===2?0xe1b461:0xd3943c,14,.923)
-        if(level===2)for(let t=0;t<7;t++){
-          const a=t*TAU/7
-          b.cyl(px+Math.sin(a)*.059,y+.113,pz+Math.cos(a)*.059,.012,.004,0xb77329,6)
-        }
-      }
+      cakeTray(b,cx,y,z,rnd,level===2)
     }
   }
   for(const side of [-1,1]){
@@ -114,8 +118,8 @@ function garment(b:Batch,x:number,y:number,z:number,color:Paint,angle:number){
   })
 }
 
-function rail(b:Batch,x:number,z:number,length:number,side:boolean){
-  const rnd=randomGenerator(3184)
+export function garmentRail(b:Batch,x:number,z:number,length:number,side:boolean,variation=0){
+  const rnd=randomGenerator(3184+variation)
   b.at(x,0,z,side?Math.PI*.5:0,()=>{
     for(const s of [-1,1]){
       b.cyl(s*length*.487,.921,0,.022,1.84,0x39393b)
@@ -124,7 +128,7 @@ function rail(b:Batch,x:number,z:number,length:number,side:boolean){
     b.rod([-length*.5,1.788,0],[length*.5,1.788,0],.018,steel)
     for(let i=0;i<14;i++){
       const px=(i-6.5)*(length-.515)/13
-      garment(b,px,1.785,0,cloth[(i*7+(side?2:0))%cloth.length],i%6?.974+rnd(-.14,.12):.49)
+      garment(b,px,1.785,0,cloth[(i*7+(side?2:0)+variation)%cloth.length],i%6?.974+rnd(-.14,.12):.49)
     }
   })
 }
@@ -148,8 +152,8 @@ export function shopFixtures(w:TownBuilder,shop:Shop){
     shell.box(c.x+c.w*i*.321,h*.787,c.z+c.d*.5+.027,.14,.025,.034,0x363737)
   }
   if(apparel&&a){
-    rail(b,r.x,r.z,r.w,false)
-    rail(b,a.x,a.z,a.d,true)
+    garmentRail(b,r.x,r.z,r.w,false)
+    garmentRail(b,a.x,a.z,a.d,true)
     for(let i=0;i<3;i++)for(let j=0;j<4-i;j++){
       b.box(c.x+(i-1)*.496,.936+j*.058,c.z,.413,.052,.365,cloth[(i*3+j)%cloth.length],j*.053)
     }

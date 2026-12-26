@@ -1,3 +1,4 @@
+import { parterres, squareLawns } from '../game/civicGarden.ts'
 import { civicSquare, hotel } from '../game/town.ts'
 import { area2, hotelLot, local, segments } from '../geo/city.ts'
 import { TAU } from '../game/math.ts'
@@ -159,7 +160,31 @@ export function publicSquare(world:World){
   const start=local(civicSquare,a,0,12),end=local(civicSquare,a,0,96)
   plaza.quad(start.x,start.z,end.x,end.z,18.53,-.005,0xe1ddd8,4.13)
   plaza.quad(261,-1400.2,416,-1402,3.7,-.003,0xe1ddd8,4.13)
-  plaza.quad(339.4,-1374,339.4,-1245,80,-.07,0xf8fcff,4.19)
+  // Set the paving above the terrain but below the four lawn polygons.
+  plaza.quad(339.4,-1374,339.4,-1253,80,-.029,0xf8fcff,4.19)
+  const garden=new TownBuilder(world)
+  for(const l of squareLawns)segments(l,(x,z,u,v,len)=>{
+    const yaw=Math.atan2(u-x,v-z)
+    garden.base.box((x+u)/2,.014,(z+v)/2,.236,.066,len+.052,0xb6b2a7,yaw)
+  },true)
+  for(const [i,bed] of parterres.entries()){
+    const {x,z,width,depth,s,treeX,treeZ}=bed
+    grass.quad(x-width/2,z,x+width/2,z,depth/2,-.006,0xa7d48d,5.86)
+    for(const side of [-1,1]){
+      garden.base.box(x,.048,z+side*depth/2,width+.18,.126,.196,0xa8a59c)
+      garden.base.box(x+side*width/2,.048,z,.196,.126,depth+.18,0xa8a59c)
+      const u=x+side*width*.37
+      garden.prop('hazel-shrub',u,z+2.964,i,.626,132)
+    }
+    garden.prop('plane-tree',treeX,treeZ,i*1.897,.473,224)
+    garden.prop('park-bench',x-s*(width/2+1.093),z,-s*Math.PI/2,1,131)
+    garden.prop('city-street-lamp',x-s*(width/2+1.184),z-4.722,-s*Math.PI/2,.831,178)
+    garden.lamp(x-s*(width/2+2.344),6.865,z-4.722,14,.852,1.964)
+  }
+  for(const z of [-1371.25,-1255.71])for(const s of [-1,1]){
+    for(let j=0;j<12;j++)garden.prop('hazel-shrub',339.45+s*(5.44+3.868*j),z,j,.467,121)
+  }
+  garden.flush(339.4,-1314,463,127)
   plaza.done(world.m.pavement,world.scene)
   grass.done(world.m.park,world.scene)
   w.local(civicSquare.x,0,civicSquare.z,a,()=>{
@@ -179,12 +204,20 @@ export function publicSquare(world:World){
         b.box(s*32.45,32.269,13.713,49.7,.526,1.173,0xcccac5)
       }
       b.box(0,21.186,14.134,25.787,25.278,1.612,0x446687)
+      // One continuous reflection across the curtain wall. The previous
+      // per-bay image repeated the same distant building on every floor.
+      // Align the seven complete bays of the window atlas to the mullions.
+      const span=25.384
+      w.layer('glazing').plane(0,20.59,14.987,span,24.26,0x82b7de,0,0,[539/1536,7/1024,459/1536,220/1024])
       for(let j=0;j<7;j++){
         const y=10.121+3.489*j
-        glazing(w,0,y,14.987,25.384,3.312,0x82b7de,5)
         b.box(0,y+1.637,15.021,25.678,.211,.21,0xa7bdd1)
       }
-      for(let j=-6;j<=6;j++)q.box(j*2.092,20.79,15.137,.058,24.631,.09,0x7197b3)
+      for(let j=-7;j<=7;j++){
+        const x=j*span/14
+        if(j%2)b.box(x,20.59,15.084,.081,24.34,.142,0x7e9ab3)
+        else q.box(x,20.59,15.049,.042,24.34,.093,0x617f94)
+      }
       b.box(0,34.955,13.512,30.187,3.921,3.431,0xe3e0d5)
       b.face([-15.12,36.771,15.241],[15.12,36.771,15.241],[0,40.231,15.241],0xdedacf)
       for(const i of [-1,1])b.rod([0,40.31,15.24],[i*15.32,36.86,15.24],.17,0xb2b2af,6)

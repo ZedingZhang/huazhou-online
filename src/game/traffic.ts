@@ -1,8 +1,9 @@
 import { AreaIndex, local, segments, streets } from '../geo/city.ts'
+import { crossingOn, signalPhase } from './jucheng.ts'
 import { angleDiff, clamp, distance, type Point } from './math.ts'
 
 type Junction=Point&{out:Lane[],incoming:Lane[],signal?:number}
-type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean}
+type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean,signalAt?:number,waitingBox?:boolean}
 type Entry=Point&{lane:Lane,at:number}
 export type Drive={prev?:Lane,lane:Lane,next?:Lane,at:number,bike:boolean}
 export type RoadPose=Point&{a:number}
@@ -28,6 +29,11 @@ for(const [id,,rank,r,one,,line] of streets){
     const len=distance(start,end)
     const a=Math.atan2(end.x-start.x,end.z-start.z)
     const lane:Lane={start,end,id,a,r,one:!!one,rank,len}
+    const crossing=one&&crossingOn(id,start,(end.x-start.x)/len,(end.z-start.z)/len,len)
+    if(crossing){
+      lane.signalAt=crossing.from
+      lane.waitingBox=crossing.arm.bikeBox
+    }
     start.out.push(lane);end.incoming.push(lane)
     const n=Math.max(1,Math.floor(len/10.6))
     for(let i=0;i<n;i++){
@@ -125,9 +131,16 @@ export function advance(d:Drive,meters:number,rnd:()=>number){
 }
 export function safeSpeed(d:Drive,t:number,target:number,length:number) {
   const {lane,next}=d,remain=lane.len-d.at
-  const light=lane.end.signal
-  const stop=remain-9-length*.5
-  if(light!==undefined&&stop>-.12&&stop<23&&signalColor(t,light,lane.a)!=='green')return Math.min(target,Math.max(0,stop)*1.47)
+  // One of the embankment approaches starts only 7 m before the line.
+  // A long bus must anticipate that signal on the preceding segment.
+  const ahead=next?.signalAt!==undefined&&remain<23
+  const approach=ahead?next:lane
+  const light=approach.signalAt===undefined?lane.end.signal:signalPhase
+  if(light!==undefined){
+    const line=approach.signalAt??lane.len-9
+    const stop=line+(ahead?remain:-d.at)-length*.5-(approach.waitingBox&&!d.bike?4.51:0)
+    if(stop>-.12&&stop<23&&signalColor(t,light,approach.a)!=='green')return Math.min(target,Math.max(0,stop)*1.47)
+  }
   if(lane.id===ring)return Math.min(target,5.32)
   if(next&&remain<13){
     const turn=Math.abs(angleDiff(lane.a,next.a))

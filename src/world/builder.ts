@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { roofTiles } from './roofTiles.ts'
+import { gardenLeaves } from './subtropical.ts'
 import { MeshBuffer } from './meshBuffer.ts'
 import { revetment } from './embankment.ts'
 import { roadFinish } from './reflections.ts'
@@ -16,6 +18,14 @@ export function materials(){
   const flat=(name:string,lit:'windows'|'normal'|'store'|'road'='normal')=>townLight(new T.MeshLambertMaterial({
     map:texture(name),vertexColors:true,side:T.DoubleSide,
   }),lit)
+  // Coloured bulbs keep their own hue in the evening, including the green
+  // outlines of the pedestrian gate. Share one material across all strings.
+  const bulbs=new T.MeshLambertMaterial({vertexColors:true,emissive:0xffffff})
+  bulbs.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      'totalEmissiveRadiance *= diffuseColor.rgb;')
+  }
+  bulbs.emissiveIntensity=0
   const aged=flat('worn_asphalt','road')
   aged.color.setRGB(.962,1.414,2.095)
   const stone=flat('concrete_wall_004')
@@ -26,19 +36,23 @@ export function materials(){
     normalMap:texture('concrete_pavement_02_normal'),normalScale:new T.Vector2(.33,.33)}),'road')
   const glass=new T.MeshStandardMaterial({color:0x78949f,metalness:.49,roughness:.14,transparent:true,opacity:.194,depthWrite:false,side:T.DoubleSide})
   roadFinish(glass,true)
+  const glazing=new T.MeshStandardMaterial({map:texture('civic'),roughness:.254,metalness:.27,vertexColors:true,side:T.DoubleSide})
+  roadFinish(glazing,true)
   const steel=new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roughness:.29})
   roadFinish(steel,false)
   townLight(steel,'interior')
   return {
     interior:townLight(new T.MeshLambertMaterial({vertexColors:true}),'interior'),steel,
-    base:solid,detail:solid,stone,aged,riverWall:revetment(),
+    base:solid,detail:solid,stone,aged,bulbs,riverWall:revetment(),
     block:townLight(new T.MeshLambertMaterial({map:texture('flats'),vertexColors:true}),'block'),
     cuisine:flat('cuisine'),
+    leaves:gardenLeaves(),
     flowers:new T.MeshLambertMaterial({map:texture('flowers'),vertexColors:true,alphaTest:.41,side:T.DoubleSide}),
     trim:new T.MeshLambertMaterial({vertexColors:true,emissive:0xffbd75,emissiveIntensity:0}),
-    glazing:townLight(new T.MeshStandardMaterial({map:texture('civic'),roughness:.254,metalness:.27,vertexColors:true,side:T.DoubleSide}),'glass'),
+    glazing:townLight(glazing,'glass'),
+    tiles:townLight(new T.MeshLambertMaterial({map:roofTiles(),vertexColors:true}),'historic'),
     historic:townLight(new T.MeshLambertMaterial({vertexColors:true}),'historic'),
-    pond:new T.MeshStandardMaterial({vertexColors:true,roughness:.18,metalness:.1,side:T.DoubleSide}),signs,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),
+    pond:solid,signs,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),
     civic:flat('civic','windows'),
     soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving','road'),
     markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'road'),
@@ -54,6 +68,7 @@ export class World {
   m=materials()
   lamps=new Lights()
   props:Props
+  pond?:T.Mesh
   private ranges:SurfaceRange[]=[]
   private sections:{g:T.Object3D,x:number,z:number,r:number,far:boolean}[]=[]
   constructor(scene:T.Scene,props:Props){this.scene=scene;this.props=props}
@@ -86,7 +101,8 @@ export class World {
       if(a.g.visible&&a.g instanceof T.Mesh)a.g.castShadow=d<(high?567:99)**2&&!a.g.userData.noCast
     }
     this.m.trim.emissiveIntensity=night*1.27
-    this.props.update(p,q,high)
+    this.m.bulbs.emissiveIntensity=night*3.43
+    this.props.update(p,q,high,this.m.signs)
     this.lamps.update(p,night)
   }
 }
@@ -117,6 +133,10 @@ export class TownBuilder{
     if(background)this.base.box(x-.055*Math.sin(a),y,z-.055*Math.cos(a),w+.045,h+.045,.102,0x383834,a)
     this.layer('signs').plane(x,y,z,w,h,0xffffff,a,0,signUV(name))
   }
+  verticalSign(name:string,x:number,y:number,z:number,width:number,height:number){
+    const [u,v,w,h]=signUV(name),l=x-width/2,r=x+width/2,top=y+height/2,bottom=y-height/2
+    this.layer('signs').patch([l,top,z],[l,bottom,z],[r,bottom,z],[r,top,z],0xffffff,u,v,w,h)
+  }
   prop(id:string,x:number,z:number,a=0,s=1,r=58,y=.014,tint=0xffffff){
     const p=this.base.world(x,y,z)
     const m=this.base.transform.elements
@@ -128,12 +148,14 @@ export class TownBuilder{
   flush(x:number,z:number,r=432,detailRadius=94){
     for(const [key,b] of this.layers){
       if(!b.count)continue
-      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='contact'
+      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='contact'&&key!=='bulbs'&&key!=='pond'
       const historic=this.historic&&(key==='base'||key==='detail')
       const mesh=b.mesh(this.world.m[historic?'historic':key],shadow,true)
       mesh.userData.noCast=!shadow
       mesh.name=key
-      const radius=key==='detail'||key==='cuisine'||key==='glass'||key==='contact'?detailRadius:r
+      if(key==='pond')this.world.pond=mesh
+      const close=key==='detail'||key==='bulbs'||key==='cuisine'||key==='glass'||key==='contact'
+      const radius=key==='leaves'?Math.min(r,Math.max(210,detailRadius)):close?detailRadius:r
       if(r>5000){
         this.world.scene.add(mesh)
         this.world.surface(mesh)

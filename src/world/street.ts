@@ -1,9 +1,11 @@
+import { balcony, chairStack, doorPaper, lowStool } from './streetside.ts'
+import { pedestrianStreet } from './minzhu.ts'
 import { dishes } from './dishes.ts'
 import { shopBySign } from '../game/interiors.ts'
 import { interiors } from './interiors.ts'
 import { crate, marketStall } from './produce.ts'
-import { street,places,market,drum } from '../game/town.ts'
-import { rowLeft,rowRight,signHeights,streetProps,streetTrees } from '../game/layout.ts'
+import { street,market,drum } from '../game/town.ts'
+import { rowLeft,rowRight,signHeights,utilityPoles,stackedChairs,streetProps,streetTrees } from '../game/layout.ts'
 import { randomGenerator } from '../game/math.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { shopUV,flatUV,names,civicUV } from './signs.ts'
@@ -87,6 +89,7 @@ function frontage(w:TownBuilder,id:number,n:number,index:number,side:number){
     q.box(s*2.924,2.79,.217,.074,.19,.226,0x403e39)
     q.box(s*3.12,2.16,.392,.16,.221,.032,0x2a495b)
   }
+  if([0,1,3,5,7,25].includes(id))doorPaper(w)
   b.box(0,3.478,-.06,6.49,1,.973,0x373934)
   b.box(0,4.01,-.015,6.491,.205,1.28,wall)
   q.box(0,3.941,.623,6.45,.144,.04,0x767971)
@@ -113,7 +116,9 @@ function frontage(w:TownBuilder,id:number,n:number,index:number,side:number){
       const style=s===-1?col:(id+3)%4
       const x=s*1.613
       w.layer('flats').plane(x,y+1.59,.382,3.211,3.227,0xfffdfa,0,0,flatUV(style,3-floor%4))
-      if(style===1||style===3){
+      const bowed=s===-1&&[0,1,7,17,25,27].includes(id)
+      if(bowed)balcony(w,x,y,wall)
+      else if(style===1||style===3){
         b.box(x,y+.148,.646,3.195,.248,.63,wall)
         q.box(x,y+1.29,.926,3.19,.038,.051,0x848886)
         q.box(x,y+.419,.924,3.19,.052,.051,0x808783)
@@ -125,7 +130,12 @@ function frontage(w:TownBuilder,id:number,n:number,index:number,side:number){
       }
     }
     q.box(0,y,.466,6.49,.114,.3,wall)
-    if(floor===0&&weather||floor===1&&rand()>.25)compressor(w,rand()>.5?2.42:-2.35,y+.38,1.064)
+    if(floor===0&&weather||floor===1&&rand()>.25){
+      const x=rand()>.5||[0,1,7,17,25,27].includes(id)?2.283:-2.35
+      compressor(w,x,y+.471,1.103)
+      q.rod([x+.445,y+.333,1.118],[x+.576,y+.783,.511],.032,0xc5c1b1,5)
+      q.rod([x+.574,y+.784,.511],[x+.574,y+1.484,.514],.037,0xb4ad91,5)
+    }
   }
   b.box(0,h+.071,-.32,6.5,.204,2.09,0x878681)
   b.box(0,h+.34,.51,6.477,.521,.24,wall)
@@ -160,6 +170,36 @@ function cable(w:TownBuilder,a:XYZ,b:XYZ,dip:number,r=.02){
   const at=(k:number):XYZ=>[a[0]+k*(b[0]-a[0]),a[1]+k*(b[1]-a[1])-4*k*(1-k)*dip,a[2]+k*(b[2]-a[2])]
   for(let k=0;k<9;k++)w.detail.rod(at(k/9),at((k+1)/9),r,0x303235,4)
 }
+// The pole model contains short placeholders at its insulators. Build
+// continuous runs between the actual fittings in street coordinates.
+function overheadLines(w:TownBuilder){
+  const [south,north,west]=utilityPoles
+  function terminal([x,z]:readonly [number,number],dx:number,y:number):XYZ{
+    return [x-Math.sign(x)*dx,y+.043,z]
+  }
+  for(const dx of [-.8,.36,.8]){
+    for(const y of [11.05,11.75])
+      cable(w,terminal(north,dx,y),terminal(south,dx,y),.701,.016)
+  }
+  for(const [dx,y] of [[-.32,6.76],[.32,6.38],[-.32,5.92],[.32,5.68]])
+    cable(w,terminal(north,dx,y),terminal(south,dx,y),.462,.022)
+
+  for(const dx of [-.46,-.24,.17,.38]){
+    cable(w,terminal(west,dx,8.11),terminal(north,-dx,8.11),.85,.018)
+  }
+  // Bolt the service drops to brackets projecting from the upper walls.
+  for(const [pole,z] of [[north,-24.83],[south,21.27],[west,-16.46],[west,17.23]] as const){
+    const side=Math.sign(pole[0]),d=w.detail
+    d.box(side*7.882,6.047,z,.724,.074,.081,0x656661)
+    d.box(side*7.556,6.047,z,.082,.714,.081,0x656661)
+    d.rod([side*7.639,6.066,z],[side*8.171,5.542,z],.031,0x656661,5)
+    for(const [i,y] of [5.68,5.92,6.38,6.76].entries()){
+      const end:XYZ=[side*7.483,5.771+.183*i,z]
+      d.box(...end,.139,.063,.075,0x464847)
+      cable(w,terminal(pole,i%2?-.32:.32,y),end,.22+.017*Math.abs(pole[1]-z),.019)
+    }
+  }
+}
 export function zhongshan(world:World){
   const w=new TownBuilder(world)
   w.local(street.x,0,street.z,street.a,()=>{
@@ -178,9 +218,11 @@ export function zhongshan(world:World){
       }
     }
     for(const [n,x,z,a,,,,scale,tint] of streetProps){
-      w.prop(n,x,z,a,scale??1,70,.043,tint)
+      if(n==='low-plastic-stool')lowStool(w,x,z,a,x<0?0xb72c24:0xcf2424)
+      else w.prop(n,x,z,a,scale??1,n==='concrete-utility-pole'?145:70,.043,tint)
       if(n==='round-steel-street-table')dishes(w,x,.645,z)
     }
+    for(const [x,z,a,n,c] of stackedChairs)chairStack(w,x,z,a,n,c)
     for(const [x,z,k] of streetTrees){
       w.prop('plane-tree',x,z,x+z,k,91)
       w.base.box(x,.053,z,.988,.089,1.182,0x524b38)
@@ -189,25 +231,13 @@ export function zhongshan(world:World){
         w.base.box(x,.085,z+.619*s,1.08,.137,.056,0x9d9b88)
       }
     }
-    for(let i=0;i<4;i++){
-      const x=4.74+i*.27,y=9.23+i*.072
-      cable(w,[x,y,-22.4],[x,y,10.86],.76-.031*i,.019)
-      cable(w,[x,y,10.86],[8.48,y-.36,24.72],.451,.019)
-      cable(w,[x,y,-22.4],[8.36,8.5,-25.3],.27)
-      cable(w,[-5.04+i*.22,y,-3.91],[-8.36+i*.16,8.84,22.73],1.15)
-    }
-    for(const h of [5.48,5.64,5.71,6.31]){
-      cable(w,[5.19,h,-22.4],[5.24,h,10.86],.49,.023)
-      cable(w,[5.21,h,10.86],[7.96,h+.5,14.13],.319,.021)
-      cable(w,[-5.19,h,-3.88],[-7.51,h-.12,-16],.27,.017)
-    }
-    cable(w,[-5.22,7.64,-3.9],[5.22,8.06,-22.4],.91,.022)
+    overheadLines(w)
     for(const s of [-1,1]){
       w.base.cyl(s*5.26,1.754,-25.81,.052,3.51,0x798483)
-      w.sign('中山路',s*5.26,3.11,-25.81,1.653,.596)
+      w.sign('中山路',s*5.26,3.11,-25.81+s*.123,1.653,.596,s<0?Math.PI:0)
     }
     w.base.cyl(-5.05,1.915,24.6,.066,3.83,0x858c8d)
-    w.sign('文仙路',-5.05,3.47,24.6,1.84,.642,Math.PI)
+    w.sign('文仙路',-5.05,3.47,24.471,1.84,.642,Math.PI)
   })
   w.flush(street.x,street.z,455,103)
   const m=new TownBuilder(world)
@@ -246,23 +276,11 @@ export function zhongshan(world:World){
   })
   m.flush(market.x,market.z)
   interiors(world)
-  const a=new TownBuilder(world)
-  const p=places.arch
-  a.local(p.x-.76,0,p.z-8,.095,()=>{
-    for(const s of [-1,1]){
-      a.base.box(6*s,2.714,0,.45,5.428,.472,0x52575a)
-      a.base.box(6*s,.462,0,.752,.92,.75,0x87877f)
-    }
-    a.base.box(0,5.57,0,13.211,1.34,.54,0x353c3c)
-    a.sign('民主路步行街',0,5.57,.361,8.7,1.193)
-    a.sign('民主路步行街',0,5.57,-.361,8.7,1.193,Math.PI)
-    a.lamp(0,5.37,.2,8.5,.86,2.3)
-  })
-  a.flush(p.x,p.z)
+  pedestrianStreet(world)
   const d=new TownBuilder(world)
   d.local(drum.x,0,drum.z,drum.a,()=>{
     d.base.cyl(13.22,1.56,-17.5,.043,3.12,0x798483)
-    d.sign('鼓楼路',13.22,2.8,-17.5,1.78,.59)
+    d.sign('鼓楼路',13.22,2.8,-17.381,1.78,.59)
   })
   d.flush(drum.x,drum.z,178)
 }

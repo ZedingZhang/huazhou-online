@@ -2,6 +2,7 @@ import * as T from 'three'
 import { profiles } from '../game/bridges.ts'
 import { randomGenerator } from '../game/math.ts'
 import { TownBuilder, type World } from './builder.ts'
+import { hedge } from './subtropical.ts'
 import { afterDark } from './lighting.ts'
 
 export const bridgeTime={value:0}
@@ -89,6 +90,85 @@ function arches(w:TownBuilder,b:Bridge,s:number){
   }
 }
 
+// The 404 bus crosses between the planted centre strip and a pale parapet.
+// All elevations are local to the arched deck, including the bases of the lamps.
+function medianGarden(w:TownBuilder,b:Bridge,n:number){
+  const {span,height,median}=b,step=span/n,q=w.base
+  const rnd=randomGenerator(7622)
+  const slots=Math.round(span/32)
+  for(let i=0;i<n;i++){
+    const a=i*step-span/2,z=a+step/2
+    const h=height(z),rise=height(a+step)-height(a)
+    const rx=-Math.atan2(rise,step),l=Math.hypot(step,rise)
+    q.box(0,h+.231,z,median-.044,.514,l+.026,0x928474,0,rx)
+    q.box(0,h+.512,z,median-.49,.166,l+.024,0x485637,0,rx)
+    for(const side of [-1,1]){
+      const x=side*(median/2-.342)
+      q.box(x,h+.364,z,.679,.612,l+.018,0xc0af99,0,rx)
+      q.box(x,h+.682,z,.718,.088,l-.018,0xcdc0ae,0,rx)
+      w.detail.box(x+side*.337,h+.146,z,.018,.118,l+.012,0x877b65,0,rx)
+      // Rain streaks soften the joint below the concrete cap.
+      const end=side*(median/2+.007)
+      for(let k=0;k<5;k++){
+        const t=rnd(-1.42,1.42),y=h+rise*t/step
+        const r=side*rnd(.017,.161),dy=rnd(.042,.389)
+        w.detail.face([end,y+.644,z+t-r],[end,y+.636,z+t+r],
+          [end,y+.635-dy,z+t+r*.21],0x908373,[end,y+.622-dy,z+t-r*.23],0xc0af99)
+      }
+      if(i%4===2)w.detail.box(x+side*.345,h+.524,z,.022,.085,.193,0xe7b747,0,rx)
+    }
+    const rndHeight=rnd(1.047,1.15)
+    // Individual clipped crowns over a shorter, continuous underplanting.
+    w.local(0,h+.511,z,Math.PI/2,()=>{
+      hedge(w,0,0,0,step*.68,1.76,rndHeight,78553+i)
+    })
+    if(i>0){
+      w.local(0,height(a)+.497,a,Math.PI/2,()=>hedge(w,0,0,0,1.45,1.73,rnd(.434,.689),6529+i))
+    }
+  }
+  for(let i=0;i<slots;i++){
+    const z=span*((i+.5)/slots-.5),h=height(z)
+    const metal=0x7b8080
+    q.cyl(0,h+5.53,z,.111,10.1,metal,8,.73)
+    q.cyl(0,h+10.125,z,.173,.174,0x596267,8)
+    q.rod([0,h+10.413,z],[0,h+11.578,z],.061,metal,7,.28)
+    for(const side of [-1,1]){
+      q.rod([0,h+10.132,z],[3.844*side,h+11.119,z],.073,metal,6,.58)
+      q.box(3.615*side,h+11.11,z,.985,.149,.333,0x5d6669,0,0,.142*side)
+      w.layer('bulbs').box(3.68*side,h+11.036,z,.818,.038,.296,0xffefcb,0,0,.142*side)
+      w.lamp(3.68*side,h+10.953,z,17.4,.907,3.63)
+      w.detail.rod([.276*side,h+7.577,z],[.276*side,h+9.924,z],.036,0xb7bab4,6)
+      w.detail.rod([.276*side,h+7.577,z],[0,h+7.495,z],.036,metal,5)
+    }
+  }
+  // The eastbound lane board and cameras hang from the end of the planter.
+  const gantry=span/2-4.33
+  w.local(0,height(gantry),gantry,0,()=>{
+    const steel=0xa0a6a3,d=w.detail
+    q.cyl(0,3.747,0,.158,7.495,steel,10,.791)
+    q.box(-6.674,7.129,0,13.527,.216,.263,steel)
+    d.rod([0,7.473,0],[-3.41,7.157,0],.052,0x7d8483,6)
+    for(const x of [-2.14,-3.57,-8.149,-10.079,-11.976]){
+      d.cyl(x,7.267,0,.052,.377,steel,6)
+      d.box(x,7.458,-.028,.219,.188,.456,0xc7c9bc,0,-.292)
+      d.box(x,7.4,-.25,.167,.154,.024,0x292f31,0,-.292)
+    }
+    q.box(-6.23,7.101,-.206,2.218,1.321,.113,0xb9bcbc)
+    q.box(-6.23,7.101,-.272,2.158,1.265,.022,0x224987)
+    for(let j=-1;j<=1;j++){
+      const x=-6.23+j*.667
+      d.box(x,7.01,-.287,.076,.748,.016,0xf4f0df)
+      for(const side of [-1,1])d.box(x+side*.1,7.303,-.289,.064,.335,.016,0xf4f0df,0,0,side*.656)
+      if(j===1)d.box(x+.136,7.036,-.29,.316,.064,.016,0xf4f0df,0,0,.604)
+      if(j<1)for(const t of [-.37,0,.37])d.box(x+.331,7.101+t,-.29,.028,.203,.016,0xf4f0df)
+    }
+  })
+  for(const side of [-1,1]){
+    const z=side*(span/2+.003)
+    for(let i=-4;i<=4;i++)q.box(i*.39,.358,z,.39,.576,.034,i%2?0xcab470:0x403e38)
+  }
+}
+
 export function buildBridges(world:World){
   const rnd=randomGenerator(19464)
   for(const b of profiles){
@@ -98,6 +178,7 @@ export function buildBridges(world:World){
     const w=new TownBuilder(world),q=w.base
     w.local(centre.x,0,centre.z,angle,()=>{
       const n=rail?1:Math.ceil(span/3.69),step=span/n
+      if(b.median)medianGarden(w,b,n)
       for(let i=0;i<n;i++){
         const a=i*step-span/2,z=a+step/2
         const y0=height(a),y1=height(a+step)
@@ -117,8 +198,17 @@ export function buildBridges(world:World){
           const side=s*(width/2-.16)
           q.box(side,h-.322,z,.46,.641,l+.057,0xabaea8,0,rx)
           q.box(side,h+.111,z,.39,.237,l+.016,0xb4b4ae,0,rx)
-          q.box(side,h+1.163,z,.13,.092,l+.02,0x737e7b,0,rx)
-          for(const y of [.33,.57,.884])q.box(side,h+y,z,.067,.066,l+.009,0x808b89,0,rx)
+          if(b.median){
+            q.box(side,h+.627,z,.139,.814,l-.091,0xc5bcb2,0,rx)
+            q.box(side,h+1.086,z,.248,.146,l+.027,0xe0d6c4,0,rx)
+            for(let k=0;k<3;k++){
+              const at=a+k*step/3
+              q.box(side,height(at)+.659,at,.216,.933,.164,0xd6cbbc)
+            }
+          }else{
+            q.box(side,h+1.163,z,.13,.092,l+.02,0x737e7b,0,rx)
+            for(const y of [.33,.57,.884])q.box(side,h+y,z,.067,.066,l+.009,0x808b89,0,rx)
+          }
           if(!rail){
             w.layer('trim').box(side+s*.189,h-.289,z,.164,.128,l+.054,0x938978,0,rx)
             q.box(side-s*.765,h-.908,z,.75,.927,l+.06,0x797e7c,0,rx)
@@ -145,11 +235,11 @@ export function buildBridges(world:World){
       }
       for(const s of [-1,1]){
         const side=s*(width/2-.16)
-        for(let z=-span/2;z<=span/2;z+=2.118)q.box(side,height(z)+.676,z,.133,.97,.142,0x969d99)
+        if(!b.median)for(let z=-span/2;z<=span/2;z+=2.118)q.box(side,height(z)+.676,z,.133,.97,.142,0x969d99)
         if(rail)continue
         if(steel)arches(w,b,s)
         if(name==='北京桥'||name==='化州大桥'&&s>0)curtain(world,b,s)
-        for(let i=9;i<span-7;i+=28.7){
+        if(!b.median)for(let i=9;i<span-7;i+=28.7){
           const z=i-span*.5,x=side-s*(steel?1.57:.49)
           w.prop('city-street-lamp',x,z,-s*Math.PI*.5,1,187,height(z))
           w.lamp(x-s*2.75,height(z)+8.998,z,15,.91,3.2)
@@ -183,6 +273,6 @@ export function buildBridges(world:World){
         }
       }
     })
-    w.flush(centre.x,centre.z,667,153)
+    w.flush(centre.x,centre.z,667,b.median?195:153)
   }
 }

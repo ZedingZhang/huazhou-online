@@ -10,6 +10,15 @@ export const station={x:1595.8,z:-198.08,a:Math.PI+.1274}
 export const platform={x:1613,z:-153,a:.283}
 export const platformView=local(platform,platform.a,-26,-5.31)
 export const forecourt=local(station,station.a,0,21.2)
+// Leave a broad aisle at the centre of the steps, including the arrival
+// camera. The parking bays follow the skew of Zhanqian Road.
+export const stationTrees=[-21.69,-16.02,-11.15,-5.68,5.61,10.94,16.27,21.64]
+export const stationParking=[-19.31,-16.52,-10.96,-8.18,7.26,10.04,15.61,18.39].map((x,i)=>({
+  x,z:19.98-x*.105,a:.144+(i%3-1)*.043+(i%3?0:Math.PI),empty:i===4||i===2,
+}))
+export const platformBoards=[-65.21,65.21]
+export const platformWall={x:66,z:-16.697,width:36.72}
+export const stationTreesZ=16.09
 export const monument={x:-571,z:179}
 export const hillTop=17.55
 export const stairStart=-490, stairEnd=-555, stairZ=183.53
@@ -48,18 +57,28 @@ export function hill(x:number,z:number) {
   }
   return k*ease(edge)*(1-lane)+stairSlope(x)*lane
 }
-export function stationHeight(x:number,z:number){
+// Use a track-aligned footprint rather than a radius at the platform
+// centre. Include the walk-off ramps and the lower stair on either side.
+export function onRailway(p:Point){
+  const u=p.x-platform.x,v=p.z-platform.z
+  return Math.abs(u*Math.cos(platform.a)-v*Math.sin(platform.a))<93&&
+    Math.abs(u*Math.sin(platform.a)+v*Math.cos(platform.a))<18.46
+}
+export function platformHeight(x:number,z:number){
   const u=x-platform.x,v=z-platform.z
   const along=Math.abs(u*Math.cos(platform.a)-v*Math.sin(platform.a))
   const off=Math.abs(u*Math.sin(platform.a)+v*Math.cos(platform.a))
   if(along<87&&off>=3.201&&off<13.62)return .801
   if(along<87&&off>=13.62&&off<15.668)return .801*clamp((15.668-off)/2.048)
   if(along<91&&along>=87&&off>=3.201&&off<13.62)return .801*(91-along)/4
-  if(Math.abs(x-1594)>15||Math.abs(z+211)>8)return 0
+  return 0
+}
+export function stationHeight(x:number,z:number){
+  if(Math.abs(x-station.x)>14||Math.abs(z-station.z)>17)return platformHeight(x,z)
   const dx=x-station.x,dz=z-station.z,a=station.a
   if(Math.abs(dx*Math.cos(a)-dz*Math.sin(a))>10.51)return 0
-  const d=dx*Math.sin(a)+dz*Math.cos(a)
-  return clamp((15.11-d)/2.26)*.863
+  const d=Math.abs(dx*Math.sin(a)+dz*Math.cos(a))
+  return d<10.91?0:clamp((15.11-d)/2.26)*.863
 }
 export const hillPaths:Line[]=[
   [-556,175,-535,157,-530,135,-534,112,-531,86,-541,72,-558,78,-571,99,-578,122,-599,147,-598,170,-581,181],

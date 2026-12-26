@@ -4,6 +4,7 @@ import { crowds, crossingLimit, overlap, type Footprint, type Pedestrian } from 
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
 import { bridgeHeight } from '../game/bridges.ts'
+import { arms, bridgeHead, signalPhase } from '../game/jucheng.ts'
 import { advance, crossroads, pose, safeSpeed, signalColor, startDrive, startsAround, type Drive } from '../game/traffic.ts'
 import { type Point, angleDiff, clamp, damp, distance, randomGenerator } from '../game/math.ts'
 import { local } from '../geo/city.ts'
@@ -14,6 +15,7 @@ import { DetailLevel } from './detail.ts'
 import { Person, scooter } from './people.ts'
 import { footShadow, part } from './geometry.ts'
 import { signUV } from './signs.ts'
+import { sedanPlates } from './numberPlates.ts'
 import type { World } from './builder.ts'
 
 type Vehicle=Footprint&{
@@ -24,8 +26,8 @@ type Vehicle=Footprint&{
 }
 
 class TrafficLights{
-  private lights:{a:number,p:number,start:number}[]=[]
-  private signals=new T.InstancedMesh(new T.CircleGeometry(.157,16),new T.MeshBasicMaterial(),crossroads.length*36)
+  private lights:{a:number,p:number,start:number,count:number}[]=[]
+  private signals=new T.InstancedMesh(new T.CircleGeometry(.157,16),new T.MeshBasicMaterial(),crossroads.length*36+arms.reduce((n,a)=>n+a.heads.length*3,0))
   private palette=[0xfa280b,0xfead0a,0x27ff95,0x24272a].map(x=>new T.Color(x))
   private previous=-1
   constructor(world:World){
@@ -35,10 +37,17 @@ class TrafficLights{
       const q=local(n,l.a,l.r+1.16,10.86)
       if(!isClear(q,.515))continue
       world.props.add('traffic-signal-mast',q.x,q.z,a,1,135)
-      this.lights.push({a:l.a,p:n.signal!,start:i})
+      this.lights.push({a:l.a,p:n.signal!,start:i,count:6})
       for(const side of [0,1])for(let k=0;k<3;k++){
         const p=local(q,a,3.25+side*2.2,.149)
         this.signals.setMatrixAt(i++,new T.Matrix4().makeRotationY(a).setPosition(p.x,5.432+side*.092-k*.33,p.z))
+      }
+    }
+    for(const {heads,a,reach} of arms){
+      this.lights.push({a,p:signalPhase,start:i,count:heads.length*3})
+      for(const x of heads){
+        const p=local(bridgeHead,a,x,reach-.141)
+        for(let k=0;k<3;k++)this.signals.setMatrixAt(i++,new T.Matrix4().makeRotationY(a+Math.PI).setPosition(p.x,6.431-k*.395,p.z))
       }
     }
     this.signals.count=i
@@ -47,9 +56,9 @@ class TrafficLights{
   update(t:number){
     if(t-this.previous<.11)return
     this.previous=t
-    for(const {a,p,start} of this.lights){
+    for(const {a,p,start,count} of this.lights){
       const on=signalColor(t,p,a),k=on==='green'?2:on==='amber'?1:0
-      for(let i=0;i<6;i++)this.signals.setColorAt(start+i,this.palette[i%3===k?k:3])
+      for(let i=0;i<count;i++)this.signals.setColorAt(start+i,this.palette[i%3===k?k:3])
     }
     if(this.signals.instanceColor)this.signals.instanceColor.needsUpdate=true
   }
@@ -121,6 +130,7 @@ function build(world:World,id:string,i:number):Vehicle{
     b.box(0,tailY+(van?.361:bus?.32:.061),tailZ,.097,.057,.044,0xff9d16)
   },new T.MeshBasicMaterial({vertexColors:true}))
   if(!bike)part(car,0,0,0,b=>{
+    if(!van&&!bus)return sedanPlates(b,i)
     const name=['粤  K · 63D91','粤  K · 92F26','粤  K · 6B719','粤  K · 509L2'][i%4]
     for(const s of [-1,1])b.plane(0,van?.516:.465,(long*.5+.008)*s,.446,.14,0xffffff,s===1?0:Math.PI,0,signUV(name))
     if(bus)b.plane(0,2.615,6.019,1.81,.239,0xfeedd0,0,0,signUV('化州站  ⇄  河西'))

@@ -1,8 +1,12 @@
-import { banks, extent, inside, islands, ponds, local, parks, lawns, pitches, segments, streets, water } from '../geo/city.ts'
+import { banks, extent, inside, islands, ponds, local, parks, lawns, pitches, plazas, segments, streets, water } from '../geo/city.ts'
 import { drum,jetty,temple,orchard,street,pagoda,pavilion } from '../game/town.ts'
+import { squareLawns } from '../game/civicGarden.ts'
 import { furnishings } from '../game/furnishings.ts'
-import { riverWall } from './embankment.ts'
+import { riverWall, stoneParapet, riversideBeds } from './embankment.ts'
+import { byWater, westPromenade } from '../game/riverside.ts'
 import { dockSize } from '../game/boating.ts'
+import { crossingOn, pairedWay } from '../game/jucheng.ts'
+import { avenueSignals, avenueSurface } from './jucheng.ts'
 import { buildBridges } from './bridges.ts'
 import { randomGenerator } from '../game/math.ts'
 import { streetSigns } from './streetSigns.ts'
@@ -12,7 +16,7 @@ export function ground(world:World){
   const land=new Surface(),walk=new Surface(),asphalt=new Surface(),aged=new Surface(),paint=new Surface(),park=new Surface(),track=new Surface()
   land.polygon([-3800,-3800,3800,-3800,3800,3800,-3800,3800],-.068,0xf1f9ff,6.35,[...water,...ponds])
   for(const island of islands)park.polygon(island,-.141,0x9fc484,5.47)
-  for(const p of [...parks,...lawns])park.polygon(p,-.052,0xb6ebad,5.76)
+  for(const p of [...parks,...lawns])park.polygon(p,squareLawns.includes(p)?-.009:-.052,0xb6ebad,5.76)
   for(const p of pitches)park.polygon(p,-.046,0x8cdaaf,7.5)
   for(const [id,name,type,r,one,bridge,line] of streets){
     asphalt.elevated=aged.elevated=walk.elevated=paint.elevated=!!bridge
@@ -28,9 +32,14 @@ export function ground(world:World){
     let acc=0
     segments(line,(x,z,u,v,len,j)=>{
       const dx=(u-x)/len,dz=(v-z)/len
-      const crossing=(s:number,t:number,o:number,w:number,y:number,col:number)=>{
+      const gap=one?crossingOn(id,{x,z},dx,dz,len):undefined
+      const mark=(s:number,t:number,o:number,w:number,y:number,col:number)=>{
         if(t>s)paint.quad(x+dx*s+dz*o,z+dz*s-dx*o,x+dx*t+dz*o,z+dz*t-dx*o,w,y,col,1,0)
       }
+      const crossing=gap?(s:number,t:number,o:number,w:number,y:number,col:number)=>{
+        mark(s,Math.min(t,gap.from),o,w,y,col)
+        mark(Math.max(s,gap.to),t,o,w,y,col)
+      }:mark
       if(rail){
         track.quad(x,z,u,v,2.71,-.024,0xada9a9,3.42)
         for(const s of [-1,1])crossing(0,len,s*.75,.072,.029,0x645d51)
@@ -54,30 +63,53 @@ export function ground(world:World){
         if(main){
           crossing(start,end,-.19,.067,.023,0xeac45c)
           crossing(start,end,.19,.067,.023,0xeac45c)
-        }else if(name==='中山路')crossing(start,end,0,.084,.021,0xdab45b)
+        }else if(name==='中山路'&&!(id===934685649&&j===0))crossing(start,end,0,.084,.021,0xdab45b)
         else for(let s=-(acc%7.2);s<end;s+=7.2)crossing(Math.max(start,s),Math.min(end,s+3.38),0,.069,.021,0xd4b360)
+      }
+      if(isRound){
+        for(let s=-(acc%6.64);s<len;s+=6.64)crossing(Math.max(0,s),Math.min(len,s+2.72),0,.062,.025,white)
       }
       if(main){
         if(one){
-          for(let s=-(acc%7.48);s<end;s+=7.48)crossing(Math.max(start,s),Math.min(end,s+3.33),0,.069,.022,white)
+          const col=name==='化州大桥'?0xb5b3ab:white
+          for(let s=-(acc%7.48);s<end;s+=7.48)crossing(Math.max(start,s),Math.min(end,s+3.33),0,.069,.022,col)
         }else if(r>=6.9){
           for(const side of [-1,1])for(let s=-(acc%7.48);s<end;s+=7.48)crossing(Math.max(start,s),Math.min(end,s+3.33),side*.5*r,.069,.022,white)
         }
       }
+      const paired=pairedWay(id,j)
       for(const s of [-1,1]){
-        crossing(start,end,s*(radius-.379),.061,.019,one&&s===1&&!isRound?0xd4ad54:0xb5b6b0)
+        if(paired&&s>0)continue
+        if(name!=='化州大桥'||s<0)crossing(start,end,s*(radius-.379),.061,.019,one&&s===1&&!isRound?0xd4ad54:0xb5b6b0)
         crossing(start,end,s*(radius-.111),.103,.012,0x43454b)
       }
       const zebra=(d:number)=>{
         for(let off=-r+.72;off<r-.46;off+=.73)crossing(d,d+3.35,off,.202,.033,0xd8d8cb)
       }
-      if(id===934685649&&j===0){zebra(7.14);zebra(len-8)}
-      else if(len>31&&!bridge&&j===0&&main)zebra(8.56)
+      if(id===934685649&&j===0){
+        // Inbound traffic turns right to join the drum tower roundabout.
+        // The white diamond marks the crossing in the opposite lane.
+        const point=(off:number,t:number)=>[x+dx*t+dz*off,z+dz*t-dx*off]
+        const p=(u:number,v:number)=>point(2.09+u,7.534+v)
+        paint.polygon([...p(-.277,3.17),...p(-.277,-.24),...p(.55,-.24),...p(.55,-1.02),
+          ...p(1.726,0),...p(.55,1.026),...p(.55,.26),...p(.116,.26),...p(.116,3.17)],.026,white,1)
+        const diamond=(w:number,h:number)=>[...point(-2.18-w,9.3),...point(-2.18,9.3+h),
+          ...point(-2.18+w,9.3),...point(-2.18,9.3-h)]
+        paint.polygon(diamond(.786,1.773),.026,white,1,[diamond(.595,1.374)])
+        zebra(15.41);zebra(len-8)
+      }
+      else if(len>31&&!bridge&&!gap&&!paired&&j===0&&main)zebra(8.56)
       acc+=len
     })
   }
+  avenueSurface(asphalt,paint)
   walk.elevated=false
   // Larger stone-paved plazas and riverside footpaths.
+  for(const path of byWater)segments(path,(x,z,u,v)=>{
+    walk.quad(x,z,u,v,1.897,-.008,0xe1e1db,4.72)
+    walk.disc(x,z,1.897,-.008,0xe1e1db,4.72)
+  })
+  for(const area of plazas)walk.polygon(area,-.016,0xe3e3df,4.72)
   walk.disc(drum.x,drum.z,13.62,.027,0xf0f0ee,4.1,38)
   const a=local(temple,temple.a,0,-61),b=local(temple,temple.a,0,61)
   walk.quad(a.x,a.z,b.x,b.z,34.5,-.009,0xf3f4f4,4.1)
@@ -110,15 +142,20 @@ export function riverfront(world:World){
       const test=local(centre,a,1,0)
       const side=water.some(p=>inside(test.x,test.z,p))?1:-1
       edge.local(centre.x,0,centre.z,a,()=>{
-        riverWall(edge,len,side)
-        edge.base.box(0,1.114,0,.125,.108,len+.12,0x6f797b)
+        const promenade=westPromenade(centre.x,centre.z)
+        const central=promenade||centre.z> -469&&centre.z<186&&centre.x> -110&&centre.x<225
+        riverWall(edge,len,side,central)
+        if(central)stoneParapet(edge,len)
+        else{
+          edge.base.box(0,1.114,0,.125,.108,len+.12,0x6f797b)
+          for(let i=0;i<len;i+=3.54)edge.base.box(0,.617,i-len*.5,.126,1.02,.124,0x768084)
+          for(const y of [.456,.77])edge.base.box(0,y,0,.049,.048,len+.06,0x65706c)
+        }
         if(z<1510&&z>-1110){
           // Concealed tape in the lower fascia lights the walk at night.
           edge.layer('trim').box(0,.123,0,.584,.055,len+.058,0xa7a186)
           for(let j=0;j<len;j+=10.578)edge.lamp(0,.297,j-len*.5,6.13,.473,1.27)
         }
-        for(let i=0;i<len;i+=3.54)edge.base.box(0,.617,i-len*.5,.126,1.02,.124,0x768084)
-        for(const y of [.456,.77])edge.base.box(0,y,0,.049,.048,len+.06,0x65706c)
       })
     })
   }
@@ -128,6 +165,7 @@ export function riverfront(world:World){
     edge.lamp(x+1.54,7.674,z+1.272,17,.968,3)
   }
   edge.flush(0,0,9999)
+  riversideBeds(world)
   buildBridges(world)
   const rnd=randomGenerator(6002)
   for(const area of [...ponds,...islands]){
@@ -222,6 +260,7 @@ function pierGear(w:TownBuilder){
 }
 
 export function streetFurniture(world:World){
+  avenueSignals(world)
   streetSigns(world)
   for(const p of furnishings){
     if(p.road)continue

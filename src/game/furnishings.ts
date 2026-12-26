@@ -1,6 +1,8 @@
 import { along, local, nearestRoad, streets } from '../geo/city.ts'
 import { type Point, distance, randomGenerator } from './math.ts'
 import { isClear, prop } from './physics.ts'
+import { byPath } from './riverside.ts'
+import { onAvenue } from './jucheng.ts'
 import { street, drum, places, cats, type Place, approach, hotel, civicSquare, orchard, pagoda } from './town.ts'
 import { station } from './sites.ts'
 
@@ -10,13 +12,13 @@ const avoid=[...Object.values(places),...Object.keys(places).map(k=>approach(k a
 const colors=[0x7e8991,0x878686,0xf7f3e8,0xf0ece2,0x5a5653,0xc3cccc]
 const bikes=[0x98adae,0xfcebd7,0x4e5763,0x713b38,0xe9f0ee,0x48565b]
 function free(p:Point,r:number){
-  return isClear(p,r)&&nearestRoad(p).distance>.336&&!avoid.some(a=>distance(a,p)<r+3.8)
+  return !byPath(p)&&!onAvenue(p)&&isClear(p,r)&&nearestRoad(p).distance>.336&&!avoid.some(a=>distance(a,p)<r+3.8)
 }
 function fits(p:Point,angle:number,width:number,depth:number){
   if(!free(p,.42))return false
   for(const x of [-.5,0,.5])for(const z of [-.5,0,.5]){
     const e=local(p,angle,width*x,depth*z)
-    if(!isClear(e,.194)||nearestRoad(e).distance<.116)return false
+    if(onAvenue(e)||!isClear(e,.194)||nearestRoad(e).distance<.116)return false
   }
   return true
 }

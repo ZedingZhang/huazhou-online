@@ -1,3 +1,7 @@
+import { academyGarden, academyGable, courtyardBurner, dachengGate, lingxingGate, panBridge } from './academy.ts'
+import { dragonCrest, drumGallery, drumGarden, drumVault } from './drum.ts'
+import { riverMarket } from './riverMarket.ts'
+import { courses } from './roofTiles.ts'
 import { dishes } from './dishes.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { type Paint, type XYZ, shade } from './geometry.ts'
@@ -11,6 +15,7 @@ export function roof(w:TownBuilder,x:number,y:number,z:number,width:number,depth
   const b=w.base,d=w.detail
   w.local(x,y,z,0,()=>{
     const ridge=Math.max(0,(width-depth*(gable?.383:.77))*.5)
+    const tiles=w.layer('tiles'),tone=[1.17,1.32,1.43,1.39].map(f=>shade(tile,f))
     for(let side=0;side<4;side++){
       const points:XYZ[]=[[-width/2,0,depth/2],[width/2,0,depth/2],[width/2,0,-depth/2],[-width/2,0,-depth/2]]
       const corners:XYZ[]=[[-ridge,rise,0],[ridge,rise,0],[ridge,rise,0],[-ridge,rise,0]]
@@ -25,12 +30,19 @@ export function roof(w:TownBuilder,x:number,y:number,z:number,width:number,depth
           k*(.54+k*.46)*rise+Math.pow(Math.abs(t-.5)*2,4)*sweep*(1-k),
           at(side,2)*(1-t)+at(next,2)*t]
       }
-      const count=side%2?6:14
+      // Keep the rolls parallel from eave to ridge, cutting the outer ones
+      // at the hip instead of pinching the entire roof into a fan.
+      const count=side%2?6:14,span=side%2?depth:width,rolls=Math.ceil(span/.183)
+      const run=side%2?width/2-ridge:depth/2
+      const rows=Math.hypot(run,rise)/(.25*courses)
+      const u=(p:XYZ)=>((side<2?1:-1)*p[side%2?2:0]/span+.5)*rolls/courses
       for(let i=0;i<count;i++) {
         const l=i/count,r=(i+1)/count
         for(let j=0;j<3;j++){
           const k=j/3,n=(j+1)/3
-          b.face(point(l,k),point(r,k),point(r,n),gable&&side%2&&j>0?0x853a28:tile,point(l,n))
+          const a=point(l,k),b1=point(r,k),c=point(r,n),d1=point(l,n)
+          if(gable&&side%2&&j>0)b.face(a,b1,c,0x853a28,d1)
+          else tiles.patch(a,b1,c,d1,tone[j],u(a),k*rows,u(b1)-u(a),rows/3,tone[j+1],u(d1),u(c))
         }
         const a=point(l,0),c=point(r,0)
         b.rod(a,c,.082,shade(tile,.7),6)
@@ -40,13 +52,15 @@ export function roof(w:TownBuilder,x:number,y:number,z:number,width:number,depth
         b.rod(a,c,.064,red,6)
         b.face(a,[a[0]*.64,-.22,a[2]*.64],[c[0]*.64,-.22,c[2]*.64],dark,c)
       }
-      const ridges=Math.ceil((side%2?depth:width)/.183)
-      for(let i=0;i<ridges;i++) {
-        const t=i/ridges
-        for(let j=0;j<3;j++){
-          if(gable&&side%2&&j>0)break
-          d.rod(point(t,j/3),point(t,(j+1)/3),.042,shade(tile,1.12+.44*(i%3)/3),5)
-        }
+      // Only the exposed ends need a round silhouette at street level.
+      const cap=shade(tile,1.24)
+      for(let i=0;i<rolls;i++){
+        const t=(i+.5)/rolls,k=.169/(run*(gable&&side%2?3:1))
+        const a=point(t,0),end=point(t,k)
+        end[side%2?2:0]=a[side%2?2:0]
+        a[1]+=.031;end[1]+=.021
+        a[side%2?0:2]+=(side<2?.075:-.075)
+        d.rod(a,end,.046,cap,6)
       }
       for(let i=0;i<3;i++)b.rod(point(0,i/3),point(0,(i+1)/3),.101,shade(tile,1.39),7)
       const p=point(0,0),end:XYZ=[p[0]*1.056,p[1]+.24,p[2]*1.056]
@@ -99,77 +113,40 @@ function grilles(w:TownBuilder,x:number,y:number,z:number,width:number,h:number,
     for(let j=0;j<5;j++)b.box(col,y+h*(j*.104-.069),z+.073,d,.029,.046,0x8c4b30)
   }
 }
-function lion(w:TownBuilder,x:number,z:number,side:number){
+function lion(w:TownBuilder,x:number,z:number,side:number,weathered=false){
   w.base.box(x,.125,z,1.335,.236,1.364,0xa3a198)
-  w.prop('lion',x,z,-.645-side*.11,1,73,.228)
+  w.prop('lion',x,z,-.645-side*.11,weathered?.88:1,92,.228,weathered?0x757774:0xffffff)
 }
 export function gatehouse(world:World){
-  const w=new TownBuilder(world,true),b=w.base,q=w.detail
+  const w=new TownBuilder(world,true),b=w.base
   w.local(drum.x,0,drum.z,drum.a,()=>{
-    b.cyl(0,-.049,0,12.45,.148,0x9e9c94,40)
+    drumVault(w)
+    drumGarden(w)
+    b.box(0,6.834,0,12.05,3.884,7.91,0x8c2c29)
     for(const s of [-1,1]){
-      b.box(s*5.04,2.575,0,6.22,5,11.39,vermilion)
-      b.box(s*5.037,.53,0,6.271,.845,11.532,0x8e8b81)
-      b.box(s*5.037,.978,0,6.35,.139,11.67,0xb1ad9f)
-      for(const k of [-1,1]){
-        column(w,s*7.88,k*5.62,.1,5.091,.245)
-        q.box(s*1.934,1.801,k*3.94,.16,3.17,2.825,0x71281e)
-        for(let t=0;t<5;t++)for(let j=0;j<6;j++)q.rock(s*1.84,.831+t*.483,k*(2.84+.437*j),.04,.051,.05,0xa8844a,0,true)
-      }
-      lion(w,4.75*s,6.94,s)
-    }
-    b.box(0,4.501,0,4.01,1.119,11.4,vermilion)
-    b.box(0,5.334,0,16.69,.51,11.861,0xb2aea4)
-    b.box(0,5.682,0,16.95,.203,12.1,0xddd8c9)
-    b.box(0,7.69,0,12.05,3.84,7.91,0x812d23)
-    for(const s of [-1,1]){
+      lion(w,4.75*s,6.94,s,true)
       w.local(0,0,0,s===1?0:Math.PI,()=>{
-        b.box(0,4.18,5.79,4.65,.23,.271,0xc1bba9)
-        w.sign('鼓楼',0,4.683,5.963,2.72,.824)
-        q.box(0,4.683,5.785,2.94,.969,.241,stone)
         for(const k of [-1,1]){
-          b.box(1.98*k,2.17,5.775,.199,3.891,.242,0xbab09a)
-          q.box(k*3.06,2.59,5.756,.451,2.731,.151,0x66241b)
-          q.box(k*3.06,2.59,5.84,.042,2.327,.021,0xbf9056)
-          grilles(w,k*4.421,7.592,3.982,2.891,2.857,4)
+          grilles(w,k*4.391,6.578,3.982,2.054,2.197,3)
+          for(const x of [2.493,6.339,7.926])column(w,k*x,5.344,4.884,3.338,.184,0xb93636)
         }
-        grilles(w,0,7.597,3.982,5.59,3.36,8)
-        for(const j of [-3,-2,-1,0,1,2,3])column(w,j*2.48,5.34,5.68,3.105,.162)
-        for(let j=0;j<13;j++){
-          const x=(j-6)*1.32
-          b.box(x,6.199,5.867,.192,1.037,.232,0xc7c5bb)
-          q.box(x,6.792,5.867,.268,.155,.287,0xd4d3c9)
-          if(j===12)break
-          b.box(x+.66,6.171,5.858,1.124,.427,.129,0xb8b6ad)
-          q.box(x+.66,6.171,5.944,.892,.271,.052,0xa2a098)
-          q.box(x+.66,6.174,5.978,.184,.186,.068,0xc8c7bc,0,0,.785)
-        }
-        b.box(0,6.526,5.864,16.11,.096,.185,stone)
-        lintel(w,0,8.75,5.335,15.28)
-        w.lamp(0,4.6,6.11,8,.74,1.08)
+        grilles(w,0,6.374,3.982,4.286,2.851,6)
+        drumGallery(w,5.644,7.956,12,true)
+        w.lamp(0,7.778,5.46,8,.74,1.08)
       })
-    }
-    for(const s of [-1,1]){
       w.local(0,0,0,s*Math.PI*.5,()=>{
-        grilles(w,0,7.61,6.055,6.47,2.865,8)
-        for(const j of [-1,0,1])column(w,j*2.69,7.437,5.691,3.11,.153)
-        b.box(0,6.224,8.18,11.72,.58,.197,0xb9b9b1)
-        b.box(0,6.58,8.18,11.78,.127,.224,stone)
-        for(let j=0;j<9;j++)b.box((j-4)*1.437,6.26,8.223,.172,1.014,.294,stone)
-        lintel(w,0,8.752,7.451,10.48)
+        grilles(w,0,6.498,6.055,6.47,2.384,8)
+        for(const j of [-1,0,1])column(w,j*2.693,7.92,4.884,3.338,.175,0xac3433)
+        drumGallery(w,8.049,5.536,9,false)
       })
     }
-    roof(w,0,9.46,0,18.3,13.25,1.77,0x345f4e,.585)
-    b.box(0,10.712,0,12.39,1.06,7.41,red)
-    b.box(0,11.012,0,12.823,.196,7.74,jade)
-    roof(w,0,11.147,0,14.533,9.419,1.677,0x32614e,.494)
-    for(const s of [-1,1]){
-      w.prop('plane-tree',s*11.347,1.59,s,.402,139)
-      w.prop('hazel-shrub',s*8.84,6.1,s,.44,95)
-      w.prop('hazel-shrub',s*7.079,7.68,.31,.537,95)
-    }
+    roof(w,0,8.98,0,20.64,14.68,2.535,0x2e6657,.708)
+    b.box(0,10.237,0,14.37,1.739,8.592,0x913832)
+    for(const s of [-1,1])lintel(w,0,10.64,s*4.302,14.514)
+    roof(w,0,11.41,0,17.03,11.261,2.396,0x376959,.61)
+    dragonCrest(w,13.932)
   })
-  w.flush(drum.x,drum.z,515,108)
+  w.flush(drum.x,drum.z,515,129)
 }
 
 // Huazhou academy. The main hall faces the central courtyard. Five bays,
@@ -245,30 +222,27 @@ function terrace(w:TownBuilder){
     })
   }
 }
-function hall(w:TownBuilder,z:number,span:number,depth:number,h:number,text:string,open=false){
+function hall(w:TownBuilder,z:number,span:number,depth:number,h:number,text:string){
   const b=w.base,q=w.detail
   const main=text==='大成殿',rear=text==='崇圣祠',wing=text==='东庑'||text==='西庑'
   w.local(0,0,z,0,()=>{
-    if(!open){
-      b.box(0,.389,0,span+1,.763,depth+.875,0x827f74)
-      b.box(0,.793,0,span+1.253,.15,depth+1.11,0xbab7a9)
-      if(!main)for(let k=0;k<5;k++)b.box(0,.077+k*.15,depth/2+2.38-k*.377,6.258,.176,.379,0xbcb9b1)
-      b.box(0,h*.5,-.805,span-1.59,h,depth-2.3,0x8d352b)
-      const total=main?5:Math.round(span/4),width=(span-2.479)/total
-      for(let i=0;i<total;i++){
-        const x=(i-(total-1)/2)*width
-        grilles(w,x,h*.5+.26,depth*.5-1.92,width-.336,h-1.48,main?5:4)
-        for(const j of [-1,1])q.box(x+j*width*.441,h*.5+.16,depth*.5-1.818,.116,h-1.224,.14,0x513126)
-        q.box(x,1.62,depth*.5-1.81,width-.4,.047,.161,0x392a1d)
-      }
+    b.box(0,.389,0,span+1,.763,depth+.875,0x827f74)
+    b.box(0,.793,0,span+1.253,.15,depth+1.11,0xbab7a9)
+    if(!main)for(let k=0;k<5;k++)b.box(0,.077+k*.15,depth/2+2.38-k*.377,6.258,.176,.379,0xbcb9b1)
+    b.box(0,h*.5,-.805,span-1.59,h,depth-2.3,0x8d352b)
+    const total=main?5:Math.round(span/4),width=(span-2.479)/total
+    for(let i=0;i<total;i++){
+      const x=(i-(total-1)/2)*width
+      grilles(w,x,h*.5+.26,depth*.5-1.92,width-.336,h-1.48,main?5:4)
+      for(const j of [-1,1])q.box(x+j*width*.441,h*.5+.16,depth*.5-1.818,.116,h-1.224,.14,0x513126)
+      q.box(x,1.62,depth*.5-1.81,width-.4,.047,.161,0x392a1d)
     }
     for(const s of [-1,1]){
       const count=main?5:span>22?6:4
       for(let j=0;j<=count;j++){
         const x=(j/count-.5)*(span-1.93)
-        if(open&&Math.abs(x)<1)continue
         const plane=s*(depth*.5-.633)
-        column(w,x,plane,open?0:.81,h-(open?0:.81),main?.261:.23,main?0x814232:0x953932)
+        column(w,x,plane,.81,h-.81,main?.261:.23,main?0x814232:0x953932)
         for(const k of [-1,1]){
           q.rod([x,h-1.31,plane],[x+k*.971,h-.354,plane],.102,0x643221,8)
           q.rod([x,h-.923,plane],[x+k*1.36,h-.285,plane],.061,0x956938,6)
@@ -293,49 +267,38 @@ function hall(w:TownBuilder,z:number,span:number,depth:number,h:number,text:stri
       }
       roof(w,0,eave,0,span-1.443,depth-.876,3.075,0xc77a3c,.633,true)
       if(main)ridgeDecoration(w,eave+3.183)
-    }else roof(w,0,h+.772,0,span+2.621,depth+2.186,open?2.36:2.617,wing?0x356e5d:open?0xc68843:0x65685b,.395,true)
+    }else roof(w,0,h+.772,0,span+2.621,depth+2.186,2.617,wing?0x356e5d:0x65685b,.395,true)
   })
 }
 
-function stoneBridge(w:TownBuilder){
-  const b=w.base,d=w.detail
-  w.local(0,0,48,0,()=>{
-    // The Pan pond is divided by the stone walkway into two lobes.
-    for(const s of [-1,1]){
-      const point=(t:number):XYZ=>[s*(2.121+9.472*Math.sin(t)),.116,-4.352+9.862*Math.cos(t)]
-      for(let i=0;i<40;i++){
-        const a=point(i*Math.PI/80),c=point((i+1)*Math.PI/80)
-        const p:XYZ=[s*2.12,.112,-4.352]
-        w.layer('pond').face(p,s>0?a:c,s>0?c:a,0x355951)
-        b.rod(a,c,.246,0xb0ae9e,6)
-        if(i%5===0)d.cyl(...a,.167,.766,0x989786,8)
-      }
-      b.box(s*6.85,.149,-4.352,9.71,.348,.342,0xb3afa6)
-      for(let i=0;i<12;i++){
-        b.box(s*2,.66,i-5.197,.194,1.245,.206,stone)
-        d.rock(s*2,1.311,i-5.197,.142,.193,.138,0xb8b7ae)
-      }
-      b.box(s*2,.955,.27,.144,.18,11.26,0xb2b2a8)
-      b.box(s*2,.597,.27,.141,.223,11.26,0xaea994)
-    }
-    for(let i=0;i<24;i++)b.box(0,.096,i*.477-5.193,3.867,.241,.472,i%2?0xa1998c:0xb2ab9f)
-  })
-}
 export function academy(world:World){
   const w=new TownBuilder(world,true),b=w.base
   w.local(temple.x,0,temple.z,temple.a,()=>{
     hall(w,-20,24,14,5.897,'大成殿')
     hall(w,-46,21,13,5.531,'崇圣祠')
-    hall(w,24,19,6,4.221,'大成门',true)
-    stoneBridge(w)
+    lingxingGate(w)
+    dachengGate(w)
+    roof(w,0,6.734,24,21.23,8.411,2.134,0xb88b48,.494,true)
+    for(const s of [-1,1]){
+      for(let i=0;i<8;i++){
+        const a=i/8
+        w.detail.rod([s*(9.291+a*1.462),6.91+a*a*.892,28.21],[s*(9.474+a*1.462),6.91+(a+.125)**2*.892,28.21],.085,0xc3b8a7)
+      }
+      w.lamp(s*4.5,4.221,27.157,7.63,.545,1.213)
+      academyGable(w,s*17.1)
+    }
+    academyGarden(w)
+    courtyardBurner(w)
+    panBridge(w)
     for(const s of [-1,1]){
       w.local(s*24,0,3,-s*Math.PI/2,()=>hall(w,0,28,9.136,4.21,s<0?'西庑':'东庑'))
       w.local(s*17.1,0,35,-s*Math.PI/2,()=>hall(w,0,15,6.861,3.74,s<0?'乡贤祠':'名宦祠'))
       for(const z of [24,59.5]){
-        b.box(s*21.33,1.695,z,26.71,3.385,.76,vermilion)
-        b.box(s*21.33,.369,z,26.71,.722,.817,0x979991)
-        b.box(s*21.33,3.494,z,26.71,.24,.954,0xb8b8ad)
-        b.box(s*21.33,3.672,z,26.71,.183,1.205,0x555d5c)
+        const x=s*(z===24?21.33:21.55),span=z===24?26.71:25.71
+        b.box(x,1.695,z,span,3.385,.76,vermilion)
+        b.box(x,.369,z,span,.722,.817,0x979991)
+        b.box(x,3.494,z,span,.24,.954,0xb8b8ad)
+        b.box(x,3.672,z,span,.183,1.205,0x555d5c)
       }
       b.box(34.4*s,1.664,0,1.27,3.284,123.7,0x9a483b)
       b.box(34.4*s,3.373,0,1.61,.21,124,0x565c5b)
@@ -348,22 +311,17 @@ export function academy(world:World){
         q.cyl(s*x,.348,z,1.633,.057,0x595037,16)
         w.prop('hazel-shrub',s*(x-.392),z+.47,1,.655,83)
       }
-      lion(w,s*5.65,28.585,s)
+      lion(w,s*7.773,29.583,s)
       for(const z of [10,31])w.prop('park-bench',s*9.632,z,-s*1.57)
-      for(const t of [3.496,8.34])column(w,s*t,59.5,0,t>6?5.65:7.039,.39,0xbdbcad)
     }
     b.box(0,1.76,-61,69,3.56,1.294,red)
     b.box(0,3.554,-61,69.14,.236,1.53,0x545958)
-    b.box(0,5.273,59.5,17.65,.689,.635,0xbdbbad)
-    b.box(0,6.77,59.5,7.453,.683,.687,0xcbc9bf)
-    b.box(0,6.072,59.5,7.145,1.336,.482,stone)
-    w.sign('化州学宫',0,6.194,59.893,5.43,1.26)
-    b.box(0,7.084,59.5,8.144,.185,.888,0x968f7f)
     for(let i=0;i<18;i++)b.box(0,.021,i*1.8-7,4.21,.053,1.779,i%2?0x99988e:0x9b9a92)
   })
   w.flush(temple.x,temple.z,452,107)
 }
 export function wenguang(world:World){
+  riverMarket(world)
   const w=new TownBuilder(world,true),b=w.base,q=w.detail
   const grey=0xb0ada4,light=0xc6c4ba,trim=0x868782,wood=0x443833
   w.local(pagoda.x,0,pagoda.z,0,()=>{
@@ -421,6 +379,11 @@ export function wenguang(world:World){
             const l=i/4-1,m=l+.25
             b.face(point(l,0),point(m,0),point(m,1),0x777a73,point(l,1))
             b.rod(point(l,0),point(m,0),.123,trim,6)
+            const edge=(t:number,dy:number):XYZ=>{
+              const [x,v,z]=point(t,0)
+              return [x,v+dy,z+.126]
+            }
+            w.layer('bulbs').face(edge(l,-.036),edge(m,-.036),edge(m,.045),0xf7bb63,edge(l,.045))
             q.rod(point(l,0),point(l,1),.045,0xadaea6,5)
           }
           b.rod(point(-1,0),point(-1,1),.088,light,6)

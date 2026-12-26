@@ -36,8 +36,8 @@ test('published footprint totals distinguish both estimated layers from source p
     total[k]++
     if(x>=bounds.west&&x<=bounds.east&&z>=bounds.north&&z<=bounds.south)playable[k]++
   }
-  assert.deepEqual(total,[14982,7195,11929])
-  assert.deepEqual(playable,[12390,5734,10332])
+  assert.deepEqual(total,[14982,7188,11929])
+  assert.deepEqual(playable,[12390,5727,10332])
 })
 
 test('transferred and local grids produce the same walk and a blocked worker falls back',async()=>{
@@ -111,7 +111,13 @@ test('only road decks allow crossing the two rivers',()=>{
     const a=Math.atan2(u-x,v-z),l=Math.hypot(u-x,v-z)
     const mid=local({x,z},a,0,l/2)
     assert.ok(water.some(line=>inside(mid.x,mid.z,line)),name)
-    for(let i=.22;i<=.77;i+=.02)assert.equal(isClear(local({x,z},a,0,l*i),.55),name!=='河茂铁路桥',name)
+    for(let i=.22;i<=.77;i+=.02){
+      const p=local({x,z},a,0,l*i)
+      assert.equal(isClear(p,.55),name!=='河茂铁路桥'&&name!=='化州大桥',name)
+      if(name==='化州大桥')for(const side of [-1,1]){
+        for(const offset of [4,8,12])assert.ok(isClear(local(p,a,side*offset,0),.55),name)
+      }
+    }
     for(const side of [-1,1])assert.equal(isClear(local(mid,a,side*(w/2+8),0)),false,name)
   }
   const order=route(home,places.pier)

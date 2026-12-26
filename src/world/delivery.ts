@@ -4,7 +4,8 @@ export type Batch={url:string,gzip?:boolean,refine?:boolean,files:[string,number
 export class AssetError extends Error {}
 
 type Received=(bytes:number)=>void
-async function read(response:Response,size:number,gzip:boolean,received?:Received){
+type Unpack=(buffer:ArrayBuffer,available:number)=>Promise<void>
+async function read(response:Response,size:number,gzip:boolean,received?:Received,unpack?:Unpack){
   if(!size)return response.arrayBuffer() // Single-file and dev URLs
   if(gzip&&(!response.body||typeof DecompressionStream!=='function')){
     const buffer=new ArrayBuffer(size)
@@ -14,7 +15,7 @@ async function read(response:Response,size:number,gzip:boolean,received?:Receive
   }
   if(!response.body)throw new Error('Empty city data')
   const stream=gzip?response.body.pipeThrough(new DecompressionStream('gzip')):response.body
-  if(!received)return new Response(stream).arrayBuffer()
+  if(!received&&!unpack)return new Response(stream).arrayBuffer()
   // The manifest gives the exact *uncompressed* size, even for a chunked
   // response. Read into one allocation and reject torn or oversized replies.
   const reader=stream.getReader(),data=new Uint8Array(size)
@@ -25,13 +26,16 @@ async function read(response:Response,size:number,gzip:boolean,received?:Receive
     if(n+value.length>size){await reader.cancel();throw new Error('Invalid city data size')}
     data.set(value,n)
     n+=value.length
-    received(n)
+    received?.(n)
+    // Accept complete GLBs only. Keep the final item behind the end-of-stream
+    // check so a truncated response cannot mark the pack complete.
+    if(unpack&&n<size)await unpack(data.buffer,n)
   }
   if(n!==size)throw new Error('Incomplete city data')
   return data.buffer
 }
 
-async function download(batch:Batch,stop:AbortSignal,received?:Received){
+async function download(batch:Batch,stop:AbortSignal,received?:Received,unpack?:Unpack){
   const expected=batch.files.reduce((sum,[,size])=>sum+size,0)
   const inline=batch.url.startsWith('data:')
   for(let attempt=0;;attempt++){
@@ -49,11 +53,13 @@ async function download(batch:Batch,stop:AbortSignal,received?:Received){
         if(response.status<500&&![408,429].includes(response.status))throw new AssetError(message)
         throw new Error(message)
       }
-      const bytes=await read(response,expected,!!batch.gzip,received)
+      const bytes=await read(response,expected,!!batch.gzip,received,unpack)
       if(!bytes.byteLength||(expected&&bytes.byteLength!==expected))throw new Error('Incomplete city data')
       if(!stop.aborted)received?.(expected)
       return bytes
     }catch(error){
+      // A parse error can now occur while the HTTP stream is still open.
+      cancel()
       if(error instanceof AssetError||stop.aborted)throw error
       if(inline||attempt>=2)throw new AssetError('Failed to read city assets',{cause:error})
     }finally{
@@ -75,26 +81,36 @@ export async function loadBatches(
   async function worker(){
     while(next<batches.length&&!stop.signal.aborted){
       const batch=batches[next++]
-      let peak=0
+      // Offsets outlive each attempt. A retry of a content-addressed pack
+      // must not rebuild any model or count its bytes a second time.
+      let peak=0,offset=0,index=0
+      async function unpack(data:ArrayBuffer,available=data.byteLength){
+        while(index<batch.files.length&&!stop.signal.aborted){
+          const [name,bytesInFile]=batch.files[index]
+          if(offset+bytesInFile>available)return
+          index++
+          const bytes=batch.files.length===1?data:data.slice(offset,offset+bytesInFile)
+          offset+=bytesInFile
+          try{await decode(name,bytes)}
+          catch(error){throw new AssetError('Cannot read '+name,{cause:error})}
+          // A sibling may have failed while this file was decoding.
+          if(stop.signal.aborted)return
+          progress(++count,total)
+        }
+      }
+      const streaming=batch.gzip&&!batch.refine&&batch.files.length>1
       const data=await download(batch,stop.signal,transfer&&size?bytes=>{
-        // A retry must neither count bytes twice nor move the bar backwards.
         if(stop.signal.aborted||bytes<=peak)return
         received+=bytes-peak
         peak=bytes
         transfer(received/size)
-      }:undefined)
-      let offset=0
-      for(const [name,size] of batch.files){
-        if(stop.signal.aborted)return
-        const bytes=batch.files.length===1?data:data.slice(offset,offset+size)
-        offset+=size
-        try{await decode(name,bytes)}
-        catch(error){throw new AssetError('Cannot read '+name,{cause:error})}
-        // A sibling can fail while the browser decodes an image. Never
-        // overwrite the resulting error screen with late progress updates.
-        if(stop.signal.aborted)return
-        progress(++count,total)
-      }
+      }:undefined,streaming?unpack:undefined)
+      // Browser image decoders can run concurrently. Limit queued uploads
+      // and continue to pace optional high-resolution sheets separately.
+      const sheets=!batch.refine&&batch.files.every(([name])=>name.endsWith('.webp'))
+      const width=sheets?Math.min(4,batch.files.length):1
+      if(width===1)await unpack(data)
+      else await Promise.all(Array.from({length:width},()=>unpack(data)))
     }
   }
   try{await Promise.all(Array.from({length:Math.min(5,batches.length)},worker))}

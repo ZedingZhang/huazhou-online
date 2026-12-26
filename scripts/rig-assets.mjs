@@ -42,13 +42,7 @@ function writeModel(json,parts){
   return result
 }
 
-function fitBody(id,json,parts){
-  const mesh=json.meshes[0],primitive=mesh.primitives[0]
-  const indices=primitive.indices,attributes=primitive.attributes
-  const position=json.accessors[attributes.POSITION]
-  if(json.meshes.length!==1||mesh.primitives.length!==1||primitive.mode!==4||
-      position.componentType!==5122||!position.normalized||json.accessors[indices].componentType!==5123||
-      json.bufferViews[position.bufferView].byteStride!==8)throw new Error('Unexpected body layout in '+id)
+function modelViews(json,parts,id){
   function read(index){
     const {bufferView,byteOffset,count}=json.accessors[index]
     const view=json.bufferViews[bufferView],ext=extension(view)
@@ -63,6 +57,53 @@ function fitBody(id,json,parts){
     view.byteLength=raw.byteLength
     parts[accessor.bufferView]=MeshoptEncoder.encodeGltfBuffer(raw,ext.count,ext.byteStride,ext.mode)
   }
+  return {read,replace}
+}
+
+// The stone lions have hard creases. Keep the original quantized normal
+// once per face, and share positions alone across the adjoining faces.
+// The runtime restores the three corners before baking the ornament.
+function packRelief(json,parts){
+  const mesh=json.meshes[0],primitive=mesh.primitives[0]
+  const {indices,attributes}=primitive,{POSITION,NORMAL}=attributes
+  const {accessors,bufferViews}=json
+  const {read,replace}=modelViews(json,parts,'lion')
+  const ix=accessors[indices],pos=accessors[POSITION],norm=accessors[NORMAL]
+  if(json.meshes.length!==1||mesh.primitives.length!==1||primitive.mode!==4||
+      Object.keys(attributes).length!==2||ix.componentType!==5125||ix.count%3||
+      ![pos,norm].every(a=>a.componentType===5122&&a.normalized&&a.type==='VEC3'&&
+        bufferViews[a.bufferView].byteStride===8))throw new Error('Unexpected lion geometry')
+  const source=new Uint32Array(read(indices).buffer)
+  const points=new BigUint64Array(read(POSITION).buffer),normals=new BigUint64Array(read(NORMAL).buffer)
+  const lookup=new Map(),triangles=new Uint16Array(source.length)
+  const faces=new BigUint64Array(source.length/3)
+  for(const [i,corner] of source.entries()){
+    if(i%3===0)faces[i/3]=normals[corner]
+    else if(faces[Math.floor(i/3)]!==normals[corner])throw new Error('Expected flat stone faces')
+    if(!lookup.has(points[corner]))lookup.set(points[corner],lookup.size)
+    triangles[i]=lookup.get(points[corner])
+  }
+  if(lookup.size>65534)throw new Error('Too many unique stone vertices')
+  ix.componentType=5123
+  const ext=extension(bufferViews[ix.bufferView])
+  ext.byteStride=2
+  // Preserve corner order too, for deterministic simplification at distance.
+  ext.mode='INDICES'
+  replace(indices,new Uint8Array(triangles.buffer))
+  replace(POSITION,new Uint8Array(BigUint64Array.from(lookup.keys()).buffer))
+  replace(NORMAL,new Uint8Array(faces.buffer))
+  delete attributes.NORMAL
+  mesh.extras={...mesh.extras,faceNormals:NORMAL}
+}
+
+function fitBody(id,json,parts){
+  const mesh=json.meshes[0],primitive=mesh.primitives[0]
+  const indices=primitive.indices,attributes=primitive.attributes
+  const position=json.accessors[attributes.POSITION]
+  if(json.meshes.length!==1||mesh.primitives.length!==1||primitive.mode!==4||
+      position.componentType!==5122||!position.normalized||json.accessors[indices].componentType!==5123||
+      json.bufferViews[position.bufferView].byteStride!==8)throw new Error('Unexpected body layout in '+id)
+  const {read,replace}=modelViews(json,parts,id)
 
   // Use the exact bind pose, clipping plane and LOD settings used in-game.
   // The original rig, skin weights, normals, UVs and clips remain untouched.
@@ -109,7 +150,7 @@ function trimProps(id,json,parts){
   if(json.skins||json.animations)throw new Error('Expected a static prop in '+id)
   const lookup=new Map(),meshes=[],keep=new Set()
   for(const [i,mesh] of json.meshes.entries()){
-    mesh.primitives=mesh.primitives.filter(p=>!unusedPart(id,json.materials[p.material].name))
+    mesh.primitives=mesh.primitives.filter(p=>!unusedPart(id,json.materials[p.material].name,mesh.name))
     if(!mesh.primitives.length)continue
     lookup.set(i,meshes.push(mesh)-1)
     for(const p of mesh.primitives){
@@ -148,8 +189,8 @@ function trimProps(id,json,parts){
 
 export async function prepareModel(file){
   const id=file.name.slice(0,-4)
-  const trim=['family-sedan','delivery-van','city-bus','apple-tree'].includes(id)
-  if(!trim&&!sockets[id]&&id!=='cat'&&id!=='city-bicycle')return {file}
+  const trim=['family-sedan','delivery-van','city-bus','apple-tree','concrete-utility-pole'].includes(id)
+  if(!trim&&!sockets[id]&&id!=='lion'&&id!=='cat'&&id!=='city-bicycle')return {file}
   const {data}=file
   const length=data.readUInt32LE(12),bin=28+length
   const json=JSON.parse(data.toString('utf8',20,length+20))
@@ -157,6 +198,11 @@ export async function prepareModel(file){
     const {byteOffset=0,byteLength}=extension(view)??view
     return data.subarray(bin+byteOffset,bin+byteOffset+byteLength)
   })
+  if(id==='lion'){
+    await Promise.all([MeshoptEncoder.ready,MeshoptDecoder.ready])
+    packRelief(json,parts)
+    return {file:{name:file.name,data:writeModel(json,parts)}}
+  }
   if(trim){
     const kept=trimProps(id,json,parts)
     return {file:{name:file.name,data:writeModel(json,kept)}}

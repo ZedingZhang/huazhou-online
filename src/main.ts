@@ -15,6 +15,8 @@ import { buildTown } from './world/townscape.ts'
 import { bridgeTime } from './world/bridges.ts'
 import { Fountain } from './world/fountain.ts'
 import { Sky } from './world/sky.ts'
+import { prepareHeads } from './world/portraits.ts'
+import HeadWorker from './world/heads.worker.ts?worker&inline'
 import { Life } from './world/life.ts'
 import { Player } from './game/player.ts'
 import { arrive, load, passTime, stamped, save } from './game/progress.ts'
@@ -54,6 +56,7 @@ async function start(){
   const scene=new T.Scene()
   renderer.info.autoReset=false
   let built=0,loaded=0,step='正在加载化州城区'
+  const stopHeads=prepareHeads(()=>new HeadWorker())
   const [finish]=await Promise.all([
     buildTown(scene,renderer,ink,async(label,percent)=>{
       step=label;built=percent
@@ -70,12 +73,12 @@ async function start(){
       loaded=n
       progress(step,built+loaded)
     }),
-  ])
+  ]).finally(stopHeads)
   await stage('准备街景和树影',78)
   const film=new Film()
-  const sky=new Sky(scene)
-  const probe=new StreetProbe()
   const town=finish()
+  const sky=new Sky(scene,town.world.pond)
+  const probe=new StreetProbe()
   await stage('准备街坊和车流',82)
   const fountain=new Fountain(town.world)
   const life=new Life(town.world)

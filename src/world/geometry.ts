@@ -111,6 +111,11 @@ export class Batch {
     this.data.triangle(start,start+1,start+2)
     if(d) this.data.triangle(start,start+2,start+3)
   }
+  // On a hip roof the top edge covers a shorter range of the texture.
+  patch(a:XYZ,b:XYZ,c:XYZ,d:XYZ,color:Paint,u:number,v:number,width:number,height:number,tip?:Paint,topLeft=u,topRight=u+width){
+    this.face(a,b,c,color,d,tip)
+    this.uv.push(u,v,u+width,v,topRight,v+height,topLeft,v+height)
+  }
   // Horizontal elliptical rings used for clothing, pottery and curved mouldings.
   loft(x:number,y:number,z:number,rows:[number,number,number,number?][],c:Paint,sides=16) {
     const verts:number[]=[], idx:number[]=[]

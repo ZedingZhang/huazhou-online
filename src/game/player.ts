@@ -91,7 +91,7 @@ export class Player extends Motion {
     this.view='talk'
     this.state.heading=Math.atan2(dx,dz)
   }
-  travel(key:Place|null,point:Point=home,roadYaw?:number){
+  travel(key:Place|null,point:Point=home,roadYaw?:number,viewPitch?:number){
     this.stop()
     this.cancel()
     if(this.ride){this.ride=false;this.vehicle.root.visible=false}
@@ -101,12 +101,13 @@ export class Player extends Motion {
     this.state.position=destination
     const bridge=!key&&profiles.find(b=>Math.abs((point.x-b.centre.x)*b.dz-(point.z-b.centre.z)*b.dx)<b.width/2&&
       Math.abs((point.x-b.centre.x)*b.dx+(point.z-b.centre.z)*b.dz)<b.span/2)
-    const angle=key?bearings[key]:bridge?Math.PI-bridge.angle+.144:roadYaw??0
+    const angle=key?bearings[key]:roadYaw??(bridge?Math.PI-bridge.angle+.144:0)
     this.state.heading=Math.PI-angle
-    this.shoulder=key==='show'?2.18:key==='square'?1.68:key==='hotel'?1.41:0
-    this.sightseeing=key==='tower'?1:key==='drum'?.83:key==='hotel'?.93:key==='show'?.62:key==='square'?.5:key==='arch'?.46:key==='station'?.69:key==='school'?.32:key==='market'?.42:0
+    this.shoulder=key==='show'?2.18:key==='square'?1.68:key==='hotel'?1.41:key==='station'?1.34:0
+    this.sightseeing=key==='tower'?1:key==='drum'?.83:key==='hotel'?.93:key==='show'?.62:key==='square'?.5:key==='arch'?.46:key==='station'?.953:key==='school'?.32:key==='market'?.42:0
     if(bridge){this.sightseeing=.324;this.shoulder=bridge.width>34?.41:.998}
-    this.lookAt(angle,bridge?-.041:key==='tower'?-.472:key==='drum'?-.265:key==='school'?-.108:key==='arch'?-.194:key==='show'?-.11:key==='hotel'?-.412:key==='square'?-.119:key==='station'?-.234:key==='market'?-.137:key==='baosh'?-.156:.082)
+    const pitch=bridge?-.041:key==='tower'?-.472:key==='drum'?-.265:key==='school'?-.108:key==='arch'?-.194:key==='show'?-.11:key==='hotel'?-.412:key==='square'?-.119:key==='station'?-.252:key==='market'?-.137:key==='baosh'?-.156:.082
+    this.lookAt(angle,viewPitch??pitch)
     this.updateBody(0,.25)
   }
   distanceChange(change:number){this.zoom=clamp(this.zoom+change,2.61,7.81)}

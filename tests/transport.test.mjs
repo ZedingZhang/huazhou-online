@@ -2,12 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { layout } from '../src/game/layout.ts'
 import { greenery } from '../src/game/greenery.ts'
-import { advance, startsAround, startDrive, pose, signalColor } from '../src/game/traffic.ts'
+import { arms, avenueAxis, bridgeHead, signalPhase } from '../src/game/jucheng.ts'
+import { advance, startsAround, startDrive, pose, safeSpeed, signalColor } from '../src/game/traffic.ts'
 import { groundHeight, streetName, drum, home, isClear } from '../src/game/town.ts'
 import { profiles, bridgeHeight } from '../src/game/bridges.ts'
 import { alongRail, railLocation, stopAt, RailTrip } from '../src/game/rail.ts'
 import { platformView, platform } from '../src/game/sites.ts'
-import { readLocation, coords, ponds, islands, local, bounds, segments, streets } from '../src/geo/city.ts'
+import { along, readLocation, coords, ponds, islands, local, bounds, segments, streets } from '../src/geo/city.ts'
 import { coverAt, classification, cover } from '../src/geo/land.ts'
 import { randomGenerator, distance } from '../src/game/math.ts'
 
@@ -41,6 +42,47 @@ test('all seven river crossings have level ends, a gentle rise and a free footwa
     }
     assert.equal(bridgeHeight(local(b.centre,b.angle,b.width/2+1,0)),0)
   }
+})
+
+test('the divided east approach joins Jucheng Road without a false raised median',()=>{
+  const b=profiles.find(b=>b.name==='化州大桥')
+  assert.ok(b.median>0&&!isClear(b.centre))
+  assert.ok(isClear(bridgeHead,.84))
+  along(avenueAxis,1,0,(x,z)=>assert.ok(isClear({x,z},.69)))
+  assert.ok(arms.every(arm=>!isClear(arm.mast,.16)))
+})
+
+test('four bridgehead approaches obey opposing lights, the waiting box and advance braking',()=>{
+  const starts=startsAround(bridgeHead,true)
+  let boxes=0,short=0
+  for(const arm of arms){
+    const entry=starts.find(e=>e.lane.id===arm.id&&e.lane.signalAt!==undefined)
+    assert.ok(entry,arm.id)
+    const {lane}=entry
+    const red=[0,15].find(t=>signalColor(t,signalPhase,lane.a)==='red')
+    const green=(red+15)%30
+    assert.equal(signalColor(green,signalPhase,arm.a),'green')
+    const box=arm.bikeBox?4.51:0
+    const drive={lane,at:lane.signalAt-2.1-box,bike:false}
+    assert.ok(safeSpeed(drive,red,12,4.2)<.001)
+    assert.equal(safeSpeed(drive,green,12,4.2),12)
+    if(box){
+      boxes++
+      drive.bike=true
+      assert.ok(safeSpeed(drive,red,12,1.9)>6)
+      drive.at=lane.signalAt-.95
+      assert.ok(safeSpeed(drive,red,12,1.9)<.001)
+    }
+    if(lane.signalAt<7){
+      short++
+      const prev=lane.start.incoming.find(from=>from.id===arm.id)
+      const bus={lane:prev,next:lane,at:prev.len-2.5,bike:false}
+      assert.ok(safeSpeed(bus,red,12,12)<6)
+      assert.equal(safeSpeed(bus,green,12,12),12)
+    }
+  }
+  assert.equal(short,1)
+  assert.equal(boxes,1)
 })
 
 test('traffic leaves Zhongshan Road through the actual Gulou roundabout',()=>{

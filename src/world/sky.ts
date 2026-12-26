@@ -37,7 +37,7 @@ void main(){
 const waterShader=`
 varying vec3 point;
 varying vec4 lookup;
-uniform float clock,night,show,hasReflection;
+uniform float clock,night,show,hasReflection,mirrorHeight;
 uniform vec4 weather;
 uniform vec2 fogSpan;
 uniform sampler2D reflection;
@@ -61,7 +61,8 @@ void main(){
   float crisp=1.-smoothstep(.14,1.84,filterSize);
   vec2 waves=vec2(noise(p*vec2(.61,3.84)+drift),noise(p*vec2(2.73,.49)-drift))-.5;
   waves+=.58*crisp*(vec2(noise(p*vec2(1.4,8.2)-drift),noise(p*vec2(4.6,1.39)+drift))-.5);
-  waves*=.49+.46*crisp+.313*weather.w;
+  bool pond=point.y>0.;
+  waves*=(.49+.46*crisp+.313*weather.w)*(pond?.35:1.);
   if(weather.y>.01&&dist<81.){
     vec2 cell=p*2.77;
     vec2 place=fract(cell)-.5;
@@ -75,13 +76,14 @@ void main(){
   vec2 uv=lookup.xy/max(.001,lookup.w)*.5+.5;
   vec3 mirror=texture2D(reflection,clamp(uv+waves*vec2(.021,.052),.002,.998)).rgb;
   float inside=(1.-smoothstep(.427,.498,max(abs(uv.x-.5),abs(uv.y-.5))))*step(.01,lookup.w);
-  mirror=mix(haze*.74,mirror,inside*hasReflection);
+  float matching=1.-step(.05,abs(mirrorHeight-point.y));
+  mirror=mix(haze*(pond?.41:.74),mirror,inside*matching*hasReflection);
   float fres=.096+.785*pow(1.-clamp(dot(view,norm),0.,1.),3.);
   float sunSpot=pow(max(0.,dot(reflect(-sun,norm),view)),214.+crisp*206.)*(1.-night)*(1.-weather.x);
-  vec3 surface=mix(vec3(.052,.128,.115),vec3(.009,.018,.032),night);
+  vec3 surface=mix(pond?vec3(.031,.096,.074):vec3(.047,.139,.137),vec3(.009,.018,.032),night);
   surface*=(1.+.25*waves.y+.105*waves.x)*(1.-.287*weather.x);
   vec3 c=mix(surface,mirror,fres)+vec3(1.,.87,.61)*sunSpot;
-  if(show>.5){
+  if(show>.5&&!pond){
     vec2 delta=p-vec2(-47.,-496.);
     vec2 eye=normalize(view.xz);
     float across=dot(delta,vec2(eye.y,-eye.x))+waves.x*11.;
@@ -105,7 +107,7 @@ export class Sky {
   private hemi=new T.HemisphereLight()
   private key=new T.DirectionalLight()
   private fog=new T.Fog(0xc9dce2,14,673)
-  private u={weather:conditions,hasReflection:{value:0},fogSpan:{value:new T.Vector2()},show:{value:0},clock:{value:0},night:{value:0},sunset:{value:0},sun:sunlight,haze:{value:this.fog.color}}
+  private u={weather:conditions,mirrorHeight:{value:level},hasReflection:{value:0},fogSpan:{value:new T.Vector2()},show:{value:0},clock:{value:0},night:{value:0},sunset:{value:0},sun:sunlight,haze:{value:this.fog.color}}
   private mirror=new T.WebGLRenderTarget(640,360,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
   private cam=new T.PerspectiveCamera()
   private look=new T.Vector3()
@@ -130,7 +132,18 @@ export class Sky {
   private reflectedFrom=new T.Vector3(1e5,1e5,1e5)
   private environment:T.Scene
   night=0
-  constructor(scene:T.Scene){
+  private pondCenter?:T.Vector3
+  private pond?:T.Mesh
+  constructor(scene:T.Scene,pond?:T.Mesh){
+    // The inland courtyard and the river are never close to the player
+    // together. Reuse the water shader and the single reflection target.
+    if(pond){
+      this.pond=pond
+      pond.geometry.computeBoundingSphere()
+      this.pondCenter=pond.geometry.boundingSphere!.center
+      pond.material=this.river.material
+      pond.renderOrder=12
+    }
     scene.fog=this.fog;this.environment=scene
     const day=texture('day'),dusk=texture('sunset'),dark=texture('night')
     scene.environment=day.clone()
@@ -221,25 +234,31 @@ export class Sky {
     if(t-this.lastReflect<(q===1?.078:.23)&&eye.distanceToSquared(this.reflectedFrom)<25)return
     // Inland frames have no visible close reflection. A cached distance
     // check also avoids visiting the entire riverbank when standing still.
-    if(eye.distanceToSquared(this.eyeTest)>100){
+    const garden=this.pondCenter
+    const pondDist=garden&&!afloat?garden.distanceTo(eye):Infinity
+    const planeY=pondDist<46?garden!.y:level
+    if(planeY===level&&eye.distanceToSquared(this.eyeTest)>100){
       this.eyeTest.copy(eye)
       this.shore=distanceToBank(eye,true)
     }
     const range=eye.y>105?370:152
-    this.u.hasReflection.value=afloat?1:clamp((range-this.shore)/43)
+    this.u.mirrorHeight.value=planeY
+    this.u.hasReflection.value=planeY!==level?clamp((46-pondDist)/17):afloat?1:clamp((range-this.shore)/43)
     if(!this.u.hasReflection.value)return
     this.lastReflect=t
     this.reflectedFrom.copy(eye)
     const c=this.cam
     camera.getWorldDirection(this.look)
-    c.position.copy(eye);c.position.y=level*2-eye.y
+    c.position.copy(eye);c.position.y=planeY*2-eye.y
     this.look.y*=-1
     c.up.set(0,-1,0)
     c.lookAt(this.look.add(c.position))
     c.projectionMatrix.copy(camera.projectionMatrix)
     c.updateMatrixWorld()
-    if(!clipAbove(c,level-.026)){this.u.hasReflection.value=0;return}
+    if(!clipAbove(c,planeY-.026)){this.u.hasReflection.value=0;return}
     this.matrix.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
+    const visible=this.pond?.visible
+    if(this.pond)this.pond.visible=false
     this.river.visible=false
     const update=renderer.shadowMap.autoUpdate
     renderer.shadowMap.autoUpdate=false
@@ -249,5 +268,6 @@ export class Sky {
     renderer.setRenderTarget(last)
     renderer.shadowMap.autoUpdate=update
     this.river.visible=true
+    if(this.pond)this.pond.visible=!!visible
   }
 }

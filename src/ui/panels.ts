@@ -291,7 +291,7 @@ export class Panels {
       case 'travel':{
         const target=this.hud.maps.choice
         s.pin=null;s.waypoint=null
-        p.travel(target.key,target.point,target.yaw)
+        p.travel(target.key,target.point,target.yaw,target.pitch)
         this.finish('已到达 · '+target.name)
         break
       }

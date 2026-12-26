@@ -188,6 +188,17 @@ export class Person {
         new T.Vector3(s*.93,-1,-.282))
     }
   }
+  poseCounter(t:number,customer:number){
+    // Keep elbows on the vendor side of the cart. Look up at a customer
+    // and lift one hand from the work surface to offer a serving.
+    const phase=t*1.837+this.phase,serve=.5+.5*Math.cos(phase)
+    this.chest.rotateX(.075-.046*customer)
+    this.head.rotateX(.237*(1-customer))
+    this.reach(-1,new T.Vector3(-.139+.052*Math.sin(phase),1.107+.043*serve,.399),
+      new T.Vector3(-.82,-1,-.2))
+    this.reach(1,new T.Vector3(.166,.1*customer*serve+1.107,.353+.081*serve),
+      new T.Vector3(.79,-1,-.21))
+  }
   poseFishing(t:number,cast:number,pull:number,handle:T.Vector3,angle:number){
     const raise=cast+.839*pull
     this.chest.rotateX(.084+.011*Math.sin(t*2)-raise*.129)

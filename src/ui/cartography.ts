@@ -1,17 +1,33 @@
-import { blocks, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,rectangle,streets,water,schoolLot,marketLot,type Line } from '../geo/city.ts'
+import { blocks, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,local,rectangle,streets,water,schoolLot,marketLot,plazas,type Line } from '../geo/city.ts'
 import { eastPaths, hillPaths, station, monument, platform } from '../game/sites.ts'
-import { drum, pagoda, street, temple, onStreet } from '../game/town.ts'
+import { byWater } from '../game/riverside.ts'
+import { marketWalk, pitches as stalls } from '../game/marketplaces.ts'
+import { dacheng, lingxing } from '../game/academy.ts'
+import { academyPools, drum, drumIsland, pagoda, pavilion, street, temple, onStreet } from '../game/town.ts'
 import type { Point } from '../game/math.ts'
 
 type C=CanvasRenderingContext2D
+const schoolBlock=(x:number,z:number,w:number,d:number)=>rectangle(local(temple,temple.a,x,z),w,d,temple.a)
+const courtyard=[schoolBlock(0,0,69,122)]
+const bridgePath=[schoolBlock(0,47.92,4.2,12.4)]
+const parkWalk=[pavilion.x,pavilion.z,pagoda.x,pagoda.z]
 const plots=[
-  rectangle(drum,16.3,11.4,drum.a),rectangle(pagoda,28,28),
+  rectangle(pagoda,28,28),
+  schoolBlock(0,-20,25,14),schoolBlock(0,-46,21,13),
+  ...[-1,1].flatMap(s=>[
+    rectangle(local(drum,drum.a,(drumIsland.wall+drumIsland.passage)*.5*s,0),drumIsland.wall-drumIsland.passage,drumIsland.depth*2,drum.a),
+    schoolBlock(s*24,3,9.89,28.51),schoolBlock(s*17.1,35,7.21,15),
+    schoolBlock(s*(dacheng.outer+dacheng.inner)/2,dacheng.z,dacheng.outer-dacheng.inner,dacheng.depth*2),
+    schoolBlock(s*8.18,dacheng.z,3.32,dacheng.depth*2),
+    schoolBlock(s*3.5,lingxing.z,2.64,.91),schoolBlock(s*8.681,lingxing.z,.86,1.1),
+  ]),
+  ...stalls.map(({z})=>rectangle(local(marketWalk,marketWalk.a,3.23,z),3.22,3.22,marketWalk.a)),
   rectangle(onStreet(-16,0),15,52,street.a),rectangle(onStreet(16,0),15,52,street.a),
   rectangle({x:339.4,z:-1495},114,26,.009),
   rectangle(station,49,22,station.a),
   rectangle({x:platform.x+2.35,z:platform.z+8.08},174,10.4,platform.a),
   rectangle({x:platform.x-2.35,z:platform.z-8.08},174,10.4,platform.a),rectangle(monument,5.6,5.6),
-  rectangle({x:temple.x-20*Math.sin(temple.a),z:temple.z-20*Math.cos(temple.a)},26,14,temple.a),rectangle({x:-676,z:-309},26,13,.38),
+  rectangle({x:-676,z:-309},26,13,.38),
 ]
 export function onLandmark({x,z}:Point){return plots.some(p=>inside(x,z,p))}
 // Keep each fill local. One city-wide path makes the canvas rasterizer
@@ -53,6 +69,7 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
     for(const a of poly){c.beginPath();shape(c,a);c.fill()}
   }
   fill([...parks,...lawns,...pitches,schoolLot],color.park)
+  fill(plazas,color.road)
   if(!hideInfill)fill([marketLot],color.infill)
   fill([...water,...ponds],color.water)
   fill(islands,color.park)
@@ -86,7 +103,17 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
   c.setLineDash([])
   c.lineWidth=3;c.strokeStyle=color.alley
   for(const path of [...hillPaths,...eastPaths]){c.beginPath();shape(c,path,false);c.stroke()}
-  if(!hideInfill)fill(plots,color.heritage)
+  if(!hideInfill){
+    c.strokeStyle=color.alley
+    c.lineWidth=3.79
+    for(const path of byWater){c.beginPath();shape(c,path,false);c.stroke()}
+    c.lineWidth=5.96
+    c.beginPath();shape(c,parkWalk,false);c.stroke()
+    fill(courtyard,color.infill)
+    fill(academyPools,color.water)
+    fill(bridgePath,color.road)
+    fill(plots,color.heritage)
+  }
   c.restore()
 }
 export function dot(c:C,x:number,y:number,r:number,color:string,stroke?:string,w=1.6){

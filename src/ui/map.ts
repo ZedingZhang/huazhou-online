@@ -3,13 +3,14 @@ import { previewRoute } from '../game/navigation.ts'
 import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
 import { profiles } from '../game/bridges.ts'
+import { viewpoints } from '../game/viewpoints.ts'
 import { streetTargets } from '../game/roadside.ts'
 import { coords, readLocation } from '../geo/city.ts'
 import { landing, inspectPoint, withinMap } from '../game/mapPoint.ts'
 import { base, dot, label, labels, marker, onLandmark, pathLine, roadLabels } from './cartography.ts'
 import { icon } from './icons.ts'
 
-type Target={key:Place|null,point:Point,name:string,desc:string,yaw?:number,focus?:Point,airOnly?:boolean}
+type Target={key:Place|null,point:Point,name:string,desc:string,yaw?:number,pitch?:number,focus?:Point,airOnly?:boolean}
 const destination=(key:Place):Target=>({key,point:places[key],name:places[key].name,desc:places[key].desc})
 const mapDpr=()=>Math.min(2,Math.max(devicePixelRatio,1.3))
 const mid={x:(bounds.west+bounds.east)/2,z:(bounds.north+bounds.south)/2}
@@ -21,9 +22,10 @@ for(const {viewpoint,name} of profiles){
   if(name.includes('铁路'))continue
   dictionary.push(custom(viewpoint,name,'桥面观景点，可沿桥步行或骑车过江。'))
 }
-for(const [name,x,z] of [['孔子文化广场',-591,422]] as const){
-  dictionary.push(custom({x,z},name))
-}
+const firstView=dictionary.length
+for(const view of viewpoints)dictionary.push({key:null,...view})
+const listed=dictionary.length
+const pinOrder=[2,3,6,7,8,9,1,4,0,5,10,11,...Array.from({length:listed-12},(_,i)=>i+12)]
 let named=false
 function addStreetTargets(){
   if(named)return
@@ -127,7 +129,8 @@ export class Maps{
     let coordinate:Target|undefined
     const suggestions=()=>{
       const value=search.value.trim()
-      const items=dictionary.filter(t=>!value||t.name.includes(value)).slice(0,value?38:allPlaces.length+profiles.length)
+      const items=value?dictionary.filter(t=>t.name.includes(value)||(t.key==='arch'&&'民主街'.includes(value)))
+        .sort((a,b)=>Number(b.name===value)-Number(a.name===value)).slice(0,38):dictionary.slice(0,listed)
       const input=readLocation(value)
       coordinate=input?{...custom(input,'坐标选点'),focus:input}:undefined
       if(coordinate)items.unshift(coordinate)
@@ -307,8 +310,15 @@ export class Maps{
     const title=this.choice.name
     c.font='bold 13px "Microsoft YaHei",sans-serif'
     const width=c.measureText(title).width+25
-    const x=clamp(target.x,width/2+8,w-width/2-8)
-    const y=target.z<82?target.z+29:target.z-30
+    const cx=clamp(target.x,width/2+8,w-width/2-8)
+    // Close stops can be only a few metres apart. Prefer a label away
+    // from the player marker, leaving the last part of the route visible.
+    const dy=target.z<82?1:target.z>h-73?-1:target.z>here.z?1:-1
+    const clash=Math.abs(here.x-cx)<width/2+18&&Math.abs(here.z-(target.z+dy*31))<32
+    const side=target.x>w/2?-1:1
+    const lateral=target.x+side*(width/2+19)
+    const shift=clash&&lateral-width/2>2&&lateral+width/2<w-2
+    const x=shift?lateral:cx,y=shift?target.z:target.z+dy*31
     // Keep the five crowded Zhongshan Road entrances individually legible.
     // Reserve the marker symbols, toolbars and selected label first, then
     // choose the side of each pin which has enough room for the whole name.
@@ -325,7 +335,8 @@ export class Maps{
     reserve({x:116,z:24},w<360?103:136,28);reserve({x:w-31,z:64},24,66)
     reserve({x:43,z:h-31},46,21);reserve({x:w-125,z:h-8},126,9)
     this.pins=[]
-    for(const i of [2,3,6,7,8,9,1,4,0,5,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]){
+    for(const i of pinOrder){
+      if(i>=firstView&&this.factor<5)continue
       const it=dictionary[i],v=screen(it.point)
       if(v.x<0||v.x>w||v.z<0||v.z>h||i>=12&&this.factor<2)continue
       if(this.pins.some(pt=>distance(pt,v)<16))continue
