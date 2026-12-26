@@ -1,4 +1,5 @@
 import { Mesh, type Object3D } from 'three'
+import { facadeSeed } from './facade.ts'
 import { blockGeometry, colors, concrete } from './blocks.ts'
 import { hotel } from '../game/town.ts'
 import { station } from '../game/sites.ts'
@@ -79,14 +80,31 @@ function rooftop(w:TownBuilder,b:Building,c:number){
     }
   })
 }
+const shopId=(id:number,edge:number,k:number)=>((id*311+edge*13+k*61)>>>0)%(names.length-9)+9
+
+// Inset the display behind the original frontage. The collision plane
+// stays at the entrance, so the street keeps its surveyed width.
+function shopWindow(w:TownBuilder,px:number,pz:number,a:number,width:number,idx:number){
+  const r=width*.5,z=idx%9===7?-.104:-Math.min(.718,width*.134)
+  w.local(px,0,pz,a,()=>{
+    const b=w.base
+    w.layer('shops').plane(0,1.444,z,width+.012,2.932,0xece7df,0,0,shopUV(idx%9))
+    b.face([-r,-.022,z],[-r,-.022,.024],[r,-.022,.024],0x827a6c,[r,-.022,z],0xa79d8e)
+    b.face([-r,2.903,.034],[-r,2.903,z],[r,2.903,z],0x7c776b,[r,2.903,.034])
+    for(const s of [-1,1]){
+      const x=r*s,u=s<0?z:.032,v=s<0?.032:z
+      b.face([x,-.044,u],[x,2.937,u],[x,2.937,v],0x868781,[x,-.044,v])
+    }
+  })
+}
+
 function shell(world:World,d:District){
   const w=new TownBuilder(world),roof=new Surface()
   for(const b of d.items){
     const {p,kind,id,height:h}=b
     const c=colors[(id*17)%colors.length],ground=kind===0?3.87:3.32
-    const column=(id*43)%4
-    const flats=w.layer((id*13+Math.floor(id/7))%11<5?'apartments':'flats')
-    const rows=(b.floors-1)*.25
+    const seed=facadeSeed(id)
+    const flats=w.layer('block')
     rooftop(w,b,c)
     segments(p,(x,z,u,v,len,i)=>{
       const a=Math.atan2(z-v,u-x),y=(ground+h)*.5
@@ -122,18 +140,17 @@ function shell(world:World,d:District){
           const t=(k+.5)/count,step=(h-ground)/(b.floors-1)
           w.layer('civic').plane(x+(u-x)*t,ground+step*(j-.5),z+(v-z)*t,width+.014,step+.019,c,a,0,civicUV([6,9,10][id%3]))
         }
-      }else flats.plane(cx,y-.01,cz,len+.015,h-ground+.045,c,a,0,
-        [column*.25+.003,.003,cols*.25-.006,rows-.006])
+      }else flats.facade(cx,y-.01,cz,len+.015,h-ground+.045,c,a,cols,b.floors-1,seed)
       for(let k=0;k<count;k++){
         const t=(k+.5)/count
-        const idx=((id*311+i*13+k*61)>>>0)%(names.length-9)+9
+        const idx=shopId(id,i,k)
         const px=x+(u-x)*t,pz=z+(v-z)*t
         if(!commercial){
           const choice=kind===2?[0,1,6,11][(id+k)%4]:[3,4,5,7,8,11][(id+i+k*3)%6]
           w.layer('civic').plane(px,ground/2-.01,pz,width+.011,ground+.035,c,a,0,civicUV(choice))
           continue
         }
-        w.layer('shops').plane(px,1.44,pz,width+.01,2.94,0xd5cfc7,a,0,shopUV(idx%9))
+        shopWindow(w,px,pz,a,width,idx)
         w.layer('signs').plane(px,3.375,pz,width+.02,1.01,0xe6e2dc,a,0,
            [(idx%8*512+4)/4096,1-(Math.floor(idx/8)*136+133)/2048,504/4096,130/2048])
       }
@@ -148,13 +165,77 @@ function shell(world:World,d:District){
     world.add(m,d.x,d.z,636)
   }
 }
+function framing(w:TownBuilder,idx:number,width:number){
+  const q=w.detail,r=width*.5
+  const tint=[0x424747,0x887f6d,0x526269,0x676b6b][idx%4]
+  q.box(0,.054,-.112,width,.129,.452,0x79746b)
+  q.box(0,2.752,.028,width,.127,.204,tint)
+  if(idx%9===7){
+    for(let j=1;j<11;j++)q.box(0,.146+j*.22,-.091,width-.15,.014,.024,0x888b8b)
+    q.box(0,.241,-.066,width-.11,.052,.047,0x4a4946)
+    return
+  }
+  // Fixed display glazing beside the door, steel jambs, kick plates and
+  // handles. Many fruit stalls instead roll up the whole front.
+  const open=idx%9===8||idx%9===5
+  let half=Math.min(.953,width*.263)
+  if(open)half=width*.25
+  for(const s of [-1,1]){
+    const x=s*half
+    q.box(x,1.39,.046,.046,2.641,.073,tint)
+    const side=r-half
+    w.layer('glass').plane(s*(r+half)*.5,1.421,.014,side,2.58,0xffffff)
+    q.box(s*(r+half)*.5,.224,.061,side,.164,.062,tint)
+    if(!open){
+      w.layer('glass').plane(x*.5,1.421,.028,half-.042,2.576,0xffffff)
+      q.box(s*.022,1.406,.058,.038,2.621,.057,tint)
+      q.cyl(s*.136,1.217,.118,.021,.592,0xc9c7bc,6)
+      for(const y of [.951,1.487])q.box(s*.136,y,.079,.04,.036,.123,0x9e9d97)
+    }
+  }
+  q.box(0,2.419,.05,width,.048,.066,tint)
+}
+
+// Small fittings share the district's detail buffer and disappear with
+// it. Keep objects on a balcony, out of the walking and riding envelope.
+const towels=[0x91a9b6,0xf1ebe4,0xae786c,0x89948d,0x394253,0xd8c49c]
+function balcony(w:TownBuilder,x:number,y:number,width:number,seed:number){
+  const q=w.detail
+  const rnd=randomGenerator(seed)
+  if(rnd()<.41){
+    const ox=x+width*.253*(rnd()<.5?-1:1)
+    const pot=rnd()<.52?0x975b40:0xdbd5c2
+    q.cyl(ox,y+.197,.324,.132,.266,pot,7,1.39)
+    q.cyl(ox,y+.322,.324,.198,.059,pot,7)
+    q.cyl(ox,y+.349,.324,.172,.016,0x433427,7)
+    const scale=rnd(.21,.412)
+    for(let i=0;i<8;i++){
+      const a=i*2.4,dx=Math.sin(a),dz=Math.cos(a)
+      const span=scale*rnd(.573,1.195),height=scale*rnd(.65,1.51)
+      const tx=ox+span*dx,tz=.324+span*dz
+      const c=i%3?0x547238:0x77994e
+      const v=y+.353
+      q.face([ox,v,.324],[ox+.5*span*dx+.082*dz,v+height,.324+.5*span*dz-.082*dx],
+        [tx,v+height*.73,tz],c,[ox+.5*span*dx-.082*dz,v+height,.324+.5*span*dz+.082*dx],0x9bad58)
+    }
+  }
+  if(rnd()<.26){
+    const tint=towels[Math.floor(rnd(0,towels.length))]
+    const dx=x+rnd(-.21,.21)*width
+    const len=rnd(.357,.746),h=rnd(.398,.804)
+    q.box(dx,y+.973,.564,len,.023,.11,tint,0,0,.01)
+    q.box(dx,y+.973-h*.5,.611,len,h,.014,tint,0,.033,.01)
+    q.box(dx,y+.973-h*.28,.515,len,.56*h,.012,tint,0,-.018,.01)
+    q.box(dx,y+1.023-h,.619+.016*h,len,.026,.009,shade(tint,.57),0,0,.01)
+  }
+}
 function details(world:World,d:District){
   const w=new TownBuilder(world),q=w.detail
   for(const b of d.items){
     const {p,kind,id,height:h}=b
     const rnd=randomGenerator(9527+id)
-    const clr=colors[id%colors.length]
-    segments(p,(x,z,u,v,len)=>{
+    const clr=colors[id*17%colors.length]
+    segments(p,(x,z,u,v,len,edge)=>{
       if(len<2.3)return
       const a=Math.atan2(z-v,u-x)
       const cx=(x+u)/2,cz=(z+v)/2
@@ -165,37 +246,45 @@ function details(world:World,d:District){
         q.box(0,h+.08,0,len+.09,.23,.29,clr)
         q.box(0,h-.11,0,len+.08,.12,.33,0x777b7a)
         q.box(0,base,0,len+.01,.135,.32,0x958f83)
-        if(kind===0){
+        if(kind===0&&len>2.8){
           q.box(0,2.87,0,len+.04,.117,.47,0x4b4b44)
           if(rnd()<.58&&nearestRoad({x:cx,z:cz}).distance>1.35){
             const hood=[0x5b756a,0x976056,0x345572,0x877668,0x676c6d][Math.floor(rnd(0,5))]
             q.box(0,2.635,.686,len,.09,1.53,hood,0,.231)
             q.box(0,2.374,1.406,len,.166,.051,hood)
+            q.box(0,2.327,1.435,len,.022,.014,0xd7cbae)
+            for(let i=0;i<=count;i++){
+              const dx=(i-count*.5)*(len-.264)/count
+              q.box(dx,2.582,.704,.036,.038,1.48,0x7f827d,0,.231)
+              q.rod([dx,2.187,.042],[dx,2.402,1.394],.019,0x85847c,5)
+            }
           }
           for(let i=0;i<count;i++){
             const left=-len*.5+width*i
+            w.local(left+width*.5,0,0,0,()=>framing(w,shopId(id,edge,i),width))
             q.box(left+.073,1.425,.034,.16,2.85,.16,clr)
             q.box(left+.12,1.42,.123,.08,2.84,.043,0x6c695e)
           }
         }
         q.cyl(len/2-.16,h*.5,.085,.068,h,0xaba79e,6)
         for(let j=1;j<b.floors&&j<8;j++){
-          const y=(h-base)*j/(b.floors-1)+base
+          const y=(h-base)*(j-1)/(b.floors-1)+base
           q.box(0,y,0,len+.04,.079,.195,0xbdbdb4)
           if(len>5.3&&b.floors<12&&id%3!==1){
             const width=Math.min(len*.423,3.657)
             const x=(id%2===0?1:-1)*(len*.5-width*.66)
             q.box(x,y-.033,.266,width,.19,.695,clr)
             q.box(x,y+.95,.562,width,.046,.044,0x69716a)
+            q.box(x,y+.464,.567,width,.041,.043,0x767779)
+            if(j<5)balcony(w,x,y,width,facadeSeed(id*97+j*23+edge))
+            if(j<=3&&id%2)w.layer('glass').plane(x,y+.489,.556,width-.067,.864,0xffffff)
             for(const s of [-1,0,1])q.box(x+s*(width*.5-.058),y+.47,.564,.044,.93,.048,0x75736b)
           }
         }
       })
     },true)
-
   }
   w.flush(d.x,d.z,152,155)
-
 }
 
 export class Districts {

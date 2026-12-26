@@ -38,6 +38,7 @@ export class Batch {
   private norm: number[] = []
   private indices: number[] = []
   private uv: number[] = []
+  private buildings: number[] = []
   transform = new T.Matrix4()
 
   at(x:number,y:number,z:number,yaw:number,build:()=>void,scale=1) {
@@ -95,6 +96,10 @@ export class Batch {
   plane(x:number,y:number,z:number,w:number,h:number,c:Paint,ry=0,rx=0,uv:[number,number,number,number]=[0,0,1,1]) {
     this.piece(plane,c,x,y,z,w,h,1,q.setFromEuler(angles.set(rx,ry,0,'YXZ')),uv)
   }
+  facade(x:number,y:number,z:number,w:number,h:number,c:Paint,a:number,cols:number,rows:number,seed:number){
+    this.plane(x,y,z,w,h,c,a,0,[.003,.253,cols*.25-.006,rows*.25-.006])
+    for(let i=0;i<4;i++)this.buildings.push(seed)
+  }
   face(a:XYZ,b:XYZ,c:XYZ,color:Paint,d?:XYZ,tip?:Paint) {
     const start = this.pos.length/3
     n.set(b[0]-a[0],b[1]-a[1],b[2]-a[2]).cross(v.set(c[0]-a[0],c[1]-a[1],c[2]-a[2])).normalize().transformDirection(this.transform)
@@ -134,6 +139,10 @@ export class Batch {
     g.setAttribute('position',new T.Float32BufferAttribute(this.pos,3))
     g.setAttribute('color',new T.Float32BufferAttribute(this.col,3))
     g.setAttribute('normal',new T.Float32BufferAttribute(this.norm,3))
+    if(this.buildings.length){
+      g.setAttribute('building',new T.Float32BufferAttribute(this.buildings,1))
+      this.buildings=[]
+    }
     if(this.uv.length) g.setAttribute('uv',new T.Float32BufferAttribute(this.uv,2))
     g.setIndex(this.indices)
     g.computeBoundingSphere()

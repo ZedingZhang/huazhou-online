@@ -2,6 +2,7 @@ import * as T from 'three'
 import { wetUniforms, wetLibrary, wetAsphalt } from './wet.ts'
 import { plans, roomVertex, roomFragment } from './indoorLight.ts'
 import { skyline,sunlight,bakeHeights,distantShadow } from './skyline.ts'
+import { facadeFragment,windowLight } from './facade.ts'
 import { texture } from './assets.ts'
 import { obstaclesNear } from '../game/physics.ts'
 import { type Point } from '../game/math.ts'
@@ -45,14 +46,14 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       `)
     }
     if(lit==='block'){
+      s.uniforms.residences={value:texture('apartments')}
       s.uniforms.roofTex={value:texture('concrete_wall_004')}
-      s.vertexShader='varying float roof;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+      s.vertexShader='attribute float building;varying float roof,vBuilding;\n'+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
-        roof=normal.y;
+        roof=normal.y;vBuilding=building;
       `)
-      s.fragmentShader='varying float roof;uniform sampler2D roofTex;\n'+s.fragmentShader.replace('#include <map_fragment>',`
-        diffuseColor*=mix(texture2D(map,vMapUv),texture2D(roofTex,vMapUv),roof);
-      `)
+      s.fragmentShader='varying float roof,vBuilding;uniform sampler2D roofTex,residences;\n'+
+        s.fragmentShader.replace('#include <map_fragment>',facadeFragment)
     }
     s.uniforms.lightCenter=center;s.uniforms.dark=afterDark
     s.uniforms.headlight=headlight;s.uniforms.lampAim=lampAim
@@ -118,13 +119,13 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       float occupied=step(.61,fract(sin(dot(unit,vec3(17.25,3.772,13.1)))*585.151));
       vec3 glow=mix(vec3(.9,.668,.321),vec3(.396,.572,.752),step(.78,fract(dot(unit,vec3(.153,.917,.447)))));
       outgoingLight+=dark*glow*(.019+.438*occupied)*(.29+3.6*diffuseColor.g);
-      `:lit==='windows'||lit==='block'?`
+      `:lit==='block'?windowLight:lit==='windows'?`
       vec3 block=floor(streetPos*vec3(.2,.3195,.2));
       float occupied=step(.709,fract(sin(dot(block,vec3(17.,1.23,6.4)))*298.994));
       vec2 moduleUV=fract(vMapUv*4.);
       float windowMask=smoothstep(.07,.132,moduleUV.y)*(1.-smoothstep(.804,.869,moduleUV.y));
       windowMask*=smoothstep(.053,.132,moduleUV.x)*(1.-smoothstep(.857,.935,moduleUV.x));
-      float lumen=${lit==='block'?'(1.-roof)*':''}occupied*windowMask*max(0.,.128-diffuseColor.g)*smoothstep(.001,.029,diffuseColor.g)*1.75;
+      float lumen=occupied*windowMask*max(0.,.128-diffuseColor.g)*smoothstep(.001,.029,diffuseColor.g)*1.75;
       outgoingLight+=dark*lumen*vec3(.98,.66,.39);
       `:lit==='store'?'outgoingLight+=dark*diffuseColor.rgb*vec3(.82,.74,.61);':''}
       #include <opaque_fragment>

@@ -36,7 +36,7 @@ export function materials(){
     trim:new T.MeshLambertMaterial({vertexColors:true,emissive:0xffbd75,emissiveIntensity:0}),
     glazing:townLight(new T.MeshStandardMaterial({map:texture('civic'),roughness:.254,metalness:.27,vertexColors:true,side:T.DoubleSide}),'glass'),
     historic:townLight(new T.MeshLambertMaterial({vertexColors:true}),'historic'),
-    pond:new T.MeshStandardMaterial({vertexColors:true,roughness:.18,metalness:.1,side:T.DoubleSide}),signs,asphalt,pavement,flats:flat('flats','windows'),apartments:flat('apartments','windows'),shops:flat('shops','store'),
+    pond:new T.MeshStandardMaterial({vertexColors:true,roughness:.18,metalness:.1,side:T.DoubleSide}),signs,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),
     civic:flat('civic','windows'),
     soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving','road'),
     markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'road'),

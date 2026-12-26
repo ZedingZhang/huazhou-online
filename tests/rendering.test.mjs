@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
+import { facadeSeed } from '../src/world/facade.ts'
 import { blockGeometry } from '../src/world/blocks.ts'
 import { area2,blocks,buildings } from '../src/geo/city.ts'
 import { SurfaceRange } from '../src/world/surfaceRange.ts'
@@ -14,7 +15,19 @@ test('distant roofs preserve the winding, height and area of every footprint',()
   }
   for(const group of tiles.values()){
     const g=blockGeometry(group)
-    const {position:p,normal}=g.attributes
+    const {position:p,normal,building,uv}=g.attributes
+    assert.equal(building.count,p.count)
+    assert.equal(uv.count,p.count)
+    let at=0
+    for(const b of group){
+      const seed=facadeSeed(b.id)
+      assert.ok(Number.isInteger(seed)&&seed>=0&&seed<=65535)
+      const corners=b.p.length/2,end=at+corners*5
+      for(let j=at;j<end;j++)assert.equal(building.getX(j),seed)
+      assert.ok(Math.abs(uv.getY(end-1)-(b.floors*.25-.003))<.00001)
+      at=end
+    }
+    assert.equal(at,building.count)
     const ix=g.index.array,areas=new Array(group.length).fill(0)
     let current=0,next=group[0].p.length/2*5
     for(let i=0;i<ix.length;i+=3){
