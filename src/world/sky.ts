@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { clamp, mix, TAU, type Point } from '../game/math.ts'
+import { riverLevel } from '../game/boating.ts'
 import { hill } from '../game/sites.ts'
 import { distanceToBank } from '../geo/city.ts'
 import { conditions } from './air.ts'
@@ -98,7 +99,7 @@ void main(){
 }`
 const ca=new T.Color(),cb=new T.Color()
 function tint(t:T.Color,d:number,s:number,n:number,f:number,k:number){t.setHex(d).lerp(ca.setHex(s),f).lerp(cb.setHex(n),k)}
-export const level=-2.64
+export const level=riverLevel
 export class Sky {
   private hemi=new T.HemisphereLight()
   private key=new T.DirectionalLight()
@@ -210,7 +211,7 @@ export class Sky {
       this.lastShadow=t
     }
   }
-  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,t:number,q:number) {
+  reflect(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.PerspectiveCamera,t:number,q:number,afloat=false) {
     const eye=camera.position
     if(t-this.lastReflect<(q===1?.078:.23)&&eye.distanceToSquared(this.reflectedFrom)<25)return
     // Inland frames have no visible close reflection. A cached distance
@@ -220,7 +221,7 @@ export class Sky {
       this.shore=distanceToBank(eye,true)
     }
     const range=eye.y>105?370:152
-    this.u.hasReflection.value=clamp((range-this.shore)/43)
+    this.u.hasReflection.value=afloat?1:clamp((range-this.shore)/43)
     if(!this.u.hasReflection.value)return
     this.lastReflect=t
     this.reflectedFrom.copy(eye)

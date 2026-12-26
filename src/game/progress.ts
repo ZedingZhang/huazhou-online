@@ -203,7 +203,7 @@ export type Nearby = {kind:'place',key:Place,name:string}|{kind:'tree',index:num
 export const promptNames: Record<Place,string> = {
   square:'广场漫步',hotel:'在尖沙咀留影',show:'看鉴江水秀',
   station:'在站前留影',baosh:'登宝山',dongsh:'公园漫步',
-  dessert:'和兰姨聊聊',pier:'向梁叔借竿',arch:'逛逛步行街',drum:'走访鼓楼',school:'学宫留影',
+  dessert:'和兰姨聊聊',pier:'找梁叔借竿或借船',arch:'逛逛步行街',drum:'走访鼓楼',school:'学宫留影',
   tower:'登塔望江',grove:'找芳姐卖果',market:'逛花衫铺',cakes:'逛老街饼家',home:'回家休息',noodles:'来份簸箕炊',park:'到凉亭歇脚',
 }
 export function nearby(s:Progress):Nearby|null {

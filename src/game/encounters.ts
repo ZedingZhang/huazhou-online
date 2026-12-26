@@ -25,9 +25,10 @@ export function conversation(s:Progress,near:Nearby):Speech {
   const say=(message:string,...choices:Option[]):Speech=>({
     message,choices,name:names[key]??places[key].name,face:names[key]?key:undefined,
   })
+  const boat:Option=['开船游江','boat']
   if(s.delivery===key){
     const product=menu[s.recipe].title
-    return say(`隔老远就看见你啦。我的${product}到了吧？辛苦晒！`,['交付'+product,'deliver'])
+    return say(`隔老远就看见你啦。我的${product}到了吧？辛苦晒！`,['交付'+product,'deliver'],...key==='pier'?[boat]:[])
   }
   switch(key){
     case 'dessert':{
@@ -44,8 +45,8 @@ export function conversation(s:Progress,near:Nearby):Speech {
       return say('红豆刚刚煲到起沙，冷的热的都好饮。歇歇脚，吃完跑起来就有劲啦。',meal,['去做委托','guide'])
     }
     case 'pier':
-      if(s.stage===1)return say('清补凉？兰姨还惦记着我呢。你也来钓两竿吧，今晚咱们加个菜！',['递给梁叔','give-bowl'])
-      return say(s.stage===2?'来，这根竿给你。盯着浮漂，游到绿格里就提竿！钓上来的鱼我按条收。':'今天的水色好。坐下来试试，说不定有条金灿灿的大鱼。',['抛竿','fish'])
+      if(s.stage===1)return say('清补凉？兰姨还惦记着我呢。你也来钓两竿吧，今晚咱们加个菜！',['递给梁叔','give-bowl'],boat)
+      return say(s.stage===2?'来，这根竿给你。盯着浮漂，游到绿格里就提竿！钓上来的鱼我按条收。':'今天的水色好。坐下来试试，说不定有条金灿灿的大鱼。',['抛竿','fish'],boat)
     case 'cakes':
       if(s.stage===4)return say('这几颗青果，我收下啦。椰丝、瓜仁，拖罗饼我刚烤好，你先去学宫拍张相，再带饼去公园吧。',['三颗青果换一盒饼','trade'])
       return say('饼刚出炉，咬开是椰丝和果仁。带一只路上吃？',['吃拖罗饼 · 6 金币','meal-6'])

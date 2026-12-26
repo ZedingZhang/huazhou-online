@@ -1,6 +1,7 @@
 import { banks, extent, inside, islands, ponds, local, parks, lawns, pitches, segments, streets, water } from '../geo/city.ts'
 import { drum,jetty,temple,orchard,street,pagoda,pavilion } from '../game/town.ts'
 import { furnishings } from '../game/furnishings.ts'
+import { dockSize } from '../game/boating.ts'
 import { buildBridges } from './bridges.ts'
 import { randomGenerator } from '../game/math.ts'
 import { streetSigns } from './streetSigns.ts'
@@ -145,7 +146,7 @@ export function riverfront(world:World){
   }
   const w=new TownBuilder(world),q=w.base
   w.local(jetty.x,0,jetty.z,0,()=>{
-    q.box(0,-.221,0,18,.426,13,0x8a857b)
+    q.box(0,-.221,0,dockSize.w,.426,dockSize.d,0x8a857b)
     for(let i=0;i<62;i++)q.box(0,.018,-6.41+i*.21,17.992,.04,.202,i%3===0?0x887465:0x96816f)
     for(const s of [-1,1]){
       q.box(.07,1.035,s*6,.113, .076,.083,0x586264)
@@ -153,6 +154,7 @@ export function riverfront(world:World){
       for(let i=-8;i<=8;i+=2)q.box(i,.502,s*6,.109,1.078,.109,0x586264)
       for(let x=-7;x<8;x+=7)q.cyl(x,-1.815,s*5,.27,3.74,0x717272,12)
     }
+    pierGear(w)
     w.prop('park-bench',3,3.5,-1.57,1,90,.042)
     w.prop('low-plastic-stool',-5,-3,0,1,76,.042)
     w.prop('city-bicycle',4.19,-4,1.9)
@@ -160,6 +162,63 @@ export function riverfront(world:World){
   })
   w.flush(jetty.x,jetty.z,440)
 }
+// Keep the central opening clear for the cast, the fish and the walk up
+// to the angler. The equipment bays share the land collision footprints.
+function pierGear(w:TownBuilder){
+  const b=w.detail
+  for(const s of [-1,1]){
+    for(let i=-8;i<7;i+=4)b.rod([i,-.343,s*5],[i+2.71,-2.529,s*5],.118,0x616965,8)
+    for(let i=0;i<4;i++)b.box(-7.655,.31+i*.206,s*5.998,1.19,.028,.047,0x6d7976)
+    for(let i=0;i<62;i++)b.cyl(-8.64,.0381,-6.41+i*.21,.019,.003,0x625a4e,6)
+    // Cast bollard and an old tyre fender secured over the lip.
+    const z=s*3.68
+    b.box(-8.67,.08,z,.339,.066,.392,0x4d5556)
+    b.cyl(-8.67,.203,z,.087,.254,0x333e3e,10,1.09)
+    b.cyl(-8.67,.334,z,.139,.056,0x434a46,10)
+    b.hoop(-9.09,-.475,z,.344,.089,0x272b29,Math.PI/2)
+    b.rod([-9.095,-.201,z],[-8.993,.062,z],.024,0xa49c80)
+    b.rod([-8.993,.062,z],[-8.677,.193,z],.024,0xbaad86)
+    // High-visibility rings at either end of the safety rail.
+    b.hoop(-7.599,.678,s*5.87,.346,.078,0xe46227)
+    for(const k of [-1,1]){
+      b.soft(-7.599+k*.346,.678,s*5.87,.165,.122,.16,0xfff4db)
+      b.soft(-7.599,.678+k*.346,s*5.87,.122,.161,.16,0xfff4db)
+    }
+  }
+  for(let i=0;i<3;i++){
+    const x=-7.946+.349*i,z=4.564+(i%2)*.33
+    b.cyl(x,.412,z,.128,.699,0x46535b,12,1.12)
+    for(let j=0;j<7;j++)b.hoop(x,.129+j*.092,z,.145,.009,0x849386,0,1.571)
+    for(let j=0;j<13;j++){
+      const a=j*.484,dx=.143*Math.cos(a),dz=.143*Math.sin(a)
+      b.rod([x+dx,.096,z+dz],[x+dx,.709,z+dz],.007,0x778a7a,5)
+    }
+    b.hoop(x,.742,z,.151,.015,0xe56b1c,0,1.571)
+    b.cyl(x,.774,z,.129,.028,0x172a30,12)
+  }
+  // Bait buckets, catch box, telescopic spare rods and landing net.
+  for(const [x,z,c] of [[-6.749,4.372,0x29687e],[-7.845,-4.57,0xc24d24]]){
+    b.cyl(x,.257,z,.189,.426,c,16,1.12)
+    b.hoop(x,.477,z,.215,.012,0xc6c4ad,0,1.571)
+    b.cyl(x,.477,z,.197,.004,0x373e39,16)
+    b.hoop(x,.375,z,.197,.011,0x82887e)
+  }
+  b.soft(-7.135,.248,-4.935,.672,.398,.43,0x3b6b83)
+  b.soft(-7.135,.469,-4.935,.684,.064,.444,0xeee6d4)
+  b.box(-7.135,.406,-4.713,.123,.128,.033,0x292f2f)
+  for(let i=0;i<3;i++){
+    const z=-5.35+i*.074
+    b.rod([-7.866,.052,z],[-8.153,.376,z],.028,0x805434,7)
+    b.rod([-8.153,.376,z],[-10.147,1.932-i*.277,z],.016,0x222e31,6,.27)
+  }
+  b.rod([-7.721,.095,5.207],[-7.137,1.166,6.009],.023,0x627b87)
+  b.hoop(-7.068,1.388,5.938,.241,.018,0x507989)
+  for(let j=-4;j<=4;j++){
+    const d=Math.sqrt(.236**2-(j*.05)**2)
+    b.rod([-7.068+.05*j,1.388-d,5.938],[-7.068+.05*j,1.388+d,5.938],.004,0x36586c,4)
+  }
+}
+
 export function streetFurniture(world:World){
   streetSigns(world)
   for(const p of furnishings){

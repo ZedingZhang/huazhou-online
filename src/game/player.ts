@@ -6,11 +6,13 @@ import { clamp, damp, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
 import { Scooter } from '../world/scooter.ts'
 import { afterDark, riderLight } from '../world/lighting.ts'
+import { Boat } from '../world/boat.ts'
 import { Fishing } from '../world/fishing.ts'
 import { cameraClearance, constrain, isClear, home, approach, bearings, pagoda, pavilion, groundHeight, type Place } from './town.ts'
 import type { Progress } from './progress.ts'
 
 export class Player extends Motion {
+  readonly boat:Boat
   readonly actor:Person
   readonly fishing:Fishing
   inZone=false
@@ -24,10 +26,11 @@ export class Player extends Motion {
   private lead=new T.Vector3()
   private talk?:{focus:T.Vector3,eye:T.Vector3}
   readonly aerial=new Aerial()
-  view:'walk'|'aerial'|'tower'|'photo'|'talk'|'fish'|'feast'='walk'
+  view:'walk'|'aerial'|'tower'|'photo'|'talk'|'fish'|'feast'|'boat'='walk'
   photoHero=true
   constructor(scene:T.Scene,state:Progress) {
     super(state)
+    this.boat=new Boat(scene)
     this.actor=new Person(0,1,state.outfit)
     this.fishing=new Fishing(scene,this.actor)
     this.vehicle=new Scooter()
@@ -50,6 +53,7 @@ export class Player extends Motion {
     this.camera.updateProjectionMatrix()
   }
   rotate(x:number,y:number){
+    if(this.view==='boat'){this.boat.look(x,y);return}
     if(this.view==='aerial'){this.aerial.turn(x,y);return}
     this.state.yaw+=x
     this.sightseeing=0
@@ -129,6 +133,7 @@ export class Player extends Motion {
     a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.ride,wave:this.waving>0,
       steer:this.rider.steer,braking:this.rider.braking,land:clamp(this.shake/.067),
       umbrella:this.view==='walk'||this.view==='photo'})
+    this.boat.update(t,this.view==='aerial'?this.aerial.target:p,a,this.view==='boat')
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
   }
   updateCamera(dt:number,instant=false){
@@ -143,6 +148,10 @@ export class Player extends Motion {
       cam.position.set(x,y,z)
       cam.lookAt(this.aerial.target.x,3,this.aerial.target.z)
       cam.updateMatrixWorld()
+      return
+    }
+    if(this.view==='boat'){
+      this.boat.frameCamera(cam,dt)
       return
     }
     if(this.view==='fish'){

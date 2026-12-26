@@ -1,10 +1,10 @@
 import * as T from 'three'
 import { clamp, TAU } from '../game/math.ts'
+import { riverLevel as water } from '../game/boating.ts'
 import { riverFish } from './riverfish.ts'
 import { part } from './geometry.ts'
 import type { Person } from './people.ts'
 
-const water=-2.64
 const start=new T.Vector3(90.1,.042,-492)
 const lineSegments=16
 export const castDuration=.72

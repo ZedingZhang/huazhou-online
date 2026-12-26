@@ -190,6 +190,18 @@ export class Person {
     orient(arm,fore,elbow)
     orient(fore,hand,origin.addScaledVector(dir,distance))
   }
+  poseHelm(steer:number){
+    this.chest.rotateX(.079)
+    this.head.rotateY(-.61*steer)
+    for(const s of [-1,1] as const){
+      const angle=steer*1.76
+      // Keep the hands at ten and two as the wheel turns, with a limited
+      // wrist arc before the driver changes grip.
+      const a=clamp(angle,-.55,.55)+s*.266
+      this.reach(s,new T.Vector3(s*.18*Math.cos(a),1.026+s*.174*Math.sin(a),.398+s*.06*Math.sin(a)),
+        new T.Vector3(s*.93,-1,-.282))
+    }
+  }
   poseFishing(t:number,cast:number,pull:number,handle:T.Vector3,angle:number){
     const raise=cast+.839*pull
     this.chest.rotateX(.084+.011*Math.sin(t*2)-raise*.129)

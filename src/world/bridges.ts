@@ -105,6 +105,14 @@ export function buildBridges(world:World){
         const h=(y0+y1)*.5
         q.box(0,h-.647,z,width,1.19,l+.1,0x93948d,0,rx)
         w.layer('pavement').plane(0,h-.032,z,width,l,0xd3d4d1,0,-Math.PI/2+rx,[0,i*step/5,width/5,l/5])
+        if(!rail){
+          const beams=Math.ceil(width/4.42)
+          for(let j=0;j<=beams;j++){
+            const offset=width*.87*(j/beams-.5)
+            w.detail.box(offset,h-1.302,z,.42,.265,l+.016,0x676c69,0,rx)
+            w.detail.box(offset,h-1.443,z,.687,.078,l+.027,0x797e79,0,rx)
+          }
+        }
         for(const s of [-1,1]){
           const side=s*(width/2-.16)
           q.box(side,h-.322,z,.46,.641,l+.057,0xabaea8,0,rx)
@@ -150,13 +158,16 @@ export function buildBridges(world:World){
         w.sign(name,x,height(z)+2.823,z,3.39,.934,s>0?0:Math.PI)
         q.cyl(x,height(z)+1.381,z,.058,2.73,0x727978)
       }
-      const piers=2*Math.ceil(span/56)
-      for(let j=1;j<piers;j++){
-        const z=span*(j/piers-.5),upper=height(z)-1.145
+      for(const z of b.piers){
+        const upper=height(z)-1.145
         q.box(0,upper-.319,z,width*.889,.91,2.057,0x918f89)
         for(const s of [-1,1]){
           q.cyl(s*width*.277,(upper-4.6)*.5,z,rail?.57:1.032,upper+4.27,0x85857d,12)
           q.box(s*width*.277,-2.721,z,rail?1.78:2.982,.77,2.971,0x68695f)
+          w.detail.box(s*width*.277,-2.559,z,rail?1.79:2.997,.229,2.985,0x535950)
+          w.detail.cyl(s*width*.277,-2.166,z,rail?.583:1.044,.39,0x6b736a,12)
+          for(let y=-1.63;y<upper-.82;y+=1.241)
+            w.detail.cyl(s*width*.277,y,z,rail?.585:1.052,.045,0x6c736d,12)
         }
       }
       if(rail){

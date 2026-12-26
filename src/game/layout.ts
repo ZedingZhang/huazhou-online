@@ -155,6 +155,8 @@ export function layout(){
   prop(orchard.x+16.81,orchard.z-4.766,5.6,3.36,3.55)
   prop(orchard.x+21.46,orchard.z-5.28,.66,1.82,1.18,1.28)
   prop(orchard.x+18.15,orchard.z+5.27,.74,1.82,1.23,1.29)
+  prop(jetty.x-7.34,jetty.z+4.634,1.717,1.354,.811)
+  prop(jetty.x-7.416,jetty.z-4.851,1.222,.94,1.14)
   prop(jetty.x-1,jetty.z-5.93,15,.28,1.1)
   prop(jetty.x-1,jetty.z+5.93,15,.28,1.1)
   for(const t of Object.values(shopPeople))prop(t.x,t.z,.45,.4,1.51)

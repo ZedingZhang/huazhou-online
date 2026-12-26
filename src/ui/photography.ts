@@ -54,9 +54,9 @@ export class TravelCamera{
     this.requested=false;this.filter=0
     this.canvas.style.filter=''
   }
-  take(air?:Aerial){
+  take(air?:Aerial,river?:string){
     this.requested=false
-    const s=this.state,name=air?air.title+'航拍':this.name
+    const s=this.state,name=river?river+'游船':air?air.title+'航拍':this.name
     const pic=document.createElement('canvas')
     // Read the WebGL color buffer immediately after rendering, before the swap.
     const factor=Math.min(1,2000/Math.max(this.canvas.width,this.canvas.height))

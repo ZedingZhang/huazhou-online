@@ -2,6 +2,7 @@ import railway from '../assets/train.mp3'
 import town from '../assets/city.mp3'
 import { distanceToBank, nearestRoad, inside, parks } from '../geo/city.ts'
 import { sheltered } from './physics.ts'
+import type { Launch } from './boating.ts'
 import type { Weather } from './weather.ts'
 import { clamp, damp } from './math.ts'
 import ambience from '../assets/river.mp3'
@@ -32,25 +33,25 @@ export class Soundscape {
   private mixAt=-1
   private bank=0
   private streetVolume=0
-  update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean){
+  update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean,boat?:Launch){
     if(!this.state.sound||!this.active)return
     if(t>=this.mixAt){
       this.mixAt=t+.311
-      const p=this.state.position
-      this.underCover=sheltered(p)
-      const water=1-clamp((distanceToBank(p)-6)/113)
+      const p=boat?.position??this.state.position
+      this.underCover=!boat&&sheltered(p)
+      const water=boat?1:1-clamp((distanceToBank(p)-6)/113)
       const path=nearestRoad(p)
       const main=path.lane&&path.lane.rank>=2&&path.lane.rank<5
       const green=parks.some(poly=>inside(p.x,p.z,poly))
       this.bank=.418*water*water+(green?.117:0)
-      this.streetVolume=(green?.072:(main?.393:.266)*(1-clamp(path.distance/75)*.786))*(1-.51*water)*(1-.33*night)
+      this.streetVolume=boat?.024:(green?.072:(main?.393:.266)*(1-clamp(path.distance/75)*.786))*(1-.51*water)*(1-.33*night)
     }
     const damping=this.underCover?.49:1
     this.wet=this.underCover?0:weather.wet
     if(this.context&&t-this.lastAudio>.058){
       this.lastAudio=t
-      if(!this.layers&&(speed>.1||weather.rain>.004))this.layers=streetSounds(this.context)
-      this.layers?.mix(weather.rain,this.underCover,speed,this.wet,braking)
+      if(!this.layers&&(speed>.1||boat||weather.rain>.004))this.layers=streetSounds(this.context)
+      this.layers?.mix(weather.rain,this.underCover,boat?Math.abs(boat.speed):speed,this.wet,braking,!!boat)
     }
     this.ambience.volume=damp(this.ambience.volume,this.bank*damping,2.86,dt)
     if(train>0&&this.rail.paused&&!document.hidden)void this.rail.play().catch(()=>{})
@@ -152,14 +153,14 @@ function streetSounds(ctx:AudioContext){
     enable(on:boolean){
       master.gain.setTargetAtTime(on?1:0,ctx.currentTime,.019)
     },
-    mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean){
+    mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean,afloat:boolean){
       const now=ctx.currentTime,k=clamp(speed/13.5)
       const set=(p:AudioParam,value:number)=>p.setTargetAtTime(value,now,.094)
       set(rain.filter.frequency,indoors?761:5340)
       set(rain.gain,intensity*(indoors?.115:.248))
-      set(tyre.filter.frequency,391+k*613+wet*1097)
-      set(tyre.gain,(.126+wet*.129+(braking?.107:0))*Math.sqrt(k))
-      set(hum.frequency,83+speed*21.2)
+      set(tyre.filter.frequency,afloat?660+800*k:391+k*613+wet*1097)
+      set(tyre.gain,(afloat?.329:.126+wet*.129+(braking?.107:0))*Math.sqrt(k))
+      set(hum.frequency,afloat?48+speed*7.5:83+speed*21.2)
       set(motor.gain,(braking?.011:.024)*Math.sqrt(k))
     }
   }

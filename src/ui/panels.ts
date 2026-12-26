@@ -15,6 +15,7 @@ import { Hud, el } from './hud.ts'
 import { icon } from './icons.ts'
 import { dialogue, button, kitchen, journal, settings, clothes, catchResult, fishing, helpPage } from './pages.ts'
 import { sources, exportMap, fullLicenses } from './sources.ts'
+import { boatPanel, updatePanel } from './boating.ts'
 import { TravelCamera } from './photography.ts'
 
 export class Panels {
@@ -44,7 +45,8 @@ export class Panels {
     c.onCommand=key=>this.key(key)
     c.onLook=(x,y)=>{if(!this.mode||this.canLook)p.rotate(x,y)}
     c.onZoom=delta=>{
-      if(this.mode==='aerial')p.aerial.zoom(delta)
+      if(this.mode==='boat')p.boat.zoom=Math.min(15,Math.max(5.43,p.boat.zoom+delta*2.2))
+      else if(this.mode==='aerial')p.aerial.zoom(delta)
       else if(!this.mode||this.mode==='photo')p.distanceChange(delta)
     }
     c.onBlur=()=>{p.stop();if(this.started)save(s)}
@@ -59,12 +61,18 @@ export class Panels {
   }
   get paused(){return !!this.mode}
   get covered(){return this.paused&&!this.canLook&&this.mode!=='dialogue'&&this.mode!=='fish'}
-  get canLook(){return ['photo','tower','aerial'].includes(this.mode)}
+  get canLook(){return ['photo','tower','aerial','boat'].includes(this.mode)}
   key(key:string){
     if(key==='Escape') {
       if(this.mode)this.close()
       else if(this.player.guiding)this.player.cancel()
       else this.action('menu')
+      return
+    }
+    if(this.mode==='boat'){
+      if(key==='KeyE'||key==='Enter')this.close()
+      if(key==='KeyZ')this.player.boat.center()
+      if(key==='KeyC')this.photo.requested=true
       return
     }
     if(this.mode){
@@ -168,9 +176,11 @@ export class Panels {
   }
   afterRender() {
     if(!this.photo.requested)return
-    const school=this.photo.take(this.mode==='aerial'?this.player.aerial:undefined)
+    const atSea=this.mode==='boat'
+    const school=this.photo.take(this.mode==='aerial'?this.player.aerial:undefined,atSea?this.player.boat.location:undefined)
     this.sound.effect('camera')
     el('flash').animate([{opacity:1},{opacity:0}],{duration:334})
+    if(atSea){this.hud.toast('江上留影已收进手账');this.persist();return}
     this.open('preview',school?'学宫留影完成':'已收进手账',this.photo.preview())
     this.persist()
   }
@@ -408,6 +418,16 @@ export class Panels {
         p.wave()
         this.finish('橘城小宴圆满收席 · 已解锁藏青套装')
         break
+      case 'boat':
+        p.view='boat'
+        this.open('boat','开船游江',boatPanel())
+        break
+      case 'helm':p.boat.center();break
+      case 'anchor':{
+        const button=el('anchor')
+        button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'))
+        break
+      }
       case 'aerial':{
         const target=this.hud.maps.choice
         this.hud.maps.release()
@@ -470,9 +490,17 @@ export class Panels {
         break
     }
   }
-  tick(t:number){
+  tick(t:number,wind:number){
     const dt=Math.min(.085,t-this.time)
     this.time=t
+    if(this.mode==='boat'){
+      const c=this.controls,boat=this.player.boat
+      const button=el('anchor')
+      if(c.forward)button.setAttribute('aria-pressed','false')
+      const stop=c.brake||button.getAttribute('aria-pressed')==='true'
+      boat.advance(dt,c.horizontal,c.forward,stop,wind)
+      updatePanel(boat,t,stop)
+    }
     if(this.mode==='aerial'){
       const c=this.controls,air=this.player.aerial
       air.pan(dt,c.horizontal,c.forward,c.sprint)

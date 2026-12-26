@@ -100,11 +100,12 @@ async function start(){
     focus.x=s.position.x;focus.z=s.position.z
     renderer.info.reset()
     last=now;t+=dt
-    panels.tick(t)
+    panels.tick(t,weather.wind)
     weather.update(s,dt)
     player.rider.wetness=weather.wet
+    const boating=player.view==='boat'
+    if(panels.started&&(!panels.paused||boating))passTime(s,dt*.76)
     if(!panels.paused){
-      if(panels.started)passTime(s,dt*.76)
       if(controls.spin)player.rotate(controls.spin*dt*2.22,0)
       const event=player.move(dt,t,controls.horizontal,controls.forward,controls.sprint,controls.brake)
       life.train.trip.keepClear(s.position)
@@ -123,20 +124,20 @@ async function start(){
     player.updateBody(t,dt)
     player.updateCamera(dt)
     const airborne=player.view==='aerial'
-    const around=airborne?player.aerial.target:s.position
+    const around=airborne?player.aerial.target:boating?player.boat.position:s.position
     const high=airborne||player.view==='tower'
     air(t,around,weather)
     rain.update(camera,quality,airborne)
     sky.update(t,s.minutes/60,around,high,fountain.update(around,t,s.minutes),airborne)
-    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.ride?player.speed:0,player.rider.braking)
+    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.ride?player.speed:0,player.rider.braking,boating?player.boat:undefined)
     town.update(around,sky.night,quality,s.picked,high,t,s.minutes)
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
     if(!panels.paused)hud.render(t)
     hud.notify(t)
     bridgeTime.value=t
-    if(!panels.covered&&!high)probe.update(renderer,scene,s.position,t,sky.night,quality)
-    if(!panels.covered)sky.reflect(renderer,scene,camera,t,quality)
-    roadMirror.update(renderer,scene,camera,t,quality===1&&!high&&!panels.covered)
+    if(!panels.covered&&!high&&!boating)probe.update(renderer,scene,s.position,t,sky.night,quality)
+    if(!panels.covered)sky.reflect(renderer,scene,camera,t,quality,boating)
+    roadMirror.update(renderer,scene,camera,t,quality===1&&!high&&!boating&&!panels.covered)
     sky.shadows(renderer,t,quality,high)
     film.render(renderer,scene,camera,sky.night,quality===1)
     panels.afterRender()

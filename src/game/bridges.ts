@@ -12,10 +12,12 @@ export const profiles=decks.map(([x,z,u,v,width,name])=>{
   const angle=Math.atan2(dx,dz)
   const span=length-2*bridgeInset(name)
   const amplitude=amplitudes[name]??0
+  const divisions=2*Math.ceil(span/56)
+  const piers=Array.from({length:divisions-1},(_,i)=>span*((i+1)/divisions-.5))
   const height=(d:number)=>Math.abs(d)<span*.5?amplitude*.5*(1+Math.cos(d*2*Math.PI/span)):0
   const left=width>34?12.32:width/2-1.245
   const viewpoint={x:centre.x+dz*left-dx*.405*span,z:centre.z-dx*left-dz*.405*span}
-  return {name,angle,centre,dx,dz,length,width,span,height,amplitude,viewpoint,
+  return {name,angle,centre,dx,dz,length,width,span,height,amplitude,viewpoint,piers,
     minX:Math.min(x,u)-width,maxX:Math.max(x,u)+width,minZ:Math.min(z,v)-width,maxZ:Math.max(z,v)+width}
 })
 export function bridgeHeight(p:Point,extra=.17){

@@ -133,6 +133,7 @@ export function helpPage(){
   return `<div class="instructions">${lines.map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
   <p class="notes">手机用左侧摇杆移动，拖动画面转向。菜单可以切换天气，自动模式下天气会随游戏时间变化。点任务可查看详情，点地图选择目的地。移动或按 Esc 可停止自动前往。</p>
   <p class="notes">在地图上选好地点，点「航拍」从上空查看。用 WASD 或摇杆平移，按住 Shift 加速，拖动环绕，滚轮升降。点「回到选点」复位，空格拍照，Esc 回到人物身边。</p>
+  <p class="notes">在鉴江钓台找梁叔，选「开船游江」。用 WASD 或摇杆驾驶，空格减速，C 拍照，E 或 Esc 返回钓台。橙色标出水秀设备、桥墩和低矮的铁路桥。</p>
   <p class="notes">路网、河岸和建筑轮廓参考化州城区开放地理数据。楼高、立面和店铺为模拟，地图仅供游戏使用。进度保存在当前浏览器。</p>
   ${button('menu','返回菜单','sub',true)}`
 }

@@ -26,7 +26,7 @@ export const places = {
   grove: {name:'化橘红体验园', x:orchard.x+16, z:orchard.z, icon:'fruit', desc:'金沙路附近的体验果园。到树下摘青果，芳姐会收购多出的果子。'},
   cakes: {name:'老街饼家', ...onStreet(6.32,3.25), icon:'cake', desc:'中山路东侧，陈叔把椰丝和果仁揉进拖罗饼里。'},
   market: {name:'三官塘市场', ...local(market,market.a,0,2.8), icon:'basket', desc:'河西老城的集市，来阿杰的档口换身衣服。'},
-  pier: {name:'鉴江钓台', x:93, z:-492, icon:'fish', desc:'鉴江东堤，隔江就是两江交汇处。找梁叔借一根竿。'},
+  pier: {name:'鉴江钓台', x:93, z:-492, icon:'fish', desc:'鉴江东堤，隔江就是两江交汇处。找梁叔借鱼竿，或开小艇看江景。'},
   tower: {name:'文光塔', x:1215.5, z:1377.5, icon:'tower', desc:'鉴江东岸的八角九层石塔，登高可见江水南流。'},
   park: {name:'文光公园', x:1229, z:1263.1, icon:'leaf', desc:'东堤南路和鉴江之间的绿地，凉亭里可以歇脚。'},
   show: {name:'鉴江水秀观景点', ...promenade,icon:'camera',desc:'站在东堤望向两江交汇处。傍晚可以在这里等候水秀，观看灯光和水柱倒映在江面。'},
