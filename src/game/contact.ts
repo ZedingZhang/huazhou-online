@@ -23,6 +23,19 @@ export function overlap(p:Point,r:number,car:Footprint,resolve=false){
   return true
 }
 
+// Separating axes of both vehicles. Negative values are penetration depths.
+// Rectangles include the front corners, which sweep out on a tight turn.
+export function clearance(a:Footprint,b:Footprint){
+  const x=b.center.x-a.center.x,z=b.center.z-a.center.z
+  const dx=Math.sin(a.heading),dz=Math.cos(a.heading),ux=Math.sin(b.heading),uz=Math.cos(b.heading)
+  const c=Math.abs(dx*ux+dz*uz),s=Math.abs(dx*uz-dz*ux)
+  return Math.max(
+    Math.abs(x*dz-z*dx)-(a.width+c*b.width+s*b.long)*.5,
+    Math.abs(x*dx+z*dz)-(a.long+c*b.long+s*b.width)*.5,
+    Math.abs(x*uz-z*ux)-(b.width+c*a.width+s*a.long)*.5,
+    Math.abs(x*ux+z*uz)-(b.long+c*a.long+s*a.width)*.5)
+}
+
 export type Pedestrian=Footprint&{vx:number,vz:number}
 
 // Project a pedestrian into the lane at the time the front bumper will

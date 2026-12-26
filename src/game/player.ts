@@ -4,6 +4,11 @@ import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
 import { clamp, damp, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
+import { Bicycle } from '../world/bicycle.ts'
+import { Sedan } from '../world/sedan.ts'
+import type { World } from '../world/builder.ts'
+import { axleGrade, type VehicleKind } from './driving.ts'
+import { cycle, frontHub, rearHub } from './riding.ts'
 import { Scooter } from '../world/scooter.ts'
 import { afterDark, riderLight } from '../world/lighting.ts'
 import { Boat } from '../world/boat.ts'
@@ -16,7 +21,11 @@ export class Player extends Motion {
   readonly actor:Person
   readonly fishing:Fishing
   inZone=false
-  private vehicle:Scooter
+  rearView=false
+  private world:World
+  private scooter?:Scooter
+  private bicycle?:Bicycle
+  private sedan?:Sedan
   private gradeAngle=0
   private speedFov=0
   readonly camera=new T.PerspectiveCamera(55,1,.081,1050)
@@ -28,15 +37,15 @@ export class Player extends Motion {
   readonly aerial=new Aerial()
   view:'walk'|'aerial'|'tower'|'photo'|'talk'|'fish'|'feast'|'boat'='walk'
   photoHero=true
-  constructor(scene:T.Scene,state:Progress) {
+  constructor(world:World,state:Progress) {
     super(state)
+    const scene=world.scene
+    this.world=world
+    if(this.driving)this.pitch=.237
     this.boat=new Boat(scene)
     this.actor=new Person(0,1,state.outfit)
     this.fishing=new Fishing(scene,this.actor)
-    this.vehicle=new Scooter()
     this.actor.root.rotation.order='YXZ'
-    this.actor.root.add(this.vehicle.root)
-    this.vehicle.root.visible=false
     scene.add(this.actor.root)
     if(!isClear(state.position,.1)) {
       constrain(state.position)
@@ -92,9 +101,7 @@ export class Player extends Motion {
     this.state.heading=Math.atan2(dx,dz)
   }
   travel(key:Place|null,point:Point=home,roadYaw?:number,viewPitch?:number){
-    this.stop()
-    this.cancel()
-    if(this.ride){this.ride=false;this.vehicle.root.visible=false}
+    this.resetTransport()
     this.y=this.vy=this.shake=this.waving=this.speedFov=this.gradeAngle=0
     const destination=key?approach(key):{x:point.x,z:point.z}
     constrain(destination,.41)
@@ -111,10 +118,53 @@ export class Player extends Motion {
     this.updateBody(0,.25)
   }
   distanceChange(change:number){this.zoom=clamp(this.zoom+change,2.61,7.81)}
-  override toggleRide(){
-    if(!super.toggleRide())return false
-    this.vehicle.root.visible=this.ride
+  override toggleRide(kind:VehicleKind='scooter'){
+    if(!super.toggleRide(kind))return false
+    this.sightseeing=this.shoulder=this.speedFov=0
+    this.lookAt(Math.PI-this.state.heading,this.driving?.237:.068)
+    this.updateBody(0,.38)
     return true
+  }
+  get parkedBike(){
+    return this.parked?.kind==='bicycle'?this.bicycle?.root:this.parked?.kind==='scooter'?this.scooter?.root:undefined
+  }
+  private showVehicle(t:number,visible:boolean){
+    const {position,heading}=this.state
+    const parked=this.parked,kind=parked?.kind??this.transport
+    if(this.scooter)this.scooter.root.visible=false
+    if(this.bicycle)this.bicycle.root.visible=false
+    this.sedan?.hide()
+    if(!visible||kind==='foot')return
+    if(kind==='car'){
+      this.sedan??=new Sedan(this.world)
+      this.sedan.update(this.body!,this.motor,t,parked?undefined:this.actor)
+      return
+    }
+    if(kind==='scooter'&&!this.scooter){
+      this.scooter=new Scooter()
+      this.world.scene.add(this.scooter.root)
+    }else if(kind==='bicycle'&&!this.bicycle){
+      this.bicycle=new Bicycle()
+      this.world.scene.add(this.bicycle.root)
+    }
+    const root=kind==='scooter'?this.scooter!.root:this.bicycle!.root
+    root.visible=true
+    const r=this.rider,night=parked?0:afterDark.value
+    if(parked){
+      const p=parked.center,a=parked.heading
+      const grade=kind==='bicycle'?axleGrade(p,a,cycle.front,cycle.rear):axleGrade(p,a,frontHub,rearHub)
+      root.position.set(p.x,grade.height+.008,p.z)
+      root.rotation.set(-Math.atan(grade.slope),a,.061,'YXZ')
+    }else{
+      root.position.copy(this.actor.root.position)
+      root.quaternion.copy(this.actor.root.quaternion)
+      riderLight(position,root.position.y,heading+r.steer*.84,-this.gradeAngle,r.braking,true,kind)
+    }
+    if(kind==='scooter')this.scooter!.update(r.spin,r.steer,r.braking,night,!!parked)
+    else{
+      this.bicycle!.update(r.spin,r.crank,r.steer,night,!!parked)
+      if(!parked)this.actor.pedal(r.crank,r.steer,this.speed)
+    }
   }
   updateBody(t:number,dt:number){
     const s=this.state,p=s.position,a=this.actor
@@ -124,14 +174,14 @@ export class Player extends Motion {
     const floor=grade?.height??groundHeight(p)
     a.root.position.set(p.x,floor+.008+this.y,p.z)
     a.root.rotation.set(this.gradeAngle,s.heading,this.ride?this.rider.lean:0)
-    riderLight(p,floor,s.heading+this.rider.steer*.84,-this.gradeAngle,this.rider.braking,this.ride&&a.root.visible)
-    if(this.ride)this.vehicle.update(this.rider.spin,this.rider.steer,this.rider.braking,afterDark.value)
+    riderLight(p,floor,s.heading,0,false,false)
     const foot=this.view==='walk'||this.view==='photo'
-    const plant=foot&&!this.ride&&floor>.065
+    const plant=foot&&!this.mounted&&floor>.065
     this.waving=Math.max(0,this.waving-dt)
-    a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.ride,wave:this.waving>0,
-      steer:this.rider.steer,braking:this.rider.braking,land:clamp(this.shake/.067),
+    a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.mounted,wave:this.waving>0,
+      steer:this.rider.steer,braking:this.driveState.braking,land:clamp(this.shake/.067),
       umbrella:foot,plant})
+    this.showVehicle(t,a.root.visible&&foot)
     this.boat.update(t,this.view==='aerial'?this.aerial.target:p,a,this.view==='boat')
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
   }
@@ -139,7 +189,7 @@ export class Player extends Motion {
     const s=this.state,p=s.position,cam=this.camera
     const airborne=this.view==='aerial'
     const near=airborne?4:.081
-    this.speedFov=damp(this.speedFov,this.view==='walk'&&this.ride?clamp(this.speed/13.5)**2*4.4:0,4,dt)
+    this.speedFov=damp(this.speedFov,this.view==='walk'&&this.mounted?clamp(this.speed/(this.driving?22:13.5))**2*4.4:0,4,dt)
     const fov=airborne?(cam.aspect<1?67:55):(cam.aspect<1?65:56)+this.speedFov+(this.view==='tower'?0:this.sightseeing*21)
     if(Math.abs(fov-cam.fov)>.08||cam.near!==near){cam.near=near;cam.fov=fov;cam.updateProjectionMatrix()}
     if(airborne){
@@ -183,11 +233,13 @@ export class Player extends Motion {
     this.lead.z+=(p.z-this.lead.z)*follow
     this.lead.y+=(groundHeight(p)+this.y*.71-this.lead.y)*follow
     this.shake=damp(this.shake,0,12,dt)
-    const focusY=this.lead.y+(this.ride?1.835:1.71)-this.shake
-    const d=this.zoom+(this.ride?.889:0)+this.sightseeing*1.368
-    const x=-Math.sin(s.yaw)*Math.cos(this.pitch)
-    const z=Math.cos(s.yaw)*Math.cos(this.pitch)
-    const y=Math.sin(this.pitch)
+    const focusY=this.lead.y+(this.driving?1.76:this.ride?1.835:1.71)-this.shake
+    const d=this.zoom+(this.driving?(cam.aspect<.85?4.86:2.92):this.ride?.889:0)+this.sightseeing*1.368
+    // Looking back never mutates the player's steering, orbit or saved yaw.
+    const yaw=this.rearView?-s.heading:s.yaw,pitch=this.rearView?.255:this.pitch
+    const x=-Math.sin(yaw)*Math.cos(pitch)
+    const z=Math.cos(yaw)*Math.cos(pitch)
+    const y=Math.sin(pitch)
     // On wide landmark views keep the player to the left of the sightline.
     // Keep the road visible beyond the canopy. Retain the framing for
     // photos, and taper the offset on portrait screens and near walls.
@@ -195,19 +247,30 @@ export class Player extends Motion {
       (this.view==='walk'?this.actor.carryingUmbrella*.967:0))*Math.min(cam.aspect,1)
     const dx=side*Math.cos(s.yaw),dz=side*Math.sin(s.yaw)
     const rise=side*.443
-    const fraction=cameraClearance(this.lead,focusY,x*d+dx,y*d+rise,z*d+dz)
+    let fraction=cameraClearance(this.lead,focusY,x*d+dx,y*d+rise,z*d+dz)
+    // Raise the chase camera instead of letting a wall push it through
+    // the rear glass. Keep the same sightline again when the street opens.
+    let climb=0
+    if(this.driving&&fraction*d<4.48){
+      climb=clamp(1-fraction*d/4.48)
+      fraction=cameraClearance(this.lead,focusY,x*d+dx,(y+climb)*d+rise,z*d+dz)
+    }
     const maxD=d*fraction
     this.arm=instant?maxD:Math.min(maxD,damp(this.arm,maxD,8,dt))
     const len=Math.max(.27,this.arm)
     const lift=clamp(1-len/3.26)
-    const lookY=focusY-lift*.661+this.sightseeing*.53
+    // Keep the road visible while moving, but frame the complete vehicle
+    // when a rider zooms in or composes a photo from the side.
+    const close=clamp((4.45-this.zoom)/1.84)
+    const lower=this.mounted&&!this.rearView?close*.455+(this.view==='photo'?.29:0):0
+    const lookY=focusY-lift*.661+this.sightseeing*.53-lower
     const swerve=Math.min(1,len/d)
     const cx=this.lead.x+dx*swerve,cz=this.lead.z+dz*swerve
-    cam.position.set(cx+x*len,Math.max(this.lead.y+.345,focusY+y*len+lift*.115+rise*swerve),cz+z*len)
+    cam.position.set(cx+x*len,Math.max(this.lead.y+(this.driving?1.54:.345),focusY+y*len+lift*.115+rise*swerve+climb*3.4),cz+z*len)
     // Keep looking up after the camera reaches ground level, e.g. at
     // the foot of Wenguang Pagoda. Preserve landmark arrival framing.
-    const raised=this.pitch<-.16&&this.sightseeing===0
-      ?cam.position.y-Math.sin(this.pitch)*len:-Infinity
+    const raised=pitch<-.16&&this.sightseeing===0
+      ?cam.position.y-Math.sin(pitch)*len:-Infinity
     cam.lookAt(cx,Math.max(raised,lookY+rise*swerve),cz)
     cam.updateMatrixWorld()
   }

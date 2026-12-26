@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { vehicleNames } from '../game/driving.ts'
 import { skyIcon } from '../game/weather.ts'
 import { clockText, goal, nearby, type Progress } from '../game/progress.ts'
 import { distance, clamp } from '../game/math.ts'
@@ -55,20 +56,26 @@ export class Hud {
     <div id="under">
       <div id="stamina" hidden><span></span></div>
       <button data-action="interact" id="prompt" hidden><kbd>E</kbd><b></b>${icon('enter',16)}</button>
-      <button data-action="cancelGuide" id="auto" hidden>${icon('run',18)}<span id="guide-state">前往目的地</span> · 点击停止</button>
+      <button data-action="cancelGuide" id="auto" hidden><i id="guide-icon">${icon('run',18)}</i><span id="guide-state">前往目的地</span> · 结束</button>
     </div>
     <div id="keys">
       <span><kbd>WASD</kbd> <b id="move-label">移动</b></span>
       <span>${icon('mouse',22)} 拖动视角</span>
       <span><kbd>Shift</kbd> <b id="sprint-label">奔跑</b></span>
       <span><kbd>空格</kbd> <b id="jump-label">跳跃</b></span>
-      <button data-action="ride"><kbd>V</kbd> <b id="ride-label">骑车</b></button>
+      <button data-action="bicycle"><kbd>X</kbd> <b id="cycle-label">自行车</b></button>
+      <button data-action="ride"><kbd>V</kbd> <b id="ride-label">电动车</b></button>
+      <button data-action="car"><kbd>F</kbd> <b id="car-label">开车</b></button>
       <button id="go-key" data-action="guide" title="自动前往目标，再按一次停止"><kbd>G</kbd> <b>带路</b></button>
     </div>
-    <div id="ride-status" hidden>${icon('bike',25)}<span id="gear"></span><b id="kmh">0</b> km/h</div>
+    <div id="ride-status" hidden><button id="rear-view" aria-label="按住后视" title="按住查看后方（L）" aria-pressed="false">后视</button><button data-action="wave" id="vehicle-sound" title="鸣笛（H）" aria-label="鸣笛">${icon('horn',19)}</button><i id="ride-icon"></i><span id="gear"></span><b id="kmh">0</b> km/h</div>
+    <div id="transport">
+      <button data-action="bicycle">${icon('bicycle',23)}<b>自行车</b></button>
+      <button data-action="ride">${icon('bike',23)}<b>电动车</b></button>
+      <button data-action="car">${icon('car',23)}<b>开车</b></button>
+    </div>
     <div id="touch-keys">
-      <button aria-label="骑车或下车" data-action="ride">${icon('bike',24)}</button>
-      <button aria-label="切换奔跑" data-action="sprint" id="dash">${icon('run',25)}</button>
+      <button aria-label="切换奔跑" aria-pressed="false" data-action="sprint" id="dash">${icon('run',25)}</button>
       <button id="jump-key" aria-label="跳跃" data-action="jump">${icon('jump',27)}</button>
     </div>
     </div>
@@ -81,8 +88,8 @@ export class Hud {
     this.distanceEl=el('meters')
     if(matchMedia('(pointer:coarse)').matches)document.body.classList.add('touch')
   }
-  toast(label:string) {
-    if(label.startsWith('已到达')){
+  toast(label:string,immediate=false) {
+    if(immediate||label.startsWith('已到达')){
       this.popups=[];this.toastTime=0
     }
     if(this.popups[this.popups.length-1]!==label)this.popups.push(label)
@@ -119,7 +126,7 @@ export class Hud {
         const range=Math.ceil(distance(p,g.point))+' m'
         if(this.distanceEl.textContent!==range)this.distanceEl.textContent=range
       }else {
-        const angle=Math.atan2(g.point.x-p.x,p.z-g.point.z)-s.yaw
+        const angle=Math.atan2(g.point.x-p.x,p.z-g.point.z)-(actor.rearView?-s.heading:s.yaw)
         const vx=Math.sin(angle),vy=-Math.cos(angle)
         const scale=Math.min(innerWidth*.41/Math.max(.01,Math.abs(vx)),innerHeight*.296/Math.max(.01,Math.abs(vy)))
         this.pointer.hidden=false
@@ -148,28 +155,51 @@ export class Hud {
     }
     el('quest').hidden=!g
     el('go-key').hidden=!g&&!actor.guiding
-    el('go-key').querySelector('b')!.textContent=actor.guiding?'停止':'带路'
+    el('go-key').querySelector('b')!.textContent=actor.guiding?'结束':actor.driving?'导航':'带路'
     if(g){text('task-name',g.title);text('task-hint',g.hint)}
     const spot=nearby(s)
-    el('prompt').hidden=!spot||actor.guiding
-    if(spot)el('prompt').querySelector('b')!.textContent=spot.name
+    const parked=actor.byVehicle
+    el('prompt').hidden=(!spot&&!parked)||actor.guiding||actor.driving&&actor.speed>.5
+    if(spot||parked)el('prompt').querySelector('b')!.textContent=actor.driving?'下车 · '+spot?.name:spot?.name??(parked==='car'?'上车':'骑上'+vehicleNames[parked!])
     el('auto').hidden=!actor.guiding
-    if(actor.guiding)text('guide-state',actor.planning?'规划路线中':'前往目的地')
-    el('ride-status').hidden=!actor.ride
-    text('ride-label',actor.ride?'下车':'骑车')
-    const action=actor.ride?'刹车':'跳跃'
-    text('jump-label',action)
-    text('move-label',actor.ride?'驾驶':'移动')
-    text('sprint-label',actor.ride?'加速':'奔跑')
-    const jump=el('jump-key')
-    if(jump.getAttribute('aria-label')!==action){
+    if(actor.guiding)text('guide-state',actor.driving?actor.directions.instruction:actor.planning?'规划路线中':'前往目的地')
+    const mode=actor.transport,mounted=actor.mounted
+    el('ride-status').hidden=!mounted
+    const keys=el('transport')
+    if(keys.dataset.mode!==mode){
+      keys.dataset.mode=mode
+      el('go-key').title=actor.driving?'驾车导航，再按一次结束':'自动前往目标，再按一次停止'
+      el('guide-icon').innerHTML=icon(actor.driving?'car':'run',18)
+      for(const [kind,id,label,art] of [
+        ['bicycle','cycle-label','自行车','bicycle'],['scooter','ride-label','电动车','bike'],['car','car-label','开车','car'],
+      ] as const){
+        const out=kind===mode
+        text(id,out?'下车':label)
+        const command=kind==='scooter'?'ride':kind
+        const touch=keys.querySelector('button[data-action="'+command+'"]')!
+        touch.innerHTML=icon(out?'exit':art,23)+'<b>'+(out?'下车':label)+'</b>'
+        touch.setAttribute('aria-pressed',String(out))
+        if(out)el('ride-icon').innerHTML=icon(art,23)
+      }
+      const action=mounted?'刹车':'跳跃'
+      text('jump-label',action)
+      text('move-label',actor.driving?'驾驶':actor.ride?'骑行':'移动')
+      text('sprint-label',mounted?'加速':'奔跑')
+      const jump=el('jump-key')
       jump.setAttribute('aria-label',action)
-      jump.innerHTML=icon(actor.ride?'brake':'jump',27)
-      el('dash').setAttribute('aria-label',actor.ride?'切换加速':'切换奔跑')
+      jump.innerHTML=icon(mounted?'brake':'jump',27)
+      const dash=el('dash')
+      dash.setAttribute('aria-label',mounted?'切换加速':'切换奔跑')
+      dash.innerHTML=icon(mounted?'accelerate':'run',25)
+      const bell=el('vehicle-sound')
+      bell.title=(actor.driving?'鸣笛':'按铃')+'（H）'
+      bell.setAttribute('aria-label',actor.driving?'鸣笛':'按铃')
     }
-    text('gear',actor.rider.braking?'制动':actor.rider.velocity<0?'倒车':'')
+    const state=actor.driveState
+    if(mounted)el('rear-view').setAttribute('aria-pressed',String(actor.rearView))
+    text('gear',state.braking?'制动':state.velocity<0?(actor.driving?'R':'倒车'):actor.driving?(actor.speed>.05?'D':'P'):'')
     text('kmh',String(Math.round(actor.speed*3.6)))
-    el('stamina').hidden=actor.ride||s.energy>99.6&&!s.boost
+    el('stamina').hidden=actor.mounted||s.energy>99.6&&!s.boost
     const bar=el('stamina').firstElementChild as HTMLElement
     bar.style.width=clamp(s.energy,0,100)+'%'
     bar.style.background=s.boost?'#ffb845':s.energy>20?'#81ebae':'#ff7464'

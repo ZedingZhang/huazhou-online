@@ -1,4 +1,5 @@
 import { segments, streets,local } from '../geo/city.ts'
+import type { Footprint } from './contact.ts'
 import { platform } from './sites.ts'
 import { clamp, type Point } from './math.ts'
 
@@ -39,10 +40,21 @@ export class RailTrip {
     this.velocity=15.4
     this.layover=-1
   }
-  update(p:Point,dt:number){
+  update(p:Point,dt:number,vehicle?:Footprint){
     const {at,distance}=railLocation(p)
-    const ahead=at-this.at-10.2
-    const inPath=distance<2.16&&ahead>=-1&&ahead<45
+    // Project the entire car onto the track, even if the player has
+    // stepped away. A bumper may foul the crossing before its centre.
+    const gap=(at:number,d:number,w:number,h:number)=>{
+      const ahead=at-this.at-10.2-h
+      return d<2.16+w&&ahead>=-1-h*2&&ahead<45?Math.max(0,ahead-2.37)*.662:Infinity
+    }
+    let limit=gap(at,distance,0,0)
+    if(vehicle){
+      const v=vehicle.center===p?{at,distance}:railLocation(vehicle.center)
+      const angle=vehicle.heading-alongRail(v.at).a
+      const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle))
+      limit=Math.min(limit,gap(v.at,v.distance,(vehicle.width*c+vehicle.long*s)*.5,(vehicle.long*c+vehicle.width*s)*.5))
+    }
     const remaining=stopAt-this.at
     if(remaining<.016&&this.layover<0){
       this.layover=21
@@ -51,8 +63,7 @@ export class RailTrip {
     }
     if(this.layover>0)this.layover=Math.max(0,this.layover-dt)
     const target=this.layover>0?0:this.layover===0?18.64:Math.min(17.65,Math.sqrt(1.64*Math.max(0,remaining)))
-    this.velocity=Math.min(target,this.velocity+dt*.856)
-    if(inPath)this.velocity=Math.min(this.velocity,Math.max(0,ahead-2.37)*.662)
+    this.velocity=Math.min(target,this.velocity+dt*.856,limit)
     this.at+=this.velocity*dt
     if(this.at>length+158){this.at=-23;this.layover=-1}
     const nearest=Math.hypot(distance,Math.max(0,this.at-trainLength-at,at-this.at-10))

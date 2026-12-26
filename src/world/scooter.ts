@@ -14,6 +14,7 @@ export class Scooter{
   private fork=this.root.getObjectByName('fork')!
   private front=this.root.getObjectByName('wheel_F')!
   private rear=this.root.getObjectByName('wheel_R')!
+  private stand=this.root.getObjectByName('kickstand')!
   private offset=this.front.rotation.x
   private tail!:T.MeshStandardMaterial
   private lamp!:T.MeshStandardMaterial
@@ -21,7 +22,7 @@ export class Scooter{
     map:shadowTexture,color:0xff351b,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   }))
   constructor(){
-    this.root.getObjectByName('kickstand')!.visible=false
+    this.stand.visible=false
     this.root.traverse(o=>{
       if(!(o instanceof T.Mesh))return
       const m=o.material as T.MeshStandardMaterial
@@ -38,7 +39,8 @@ export class Scooter{
     this.halo.scale.set(.46,.31,1)
     this.root.add(this.halo)
   }
-  update(spin:number,angle:number,brake:boolean,night:number){
+  update(spin:number,angle:number,brake:boolean,night:number,parked=false){
+    this.stand.visible=parked
     this.front.rotation.x=this.offset+spin
     this.rear.rotation.x=spin
     this.fork.rotation.y=angle

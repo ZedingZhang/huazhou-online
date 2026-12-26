@@ -146,14 +146,21 @@ export class AreaIndex<T> {
   }
   clear(){this.bins.clear()}
 }
-type Lane={x:number,z:number,dx:number,dz:number,q:number,w:number,name:string,rank:number,road:Street}
+export type Lane={x:number,z:number,dx:number,dz:number,q:number,w:number,name:string,rank:number,road:Street}
 const lanes=new AreaIndex<Lane>()
+export const roadLanes:Lane[]=[]
 for(const r of streets){
   segments(r[6],(x,z,u,v,l)=>{
     const range=r[3]+40
-    lanes.add({x,z,dx:u-x,dz:v-z,q:1/(l*l),name:r[1],w:r[3],rank:r[2],road:r},
+    const lane={x,z,dx:u-x,dz:v-z,q:1/(l*l),name:r[1],w:r[3],rank:r[2],road:r}
+    roadLanes.push(lane)
+    lanes.add(lane,
       Math.min(x,u)-range,Math.min(z,v)-range,Math.max(x,u)+range,Math.max(z,v)+range)
   })
+}
+// Bins overlap at junctions and long stretches can occupy several of them.
+export function roadSegmentsNear(p:Point,range:number){
+  return range===0?lanes.at(p.x,p.z):new Set(lanes.within(p.x,p.z,range))
 }
 export function nearestRoad(p:Point,named=false,minRank=0,maxRank=5) {
   let distance=1e6,result:Lane|undefined

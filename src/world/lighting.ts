@@ -13,10 +13,11 @@ export { afterDark } from './lightTile.ts'
 
 const headlight={value:new T.Vector4()}
 const lampAim={value:new T.Vector4()}
-export function riderLight(p:Point,floor:number,heading:number,slope:number,braking:boolean,enabled:boolean){
+export function riderLight(p:Point,floor:number,heading:number,slope:number,braking:boolean,enabled:boolean,vehicle:'scooter'|'bicycle'|'car'='scooter'){
   // Hold the same shader when the rider mounts. The projector is shared by
   // asphalt, markings, curbs, walls and characters, including on bridges.
-  headlight.value.set(p.x,floor+1.095,p.z,enabled?1:0)
+  const car=vehicle==='car',offset=car?2.35:vehicle==='bicycle'?.693:0
+  headlight.value.set(p.x+Math.sin(heading)*offset,floor+(offset?.752:1.095)+slope*offset,p.z+Math.cos(heading)*offset,enabled?(car?2:1):0)
   lampAim.value.set(Math.sin(heading),slope,Math.cos(heading),braking?1:0)
 }
 
@@ -84,13 +85,18 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
         float side=delta.x*lampAim.z-delta.z*lampAim.x;
         if(f>.52&&f<19.&&dark>.01){
           float slope=delta.y-f*lampAim.y;
-          vec2 projected=vec2(side,slope*1.85+f*.342)/(f*.455+.21);
+          bool pair=headlight.w>1.5;
+          vec2 projected=vec2(pair?abs(side)-.67:side,slope*1.85+f*(pair?.231:.342))/(f*.455+.21);
           float beam=1.-smoothstep(.07,1.,dot(projected,projected));
           float cutoff=(1.-smoothstep(-.09,.06,slope/(f+.1)))*(1.-smoothstep(11.,19.,f));
           float cone=beam*cutoff*dark/(1.+.039*f*f);
           outgoingLight+=cone*vec3(3.27,3.04,2.57)*(diffuseColor.rgb+.014);
         }
-        if(f<-.64&&f> -3.1){
+        if(headlight.w>1.5&&f< -4.7&&f> -7.5){
+          vec3 v=vec3(abs(side)-.69,delta.y+.545-f*lampAim.y,f+5.28);
+          float glow=max(0.,1.-dot(v,v)*.59);
+          outgoingLight+=vec3(1.,.024,.006)*glow*glow*(.51*dark+2.09*lampAim.w)*diffuseColor.rgb;
+        }else if(headlight.w<1.5&&f<-.64&&f> -3.1){
           vec3 v=delta+vec3(lampAim.x*1.19,.571,lampAim.z*1.19);
           float glow=max(0.,1.-dot(v,v)*.617)*smoothstep(.64,1.12,-f);
           outgoingLight+=vec3(1.,.018,.005)*glow*glow*(.42*dark+1.56*lampAim.w)*diffuseColor.rgb;

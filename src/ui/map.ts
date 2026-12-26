@@ -1,4 +1,5 @@
 import { allPlaces, bounds, isClear, places, streetName, type Place } from '../game/town.ts'
+import { previewDrive } from '../game/roadRoute.ts'
 import { previewRoute } from '../game/navigation.ts'
 import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
@@ -20,7 +21,7 @@ function custom(point:Point,name=streetName(point),desc='自选位置，沿附�
 }
 for(const {viewpoint,name} of profiles){
   if(name.includes('铁路'))continue
-  dictionary.push(custom(viewpoint,name,'桥面观景点，可沿桥步行或骑车过江。'))
+  dictionary.push(custom(viewpoint,name,'桥面观景点，可步行、骑车或开车过江。'))
 }
 const firstView=dictionary.length
 for(const view of viewpoints)dictionary.push({key:null,...view})
@@ -81,7 +82,15 @@ export class Maps{
       const x=w*.5+(pt.x-w*.5)/k,z=h*.5+(pt.z-h*.5)/k
       dot(c,x,z,6,'#f3b760','#211f19',1.6);dot(c,x,z,2.64,'#49341c')
     }
-    marker(c,w*.5,h*.5,s.yaw,true)
+    if(s.parked&&distance(p,s.parked.center)*scale>16){
+      const a=project(s.parked.center)
+      dot(c,a.x,a.z,7.2,'#256294','#fff',1.2)
+      c.save()
+      c.font='bold 10px system-ui';c.textAlign='center';c.fillStyle='white'
+      c.fillText('P',a.x,a.z+3.5)
+      c.restore()
+    }
+    marker(c,w*.5,h*.5,s.transport==='foot'?s.yaw:Math.PI-s.heading,true)
   }
   html(){
     return `<div class="atlas">
@@ -99,7 +108,7 @@ export class Maps{
         <p id="spot-info"></p>
         <div id="coordinates"></div>
         <div class="map-choices">
-          <button class="primary" data-action="go" data-primary>${icon('run',17)}沿路前往</button>
+          <button class="primary" data-action="go" data-primary>${this.state.transport==='car'?icon('car',17)+'驾车导航':icon('run',17)+'沿路前往'}</button>
           <button class="sub" data-action="travel">${icon('compass',17)}直接到达</button>
           <button class="text-btn" data-action="pin" id="pin-choice"></button>
           <button class="text-btn" data-action="objective" id="return-goal">任务地点</button>
@@ -275,6 +284,21 @@ export class Maps{
 
     const tag=key?(this.state.visited.includes(key)?'已到访':'未到访'):'自选地点'
     const plan=()=>{
+      if(this.state.transport==='car'){
+        const route=previewDrive(this.state.position,this.state.heading,point,3)
+        if(route===undefined){
+          this.planning=window.setTimeout(plan,0)
+          return
+        }
+        this.planning=0
+        if(route){
+          this.path=[this.state.position,...route.line]
+          const d=route.metres
+          status.textContent='驾车 '+(d>999?(d/1000).toFixed(2)+' 公里':Math.ceil(d)+' 米')+' · 停车后距目标 '+Math.ceil(route.walk)+' 米'
+        }else status.textContent='暂无驾车路线'
+        this.queueDraw()
+        return
+      }
       const path=previewRoute(this.state.position,point,4)
       if(!path){
         this.planning=window.setTimeout(plan,0)
@@ -373,7 +397,7 @@ export class Maps{
       c.beginPath();c.moveTo(target.x,target.z);c.lineTo(end.x,end.z);c.stroke();c.restore()
       dot(c,end.x,end.z,5,'#377166','#fff',2)
     }
-    marker(c,here.x,here.z,this.state.yaw,false)
+    marker(c,here.x,here.z,this.state.transport==='foot'?this.state.yaw:Math.PI-this.state.heading,false)
     dot(c,target.x,target.z,10,'#d1722a','#fff',2.8);dot(c,target.x,target.z,3.5,'#fff')
     if(target.x>=0&&target.x<=w&&target.z>=0&&target.z<=h){
       c.fillStyle='#1d2e33';c.beginPath();c.roundRect(x-width/2,y-14,width,28,6);c.fill()

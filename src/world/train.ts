@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { type Point, distance } from '../game/math.ts'
+import type { Footprint } from '../game/contact.ts'
 import { RailTrip, cars, alongRail } from '../game/rail.ts'
 import { texture } from './assets.ts'
 import { canvasTexture, footShadow, part } from './geometry.ts'
@@ -153,23 +154,25 @@ function carriage(engine=false){
 
 export class Train {
   trip=new RailTrip()
+  readonly bodies:Footprint[]
   private consist:T.Group[]
   private beam:T.Object3D
   constructor(scene:T.Scene){
     const coach=carriage(),engine=carriage(true)
     this.consist=cars.map((_,i)=>i===0?engine:i===1?coach:coach.clone())
+    this.bodies=this.consist.map((c,i)=>({center:c.position,heading:0,width:3.36,long:i?24.42:20.4}))
     this.beam=engine.getObjectByName('beam')!
     scene.add(...this.consist)
   }
-  update(p:Point,dt:number,night:number){
-    this.trip.update(p,dt)
+  update(p:Point,dt:number,night:number,vehicle?:Footprint){
+    this.trip.update(p,dt,vehicle)
     this.beam.visible=night>.17
     windows.emissiveIntensity=night*.339
     for(const [i,c] of this.consist.entries()){
       const d=this.trip.at-cars[i]
       const front=alongRail(d+7),back=alongRail(d-7)
       c.position.set((front.x+back.x)*.5,.009,(front.z+back.z)*.5)
-      c.rotation.y=Math.atan2(front.x-back.x,front.z-back.z)
+      this.bodies[i].heading=c.rotation.y=Math.atan2(front.x-back.x,front.z-back.z)
       c.visible=distance(p,c.position)<558
     }
   }

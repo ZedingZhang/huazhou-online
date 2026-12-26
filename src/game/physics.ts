@@ -1,4 +1,5 @@
 import { AreaIndex, blockedWater, bounds, buildings, extent, inside, rectangle, type Line } from '../geo/city.ts'
+import type { Footprint } from './contact.ts'
 import { hill } from './sites.ts'
 import { clamp, type Point } from './math.ts'
 
@@ -80,6 +81,32 @@ export function constrain(p:Point,r=.34) {
     }
     if(!moved)break
   }
+}
+// A moving car needs the entire oriented rectangle clear, even at oblique
+// angles. Check the hull against each polygon edge in the vehicle frame.
+// This also handles a thin fence crossing the body with both ends outside it.
+export function roomFor({center,heading,width,long}:Footprint){
+  const {x,z}=center,dx=Math.sin(heading),dz=Math.cos(heading),w=width*.5,h=long*.5
+  const rx=Math.abs(dx)*h+Math.abs(dz)*w,rz=Math.abs(dz)*h+Math.abs(dx)*w
+  if(x-rx<bounds.west||x+rx>bounds.east||z-rz<bounds.north||z+rz>bounds.south)return false
+  // A half-car fits within the 1.85 m margin of the obstacle bins.
+  const front=index.at(x+dx*h*.5,z+dz*h*.5),back=index.at(x-dx*h*.5,z-dz*h*.5)
+  for(let pass=0;pass<(front===back?1:2);pass++)for(const o of pass?back:front){
+    if(o.base>=1.55||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
+    const p=o.p
+    if(inside(x,z,p))return false
+    const u=p[p.length-2]-x,v=p[p.length-1]-z
+    let a=u*dz-v*dx,b=u*dx+v*dz
+    for(let i=0;i<p.length;i+=2){
+      const q=p[i]-x,r=p[i+1]-z,c=q*dz-r*dx,d=q*dx+r*dz
+      // A segment and a rectangle are disjoint on at least one of the
+      // two body axes or on the normal of the segment.
+      if(Math.min(a,c)<=w&&Math.max(a,c)>=-w&&Math.min(b,d)<=h&&Math.max(b,d)>=-h&&
+        Math.abs(a*d-b*c)<=w*Math.abs(d-b)+h*Math.abs(c-a))return false
+      a=c;b=d
+    }
+  }
+  return true
 }
 const probe={x:0,z:0}
 export function cameraClearance(p:Point,y:number,dx:number,dy:number,dz:number){

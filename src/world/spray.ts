@@ -3,7 +3,8 @@ import { clamp, randomGenerator, TAU, type Point } from '../game/math.ts'
 import { groundHeight } from '../game/town.ts'
 import { treadAt } from '../game/sites.ts'
 import { sheltered } from '../game/physics.ts'
-import { rearHub, frontHub } from '../game/riding.ts'
+import { sedan } from '../game/driving.ts'
+import { cycle, rearHub, frontHub } from '../game/riding.ts'
 import type { Player } from '../game/player.ts'
 import { conditions } from './air.ts'
 import { afterDark } from './lighting.ts'
@@ -148,9 +149,16 @@ export class RoadSpray{
     this.clock.value=this.time=t;this.wet.value=wet;this.high=quality===1
     const hero=player.actor.root,p=hero.position
     if(step)this.splash(p,hero.rotation.y,step==='land')
+    if(player.driving&&player.body&&!sheltered(p,p.y+1.52)){
+      const {center,heading}=player.body,v=player.motor.velocity
+      const axle=v<0?sedan.front:sedan.rear
+      const ground=groundHeight({x:center.x+Math.sin(heading)*axle,z:center.z+Math.cos(heading)*axle})
+      this.tracks(player.motor,center,ground,heading,v,axle,sedan.track/2)
+    }else this.tyres.delete(player.motor)
     if(player.ride&&!sheltered(p,p.y+1.19)){
       const v=player.rider.velocity
-      this.tracks(player,p,p.y,hero.rotation.y,v,v<0?frontHub:rearHub)
+      const axle=player.rider.bicycle?(v<0?cycle.front:cycle.rear):(v<0?frontHub:rearHub)
+      this.tracks(player,p,p.y,hero.rotation.y,v,axle)
     }else this.tyres.delete(player)
     for(const c of this.cars){
       const {position:q,visible}=c.car

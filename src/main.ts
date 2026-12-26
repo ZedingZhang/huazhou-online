@@ -82,8 +82,9 @@ async function start(){
   await stage('准备街坊和车流',82)
   const fountain=new Fountain(town.world)
   const life=new Life(town.world)
-  const player=new Player(scene,s)
+  const player=new Player(town.world,s)
   player.traffic=life.traffic.nearby
+  player.streetUsers=life.traffic.streetUsers
   const camera=player.camera
   const weather=new Weather()
   const roadMirror=new RoadMirror()
@@ -137,16 +138,16 @@ async function start(){
     last=now;t+=dt
     panels.tick(t,weather.wind)
     weather.update(s,dt)
-    player.rider.wetness=weather.wet&&player.ride&&sheltered(s.position)?0:weather.wet
+    player.rider.wetness=weather.wet&&player.mounted&&sheltered(s.position)?0:weather.wet
     const boating=player.view==='boat'
     let step:'step'|'land'|null=null
     if(panels.started&&(!panels.paused||boating))passTime(s,dt*.76)
     if(!panels.paused){
       if(controls.spin)player.rotate(controls.spin*dt*2.22,0)
       const event=player.move(dt,t,controls.horizontal,controls.forward,controls.sprint,controls.brake)
-      life.train.trip.keepClear(s.position)
+      if(!player.mounted)life.train.trip.keepClear(s.position)
       if(event==='step'||event==='land'){step=event;sound.effect(event)}
-      if(event==='unreachable')hud.toast('暂时找不到路线，可在地图选择直接到达')
+      if(event==='unreachable')hud.toast(player.driving?'暂无驾车路线，请开到附近道路或下车步行':'暂时找不到路线，可在地图选择直接到达')
       if(event==='stuck')hud.toast('前面有障碍，已停止带路')
       for(const stamp of arrive(s)){
         hud.toast('收集印章 · '+places[stamp].name+'   '+stamped(s)+' / '+stamps.length)
@@ -171,11 +172,13 @@ async function start(){
     const high=airborne||player.view==='tower'
     air(t,around,weather)
     sky.update(t,minutes/60,around,high,fountain.update(around,t,minutes),airborne)
-    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.ride?player.speed:0,player.rider.braking,boating?player.boat:undefined)
+    sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.mounted?player.speed:0,player.driveState.braking,boating?player.boat:undefined)
     town.update(around,sky.night,quality,s.picked,high,t,minutes)
     player.updateBody(t,dt)
+    player.rearView=!panels.paused&&player.mounted&&controls.rearView
     player.updateCamera(dt)
     rain.update(camera,quality,airborne)
+    life.traffic.playerBody=player.body
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride,player.actor.root)
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)

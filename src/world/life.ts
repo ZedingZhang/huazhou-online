@@ -257,7 +257,11 @@ export class Life {
     this.traffic.update(p,t,dt,night,view,eye,q,riding,this.pedestrians)
     this.headlights.update(eye,this.traffic.fleet,this.walkers,hero,night,
       q===1&&view!=='tower'&&view!=='aerial'&&view!=='boat')
-    this.train.update(p,dt,night)
+    this.train.update(p,dt,night,this.traffic.playerBody)
+    for(const coach of this.train.bodies){
+      this.traffic.streetUsers.push(coach)
+      if(distance(p,coach.center)<22)this.traffic.nearby.push(coach)
+    }
     for(const [i,c] of this.pets.entries()){
       const d=distance(p,c.position)
       c.visible=d<41

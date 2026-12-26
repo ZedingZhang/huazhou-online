@@ -2,6 +2,7 @@ import railway from '../assets/train.mp3'
 import town from '../assets/city.mp3'
 import { distanceToBank, nearestRoad, inside, parks } from '../geo/city.ts'
 import { sheltered } from './physics.ts'
+import type { Transport } from './driving.ts'
 import type { Launch } from './boating.ts'
 import type { Weather } from './weather.ts'
 import { clamp, damp } from './math.ts'
@@ -59,8 +60,8 @@ export class Soundscape {
     this.wet=this.underCover?0:weather.wet
     if(this.context&&t-this.lastAudio>.058){
       this.lastAudio=t
-      if(!this.layers&&(speed>.1||boat||weather.rain>.004))this.layers=streetSounds(this.context)
-      this.layers?.mix(weather.rain,this.underCover,boat?Math.abs(boat.speed):speed,this.wet,braking,!!boat)
+      if(!this.layers&&(speed>.1||boat||weather.rain>.004||this.state.transport==='car'))this.layers=streetSounds(this.context)
+      this.layers?.mix(weather.rain,this.underCover,boat?Math.abs(boat.speed):speed,this.wet,braking,!!boat,this.state.transport)
     }
     this.ambience.volume=damp(this.ambience.volume,this.bank*damping,2.86,dt)
     if(train>0&&this.rail.paused&&!document.hidden)void this.rail.play().catch(()=>{})
@@ -92,7 +93,7 @@ export class Soundscape {
     toggle(this.street,this.state.sound)
     toggle(this.music,this.state.music)
   }
-  effect(type:'tap'|'step'|'land'|'camera'|'splash'|'bell'|'pop') {
+  effect(type:'tap'|'step'|'land'|'camera'|'splash'|'bell'|'pop'|'door'|'horn') {
     if(!this.state.sound||!this.context||!this.buffer||document.hidden)return
     const ctx=this.context,now=ctx.currentTime,noise=this.buffer
     const burst=(delay:number,cutoff:number,duration:number,volume:number)=>{
@@ -125,6 +126,10 @@ export class Soundscape {
       burst(0,5700,.069,.26);burst(.101,3564,.109,.25)
     }else if(type==='splash') {
       for(let k=0;k<6;k++)burst(.033*k,2513+k*375,.214,.103)
+    }else if(type==='door'){
+      burst(0,659,.142,.393);burst(.051,180,.209,.81);burst(.105,1504,.068,.088)
+    }else if(type==='horn'){
+      blip(401,395,.401,.105);blip(509,498,.39,.082);blip(801,795,.332,.028)
     }else if(type==='bell'){
       blip(1203,1203,.71,.053);blip(2464,2450,.5,.036)
     }else if(type==='pop') blip(350,1198,.209,.105)
@@ -162,15 +167,17 @@ function streetSounds(ctx:AudioContext){
     enable(on:boolean){
       master.gain.setTargetAtTime(on?1:0,ctx.currentTime,.019)
     },
-    mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean,afloat:boolean){
+    mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean,afloat:boolean,mode:Transport){
       const now=ctx.currentTime,k=clamp(speed/13.5)
       const set=(p:AudioParam,value:number)=>p.setTargetAtTime(value,now,.094)
       set(rain.filter.frequency,indoors?761:5340)
       set(rain.gain,intensity*(indoors?.115:.248))
       set(tyre.filter.frequency,afloat?660+800*k:391+k*613+wet*1097)
       set(tyre.gain,(afloat?.329:.126+wet*.129+(braking?.107:0))*Math.sqrt(k))
-      set(hum.frequency,afloat?48+speed*7.5:83+speed*21.2)
-      set(motor.gain,(braking?.011:.024)*Math.sqrt(k))
+      const car=mode==='car'
+      const ratio=speed<6?1:speed<11?.654:speed<17?.472:.356
+      set(hum.frequency,afloat?48+speed*7.5:car?41+speed*ratio*10.4:83+speed*21.2)
+      set(motor.gain,car?.016+(braking?.011:.039)*Math.sqrt(k):mode==='bicycle'?0:(braking?.011:.024)*Math.sqrt(k))
     }
   }
 }

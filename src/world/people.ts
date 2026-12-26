@@ -3,6 +3,7 @@ import { Footing,solveLimb } from './limbs.ts'
 import { umbrella } from './umbrella.ts'
 import { sheltered } from '../game/physics.ts'
 import { conditions } from './air.ts'
+import { bicycleGrip, pedalAnkle } from './bicycle.ts'
 import { wrist } from './scooter.ts'
 import { townLight } from './lighting.ts'
 import { DetailLevel } from './detail.ts'
@@ -176,6 +177,40 @@ export class Person {
     this.root.localToWorld(wrist)
     solveLimb(arm,fore,hand,wrist,pole.transformDirection(this.root.matrixWorld))
   }
+  private seatFoot(side:number,ankle:T.Vector3){
+    const name=side===1?'Left':'Right',rig=this.rigByName
+    const thigh=rig[name+'UpLeg'],shin=rig[name+'Leg'],foot=rig[name+'Foot']
+    const orientation=foot.getWorldQuaternion(new T.Quaternion())
+    this.root.localToWorld(ankle)
+    solveLimb(thigh,shin,foot,ankle,new T.Vector3(side*.17,.03,1).transformDirection(this.root.matrixWorld))
+    foot.quaternion.copy(shin.getWorldQuaternion(new T.Quaternion()).invert().multiply(orientation))
+  }
+  pedal(crank:number,steer:number,speed:number){
+    // Move from the low scooter saddle to the higher, narrower bicycle one.
+    // The outside foot comes off a pedal for balance when stopping.
+    const rest=1-clamp(speed/.94)
+    this.body.position.y+=.215-.034*rest
+    this.body.position.z=-.067
+    this.chest.rotateX(.462)
+    this.head.rotateX(-.516)
+    for(const side of [-1,1] as const){
+      this.reach(side,bicycleGrip(side,steer),new T.Vector3(side*.73,-1,-.36))
+      const ankle=pedalAnkle(side,crank)
+      if(side===-1&&rest)ankle.lerp(new T.Vector3(-.252,.151,-.27),rest)
+      this.seatFoot(side,ankle)
+    }
+  }
+  drive(steer:number){
+    if(this.helmet)this.helmet.visible=false
+    this.chest.rotateX(-.183)
+    this.head.rotateX(.105)
+    for(const side of [-1,1] as const){
+      const a=clamp(steer*2.34,-.93,.93)+side*.29
+      this.reach(side,new T.Vector3(side*.176*Math.cos(a),1.262+side*.152*Math.sin(a),.082+side*.058*Math.sin(a)),
+        new T.Vector3(side*.75,-1,-.33))
+      this.seatFoot(side,new T.Vector3(side*.117,.584,.385))
+    }
+  }
   poseHelm(steer:number){
     this.chest.rotateX(.079)
     this.head.rotateY(-.61*steer)
@@ -236,6 +271,7 @@ export class Person {
         b.node.position.lerp(this.seated[i].p,this.riding)
       }
     }
+    this.body.position.z=0
     this.body.position.y=rest*(.0012*Math.sin(f*2.6)-.007)-weight*(.019-.011*this.fast)
     this.chest.rotateX(rest*(.025+Math.sin(f*2.33)*.014))
     this.chest.rotateZ(rest*.016*Math.sin(f*1.16))

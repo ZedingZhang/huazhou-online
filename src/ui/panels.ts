@@ -1,3 +1,5 @@
+import { vehicleNames, type VehicleKind } from '../game/driving.ts'
+import { streetName } from '../game/town.ts'
 import type { Point } from '../game/math.ts'
 import type { Progress } from '../game/progress.ts'
 import { validWeather } from '../game/weather.ts'
@@ -35,6 +37,7 @@ export class Panels {
   private lineTime=0
   private result?:{at:number,content:string}
   private round=0
+  private stopping?:VehicleKind
   time=0
   started=false
   constructor(s:Progress,p:Player,hud:Hud,canvas:HTMLCanvasElement,sound:Soundscape,life:Life) {
@@ -66,6 +69,7 @@ export class Panels {
   key(key:string){
     if(key==='Escape') {
       if(this.mode)this.close()
+      else if(this.stopping){this.stopping=undefined;this.hud.toast('继续驾驶',true)}
       else if(this.player.guiding)this.player.cancel()
       else this.action('menu')
       return
@@ -86,7 +90,7 @@ export class Panels {
       }
       return
     }
-    const command:Record<string,string>={KeyE:'interact',Enter:'interact',KeyF:'interact',Space:'jump',KeyV:'ride',KeyM:'map',KeyJ:'journal',KeyB:'bag',KeyC:'photo',KeyP:'menu',KeyG:'guide',KeyH:'wave',KeyZ:'center'}
+    const command:Record<string,string>={KeyE:'interact',Enter:'interact',KeyF:'car',KeyX:'bicycle',Space:'jump',KeyV:'ride',KeyM:'map',KeyJ:'journal',KeyB:'bag',KeyC:'photo',KeyP:'menu',KeyG:'guide',KeyH:'wave',KeyZ:'center'}
     if(command[key])this.action(command[key])
   }
   close(){
@@ -117,8 +121,10 @@ export class Panels {
   }
   private open(mode:string,title:string,content:string) {
     this.mode=mode
+    this.stopping=undefined
+    this.setSprint(false)
     this.player.stop()
-    this.player.cancel()
+    if(!this.player.driving)this.player.cancel()
     this.controls.reset()
     el('hud').hidden=true
     this.wrap.hidden=false
@@ -129,9 +135,11 @@ export class Panels {
     </section>`
   }
   private guide(target:Point){
-    if(!this.player.guide(target))this.hud.toast('暂时找不到路线，可在地图选择直接到达')
+    if(!this.player.guide(target))this.hud.toast(this.player.driving?'暂无驾车路线，请开到附近道路或下车步行':'暂时找不到路线，可在地图选择直接到达')
+    else if(this.player.driving)this.hud.toast('跟随小地图路线自行驾驶',true)
   }
   private goToObjective(auto:boolean) {
+    this.player.cancel()
     this.s.pin=null;this.s.waypoint=null
     const task=goal(this.s)
     this.selected=this.s.stage>=story.length&&!this.s.delivery?'dessert':task?.key??'dessert'
@@ -141,12 +149,45 @@ export class Panels {
       this.guide(p)
     }else this.map()
   }
+  private setSprint(active:boolean){
+    this.controls.touchSprint=active
+    const dash=el('dash')
+    dash.classList.toggle('on',active)
+    dash.setAttribute('aria-pressed',String(active))
+  }
+  private vehicle(kind:VehicleKind){
+    const p=this.player,s=this.s,label=vehicleNames[kind]
+    if(p.mounted&&p.speed>=.45){
+      this.stopping=kind
+      p.brake()
+      this.hud.toast(p.transport===kind?'正在刹车，停稳后下车':'正在刹车，停稳后换车',true)
+      return
+    }
+    this.stopping=undefined
+    const {x,z}=s.position
+    if(!p.toggleRide(kind)){
+      this.hud.toast(kind==='car'?'这里无法上车，请移到开阔路面':'请落地后再骑车',true)
+      return
+    }
+    this.setSprint(false)
+    const touch=document.body.classList.contains('touch')
+    const far=Math.hypot(s.position.x-x,s.position.z-z)>9
+    if(kind==='car')this.sound.effect('door')
+    else if(p.ride)this.sound.effect('bell')
+    const help=touch?'上推前进 · 下拉减速后倒车':'W 前进 · S 减速倒车 · 空格刹车'
+    this.hud.toast(p.mounted?(far?'已在'+streetName(s.position)+'上车 · ':'')+help:p.parked?'已停好'+label:'已下车，附近没有停车空间',true)
+    this.hud.render(this.time,true)
+    this.persist()
+  }
   private interact(){
     const s=this.s,p=this.player
     const near=nearby(s)
+    if(p.driving){this.vehicle('car');return}
+    if(!near&&p.byVehicle){this.vehicle(p.byVehicle);return}
+    if(!near&&p.ride){this.vehicle(p.rider.bicycle?'bicycle':'scooter');return}
     if(!near){this.hud.toast('靠近街坊、店铺或地标后再互动');return}
     p.cancel()
-    if(p.ride)p.toggleRide()
+    if(p.ride)p.toggleRide(p.rider.bicycle?'bicycle':'scooter')
     if(near.kind==='tree'&&!s.picked.includes(near.index)){
       this.action('pick-'+near.index)
       return
@@ -271,23 +312,22 @@ export class Panels {
       this.shopAction(verb,Number(arg));return
     }
     switch(key){
-      case 'jump': if(p.ride)p.brake();else p.jump();break
-      case 'wave':p.wave();break
-      case 'center':p.lookAt(Math.PI-s.heading);break
-      case 'sprint':this.controls.touchSprint=el('dash').classList.toggle('on');break
-      case 'ride':
-        if(p.toggleRide()){
-          if(p.ride)this.sound.effect('bell')
-          this.hud.toast(p.ride?(document.body.classList.contains('touch')?'上推前进，下拉刹停后倒车':'W 前进 · S 减速倒车 · 空格刹车'):'已停好电动车')
-        }
+      case 'jump': if(p.mounted)p.brake();else p.jump();break
+      case 'wave':
+        if(p.mounted)this.sound.effect(p.driving?'horn':'bell')
+        else p.wave()
         break
+      case 'center':p.lookAt(Math.PI-s.heading,p.driving?.237:.068);break
+      case 'sprint':this.setSprint(!this.controls.touchSprint);break
+      case 'ride':this.vehicle('scooter');break
+      case 'car':case 'bicycle':this.vehicle(key);break
       case 'close':this.close();break
       case 'map':
       case 'objective':
-        if(key==='objective'){s.pin=null;s.waypoint=null}
+        if(key==='objective'){p.cancel();s.pin=null;s.waypoint=null}
         this.selected=goal(s)?.key??'home'
         this.map(true);break
-      case 'unpin':s.pin=null;s.waypoint=null;this.close();break
+      case 'unpin':p.cancel();s.pin=null;s.waypoint=null;this.close();break
       case 'travel':{
         const target=this.hud.maps.choice
         s.pin=null;s.waypoint=null
@@ -297,6 +337,7 @@ export class Panels {
       }
       case 'pin':
       case 'go':{
+        p.cancel()
         const selection=this.hud.maps.choice
         const cancel=key==='pin'&&this.hud.maps.isPinned
         s.pin=null;s.waypoint=null
@@ -483,7 +524,7 @@ export class Panels {
         break
       case 'new-game':
         if(this.mode==='reset'){
-          if(p.ride)p.toggleRide()
+          p.resetTransport()
           Object.assign(s,fresh(),{sound:s.sound,music:s.music,quality:s.quality,weather:s.weather})
           p.actor.dress(0)
           p.lookAt(-.303)
@@ -496,6 +537,10 @@ export class Panels {
   tick(t:number,wind:number){
     const dt=Math.min(.085,t-this.time)
     this.time=t
+    if(this.stopping){
+      if(this.player.speed<.45)this.vehicle(this.stopping)
+      else this.player.brake()
+    }
     if(this.mode==='boat'){
       const c=this.controls,boat=this.player.boat
       const button=el('anchor')

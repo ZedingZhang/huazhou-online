@@ -127,7 +127,7 @@ function bake(gltf:GLTF,name:string){
     if(m.map)m.map.anisotropy=4
     const object=new T.Mesh(g,m)
     if(!vegetation)distantMesh(g)
-    object.name=chunk.axle?'axle':chunk.paint?'coating':'parts'
+    object.name=chunk.axle?'axle':chunk.glass?'glass':chunk.paint?'coating':'parts'
     object.castShadow=object.receiveShadow=true
     group.add(object)
   }
@@ -220,7 +220,7 @@ export async function preload(renderer:T.WebGLRenderer,onProgress:(fraction:numb
       await bindModel(asset,name)
       if(asset.animations.some(a=>a.name==='walk'))rigs.set(name,asset)
       else{
-        if(name==='motor-scooter')rigs.set(name,asset)
+        if(name==='motor-scooter'||name==='city-bicycle')rigs.set(name,asset)
         objects.set(name,bake(asset,name))
       }
     }else{

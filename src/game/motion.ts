@@ -1,8 +1,10 @@
 import { clamp, damp, distance, angleDiff, type Point } from './math.ts'
 import { overlap, sidestep, type Footprint } from './contact.ts'
-import { Rider, constrainBike, frontHub, rearHub, tyreRadius, wheelbase } from './riding.ts'
+import { Rider, constrainBike, cycle, frontHub, rearHub } from './riding.ts'
+import { axleGrade, carFits, doorSpace, Motorist, pickup, vehicleBody, type VehicleBody, type VehicleKind } from './driving.ts'
 import { groundHeight } from './town.ts'
 import { constrain, isClear } from './physics.ts'
+import { Directions } from './roadRoute.ts'
 import { previewRoute } from './navigation.ts'
 import type { Progress } from './progress.ts'
 
@@ -28,34 +30,91 @@ export class Motion {
   readonly rider=new Rider()
   protected lookHold=0
   traffic:readonly Footprint[]=[]
-  ride=false
+  streetUsers?:readonly Footprint[]
+  readonly directions=new Directions()
+  readonly motor=new Motorist()
+  get parked(){return this.state.parked}
+  private set parked(body:VehicleBody|undefined){this.state.parked=body}
+  private car?:VehicleBody
+  get transport(){return this.state.transport}
+  get driving(){return this.transport==='car'}
+  get ride(){return this.transport==='scooter'||this.transport==='bicycle'}
+  get mounted(){return this.transport!=='foot'}
+  get body(){return this.car??this.parked}
+  get driveState(){return this.driving?this.motor:this.rider}
+  get byVehicle(){return this.parked&&distance(this.state.position,this.parked.center)<(this.parked.kind==='car'?3.65:2.4)?this.parked.kind:undefined}
   running=false
   speed=0
-  constructor(state:Progress){this.state=state}
-  toggleRide(){
-    if(this.y>.01)return false
-    this.ride=!this.ride
-    if(this.ride)constrainBike(this.state.position,this.state.heading,this.traffic)
+  constructor(state:Progress){
+    this.state=state
+    this.rider.bicycle=state.transport==='bicycle'
+    if(this.parked&&(!carFits(this.parked,[])||overlap(state.position,.341,this.parked)))this.parked=undefined
+    if(this.driving){
+      const body=vehicleBody('car',state.position,state.heading)
+      if(carFits(body,[]))this.car=body
+      else state.transport='foot'
+    }
+  }
+  resetTransport(){
     this.stop()
+    this.cancel()
+    this.car=this.parked=undefined
+    this.state.transport='foot'
+    this.rider.bicycle=false
+  }
+  // One personal vehicle is on the street at a time. Leave it beside the
+  // player on dismount, or call it back after walking away.
+  toggleRide(kind:VehicleKind='scooter'){
+    if(this.y>.01||this.vy>0)return false
+    const s=this.state,p=s.position
+    if(s.transport===kind){
+      const parked=vehicleBody(kind,{...p},s.heading)
+      const door=doorSpace(parked,this.traffic)
+      this.resetTransport()
+      if(door){p.x=door.x;p.z=door.z;this.parked=parked}
+      return true
+    }
+    let next=this.byVehicle===kind?this.parked:undefined
+    if(kind==='car'){
+      next??=pickup(p,s.heading,this.streetUsers??this.traffic)
+      if(!next||!carFits(next,this.traffic))return false
+    }
+    this.resetTransport()
+    if(next){
+      p.x=next.center.x;p.z=next.center.z
+      s.heading=next.heading
+    }
+    s.transport=kind
+    if(kind==='car')this.car=vehicleBody('car',p,s.heading)
+    else{
+      this.rider.bicycle=kind==='bicycle'
+      constrainBike(p,s.heading,this.traffic)
+    }
+    s.yaw=Math.PI-s.heading
+    this.lookHold=this.waving=this.sightseeing=0
+    this.looking=false
     return true
   }
   jump(){
-    if(this.ride||this.y>.001)return false
+    if(this.mounted||this.y>.001)return false
     this.vy=5.46
     return true
   }
   wave(){this.waving=1.32}
   stop(){
     this.rider.stop()
+    this.motor.stop()
     this.vx=0;this.vz=0
     this.speed=0
     this.running=false
     this.wasMoving=false
   }
-  get path():readonly Point[]{return this.tour}
+  get path():readonly Point[]{return this.driving?this.directions.path:this.tour}
   get planning(){return this.destination!==undefined}
-  get guiding(){return this.planning||this.tour.length>0}
+  get guiding(){return this.directions.active||this.planning||this.tour.length>0}
   guide(to:Point){
+    if(this.driving)return this.directions.start(this.state.position,this.state.heading,to)
+    this.parked=undefined
     this.cancel()
     this.destination={...to}
     this.stuck=0
@@ -72,17 +131,15 @@ export class Motion {
     this.destination=undefined
     this.tour=path.length>1?path.slice(1):path
   }
-  cancel(){this.tour=[];this.destination=undefined}
+  cancel(){this.tour=[];this.destination=undefined;this.directions.clear()}
   brake(){
-    if(!this.ride)return
-    this.cancel()
-    this.rider.brake()
+    if(!this.mounted)return
+    if(!this.driving)this.cancel()
+    this.driveState.brake()
   }
   protected grade(){
-    const s=this.state,p=s.position,dx=Math.sin(s.heading),dz=Math.cos(s.heading)
-    const h=(d:number)=>groundHeight({x:p.x+d*dx,z:p.z+d*dz})
-    const front=h(frontHub),rear=h(rearHub)
-    return {height:(front+rear)*.5,slope:clamp((front-rear)/wheelbase,-.38,.38)}
+    const {position,heading}=this.state
+    return this.rider.bicycle?axleGrade(position,heading,cycle.front,cycle.rear):axleGrade(position,heading,frontHub,rearHub)
   }
   private drive(dt:number,turn:number,throttle:number,fast:boolean,brake:boolean){
     const s=this.state,p=s.position,r=this.rider
@@ -101,7 +158,7 @@ export class Motion {
       const metres=(p.x-x)*dx+(p.z-z)*dz
       const speed=clamp(metres/tick,Math.min(v,0),Math.max(v,0))
       r.velocity=Math.abs(speed)<Math.abs(v)*.25?0:speed
-      r.spin+=speed*tick/tyreRadius
+      r.roll(speed*tick,throttle>.05)
       travelled+=Math.hypot(p.x-x,p.z-z)
     }
     s.totalMeters+=travelled
@@ -115,8 +172,20 @@ export class Motion {
     let dx=Math.cos(az)*horizontal+Math.sin(az)*forward
     let dz=Math.sin(az)*horizontal-Math.cos(az)*forward
     let result:ReturnType<Motion['move']>=null
-    if(dx||dz||brake&&this.ride)this.cancel()
+    if(!this.driving&&this.guiding&&(dx||dz||brake&&this.ride))this.cancel()
     this.lookHold=this.looking?1.65:Math.max(0,this.lookHold-dt)
+    if(this.car){
+      s.boost=Math.max(0,s.boost-dt)
+      s.energy=clamp(s.energy+dt*12,0,100)
+      s.totalMeters+=this.motor.advance(this.car,dt,horizontal,forward,run,brake,this.rider.wetness,this.traffic)
+      this.speed=Math.abs(this.motor.velocity)
+      s.heading=this.car.heading
+      const routeEvent=this.directions.step(p,s.heading,t)
+      if(this.speed>.15&&this.lookHold<=0)s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*(1-Math.exp(-dt*5.5))
+      this.looking=false
+      return routeEvent??null
+    }
+    if(this.parked&&distance(p,this.parked.center)>42)this.parked=undefined
     if(this.planning){
       this.plan(3)
       if(!this.guiding)result='unreachable'
@@ -184,7 +253,7 @@ export class Motion {
       const [first,next]=this.tour
       const turn=next?Math.abs(angleDiff(Math.atan2(dx,dz),Math.atan2(next.x-first.x,next.z-first.z))):Math.PI
       const corner=next?9.8-6.6*clamp(turn/1.42):1.55
-      top=Math.min(9.8,this.speed+dt*5.94/(1-Math.exp(-24*dt)),Math.sqrt(corner*corner+13*Math.max(0,distance(p,first)-.8)))
+      top=Math.min(this.rider.bicycle?7.26:9.8,this.speed+dt*5.94/(1-Math.exp(-24*dt)),Math.sqrt(corner*corner+13*Math.max(0,distance(p,first)-.8)))
     }
     const v=top/Math.max(1,input)
     const rate=this.guiding?24:this.y>.03?7.5:15
@@ -203,6 +272,7 @@ export class Motion {
       p.x+=this.vx*dt/steps
       p.z+=this.vz*dt/steps
       const radius=this.ride?.54:.341
+      if(this.parked)overlap(p,radius,this.parked,true)
       for(const car of this.traffic)overlap(p,radius,car,true)
       constrain(p,radius)
     }
@@ -211,7 +281,7 @@ export class Motion {
     s.totalMeters+=delta
     if(this.ride){
       this.rider.follow(this.speed,angleDiff(beforeHeading,s.heading)/Math.max(.001,dt),dt)
-      this.rider.spin+=delta/tyreRadius
+      this.rider.roll(delta,true)
     }
     if(this.tour.length) {
       this.stuck=this.speed<.48?this.stuck+dt:0

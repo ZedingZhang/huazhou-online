@@ -83,7 +83,6 @@ kbd{font:600 11px/1.52 system-ui;background:#ffffff17;letter-spacing:.02em;min-w
 #touch-keys .on{color:#ffda9e;border-color:#ffda9e}
 #touch-keys button:last-child{width:60px;height:60px}
 .touch #map-button{bottom:calc(var(--bottom) + 146px);width:134px}
-.touch #ride-status{bottom:calc(var(--bottom) + 75px)}
 @media(max-width:900px){#keys{gap:11px}#keys>span:nth-child(2),#keys>span:nth-child(4){display:none}#day,.time i{display:none}.top-left{max-width:51vw}}
 @media(max-width:680px),(max-height:485px){
   :root{--pad:13px}
@@ -105,3 +104,40 @@ kbd{font:600 11px/1.52 system-ui;background:#ffffff17;letter-spacing:.02em;min-w
   #map-button{width:130px}
 }
 @media(max-width:395px){.time{display:none}.top-left{max-width:calc(100% - 181px)}#quest em{display:none}#touch-keys{gap:6px}#touch-keys button{width:41px;height:41px}#touch-keys button:last-child{width:52px;height:52px}}
+#transport{display:none}
+#ride-status{font-variant-numeric:tabular-nums;padding:5px 12px 5px 6px}
+#ride-icon{color:#ecefeb}
+#rear-view{font-size:12px;width:42px;touch-action:none}
+#rear-view,#vehicle-sound{display:grid;place-items:center;color:var(--gold);min-width:33px;height:33px;border-right:1px solid var(--frame);margin-right:2px;padding-right:5px}
+#vehicle-sound:active,#rear-view:active,#rear-view[aria-pressed=true]{color:white;background:#ffffff18}
+#gear{font-weight:600;min-width:1em;text-align:center}
+.touch #transport{display:flex;gap:5px;position:absolute;bottom:var(--bottom);right:var(--pad)}
+.touch #transport button{display:grid;justify-items:center;gap:2px;color:white;background:var(--bg);border:1px solid var(--frame);border-radius:8px;width:51px;padding:6px 1px;backdrop-filter:blur(7px)}
+.touch #transport b{font-size:11px;font-weight:500}
+.touch #transport [aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+.touch #touch-keys{bottom:calc(var(--bottom) + 63px)}
+.touch #ride-status{bottom:calc(var(--bottom) + 136px)}
+.touch #jump-key{touch-action:none}
+@media(min-width:681px) and (max-width:1060px){#keys{gap:11px}#keys>span:nth-child(2){display:none}}
+@media(min-width:681px) and (max-width:755px){#keys>span:nth-child(3){display:none}}
+@media(max-width:680px),(max-height:530px){
+  .touch #under{bottom:calc(var(--bottom) + 192px)}
+  .touch #ride-icon{display:none}
+  .touch #ride-status{gap:4px}
+}
+@media(max-height:530px){
+  .touch #under{bottom:calc(var(--bottom) + 7px)}
+  .touch #transport button{padding:3px 1px}
+  .touch #touch-keys{bottom:calc(var(--bottom) + 54px)}
+  .touch #ride-status{bottom:calc(var(--bottom) + 119px)}
+  .touch #map-button{width:94px}
+}
+@media(max-width:680px) and (min-height:531px){
+  .touch #under{bottom:auto;top:calc(var(--top) + 112px)}
+  .touch #toast{top:calc(max(env(safe-area-inset-top),var(--pad)) + 166px)}
+}
+@media(max-width:440px){
+  body:not(.touch) #keys{gap:6px;padding:6px 8px}
+  body:not(.touch) #map-button{bottom:calc(var(--bottom) + 50px)}
+}
+@media(max-width:345px){.touch #transport button{width:43px}.touch #stick{width:94px;height:94px;left:var(--pad)}}

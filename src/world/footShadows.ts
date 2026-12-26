@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp } from '../game/math.ts'
 import { treadAt } from '../game/sites.ts'
-import { frontHub, rearHub } from '../game/riding.ts'
+import { cycle, frontHub, rearHub } from '../game/riding.ts'
 import type { Player } from '../game/player.ts'
 import type { Person } from './people.ts'
 
@@ -16,7 +16,7 @@ export class FootShadows {
   private ankle=new T.Vector3()
   constructor(actors:Person[],reserve=0){
     this.actors=actors
-    const capacity=3*(actors.length+1+reserve)
+    const capacity=3*(actors.length+2+reserve)
     const geo=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
     this.strength=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage)
     geo.setAttribute('strength',this.strength)
@@ -58,20 +58,21 @@ export class FootShadows {
     this.mesh.setMatrixAt(i,a.matrix)
     this.strength.setX(i,opacity)
   }
-  private person(a:Person,eye:T.Vector3,q:number,ride=false){
+  private bike(root:T.Object3D,bicycle:boolean){
+    const {position:p,rotation:r}=root,floor=p.y-.008
+    this.add(p.x,floor,p.z,r.y,1.28,2.76,.54,r.x)
+    for(const dz of bicycle?[cycle.front,cycle.rear]:[frontHub,rearHub]){
+      const offset=dz*Math.cos(r.x)
+      this.add(p.x+Math.sin(r.y)*offset,floor-dz*Math.sin(r.x),p.z+Math.cos(r.y)*offset,r.y,.39,.685,.819,r.x)
+    }
+  }
+  private person(a:Person,eye:T.Vector3,q:number,ride=false,bicycle=false){
     if(!a.root.visible)return
     const {position:p,rotation:r}=a.root
     const dist=eye.distanceTo(p)
     if(dist>58)return
     const floor=p.y-.008-a.lift
-    if(ride){
-      this.add(p.x,floor,p.z,r.y,1.28,2.76,.54,r.x)
-      for(const dz of [frontHub,rearHub]){
-        const offset=dz*Math.cos(r.x)
-        this.add(p.x+Math.sin(r.y)*offset,floor-dz*Math.sin(r.x),p.z+Math.cos(r.y)*offset,r.y,.39,.685,.819,r.x)
-      }
-      return
-    }
+    if(ride)return this.bike(a.root,bicycle)
     const tread=treadAt(p)
     const spread=1+.39*a.lift
     this.add(p.x,tread??floor,p.z,r.y,1.51*spread,1.328*spread,
@@ -94,7 +95,9 @@ export class FootShadows {
   update(player:Player,q:number){
     this.mesh.count=0
     const eye=player.camera.position
-    if(player.view!=='boat')this.person(player.actor,eye,q,player.ride)
+    if(player.view!=='boat'&&!player.driving)this.person(player.actor,eye,q,player.ride,player.transport==='bicycle')
+    const parked=player.parkedBike
+    if(parked?.visible)this.bike(parked,player.parked?.kind==='bicycle')
     for(const a of this.actors)this.person(a,eye,q)
     this.mesh.visible=this.mesh.count>0
     if(!this.mesh.visible)return

@@ -1,4 +1,5 @@
 import { validWeather, type WeatherMode } from './weather.ts'
+import { vehicleBody, type Transport, type VehicleBody } from './driving.ts'
 import { currentShop } from './interiors.ts'
 import { clamp, distance, type Point } from './math.ts'
 import { allPlaces, bounds, cats, home, places, stamps, trees, streetName, type Place } from './town.ts'
@@ -45,6 +46,8 @@ export type Progress = {
   pin:Place|null
   waypoint?:Point|null
   position:Point
+  transport:Transport
+  parked?:VehicleBody
   heading:number
   yaw:number
   music:boolean
@@ -59,7 +62,7 @@ export function fresh():Progress{
   return {
     day:1,minutes:510,coins:26,energy:100,boost:0,fruit:0,caught:[0,0,0,0,0],
     visited:[],cats:[],picked:[],stage:0,orders:0,recipe:0,delivery:null,owned:[0],outfit:0,pin:null,waypoint:null,
-    position:{...home},heading:Math.PI+.303,yaw:-.303,music:true,sound:true,weather:'auto',quality:'auto',photos:[],totalMeters:0,bonus:false,
+    position:{...home},transport:'foot',heading:Math.PI+.303,yaw:-.303,music:true,sound:true,weather:'auto',quality:'auto',photos:[],totalMeters:0,bonus:false,
   }
 }
 
@@ -80,6 +83,13 @@ function decodeState(raw:string|null,partial=false){
     const numbers=[s.minutes,s.heading,s.yaw,s.energy,s.boost,s.position.x,s.position.z,s.totalMeters]
     if(!numbers.every(Number.isFinite)||s.minutes<0||s.minutes>=1440)return undefined
     if(s.position.x<bounds.west||s.position.x>bounds.east||s.position.z<bounds.north||s.position.z>bounds.south)s.position={...home}
+    if(!['bicycle','scooter','car'].includes(s.transport))s.transport='foot'
+    const car=s.parked
+    if(car&&s.transport==='foot'&&['bicycle','scooter','car'].includes(car.kind)&&
+      Number.isFinite(car.heading)&&Number.isFinite(car.center?.x)&&Number.isFinite(car.center?.z)&&
+      distance(s.position,car.center)<=42){
+      s.parked=vehicleBody(car.kind,{x:car.center.x,z:car.center.z},car.heading)
+    }else delete s.parked
     if(!allPlaces.includes(s.pin as Place))s.pin=null
     const dest=s.waypoint
     if(dest&&(!Number.isFinite(dest.x)||!Number.isFinite(dest.z)||dest.x<bounds.west||dest.x>bounds.east||dest.z<bounds.north||dest.z>bounds.south))s.waypoint=null
@@ -137,7 +147,7 @@ export function load(){
     const raw=localStorage.getItem(slot)
     if(!raw){
       const old=readState(localStorage.getItem('hz-walk-v1'))
-      return {...old,position:{...home},heading:Math.PI+.303,yaw:-.303,pin:null,waypoint:null}
+      return {...old,position:{...home},transport:'foot' as const,heading:Math.PI+.303,yaw:-.303,pin:null,waypoint:null}
     }
     const base=decodeState(raw)
     if(!base)return fresh()

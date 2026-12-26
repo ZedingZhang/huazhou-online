@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { conditions } from './air.ts'
-import { crowds, crossingLimit, overlap, type Footprint, type Pedestrian } from '../game/contact.ts'
+import { clearance, crowds, crossingLimit, overlap, type Footprint, type Pedestrian } from '../game/contact.ts'
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
 import { bridgeHeight } from '../game/bridges.ts'
@@ -68,7 +68,10 @@ const models=['motor-scooter','family-sedan','city-bus','motor-scooter','deliver
   'motor-scooter','family-sedan','delivery-van','family-sedan','family-sedan','motor-scooter','family-sedan']
 const tint=[0x655650,0xd8dbdb,0xb2b7bd,0x8badaf,0x8b3429,0x3c4952,0xbbb7af,0xc6c6c7,0xf0efec,0x576169,0x243443,0x892f32,0x838480,0x889199]
 const axles=new WeakMap<T.BufferGeometry,{centre:T.Vector3,geometry:T.BufferGeometry}>()
-function build(world:World,id:string,i:number):Vehicle{
+export function personalSedan(world:World){
+  return build(world,'family-sedan',1,0x537887)
+}
+function build(world:World,id:string,i:number,personalCoat?:number):Vehicle{
   const bus=id==='city-bus',van=id==='delivery-van',bike=id==='motor-scooter'
   const width=bike?.72:bus?2.55:van?2.04:1.84,long=bike?1.859:bus?12:van?5.95:4.85
   const rider=bike?new Person(0,1,(i+2)%3+1,0,[2,1,5,0][i%4]):undefined
@@ -108,7 +111,7 @@ function build(world:World,id:string,i:number):Vehicle{
     // Moving and parked sedans share the neutralised, textured panels.
     // Removing the map would expose the colour correction on its own.
     if(van)child.material.color.setHex(i%2===1?0x737e87:0xadada9)
-    else if(!bus)child.material.color.setHex(tint[i])
+    else if(!bus)child.material.color.setHex(personalCoat??tint[i])
   }
   const face=bus?.813:van?.926:.759
   const headlamp=bike?new T.Vector3(0,1.101,.376):
@@ -124,7 +127,7 @@ function build(world:World,id:string,i:number):Vehicle{
     if(bike)b.box(0,tailY,tailZ,.122,.052,.025,0xffffff)
     else for(const s of [-1,1])b.box((bus?1.181:van?.925:.695)*s,tailY,tailZ,
       van?.102:bus?.121:.291,van?.514:bus?.341:.071,.037,0xffffff)
-    if(!bus&&!van&&!bike)b.box(0,1.163,-1.759,.281,.025,.039,0xffffff)
+    if(!bus&&!van&&!bike&&personalCoat===undefined)b.box(0,1.163,-1.759,.281,.025,.039,0xffffff)
   },new T.MeshBasicMaterial({color:0xff2310}))
   const indicators=bike?undefined:part(car,0,0,0,b=>{
     b.box(0,face-.054,bus?5.981:van?2.884:2.308,.097,.054,.066,0xff9d16)
@@ -151,6 +154,8 @@ function build(world:World,id:string,i:number):Vehicle{
 
 export class Traffic {
   readonly nearby:Footprint[]=[]
+  readonly streetUsers:Footprint[]=[]
+  playerBody?:Footprint
   private traffic:Vehicle[]
   get fleet():readonly Vehicle[]{return this.traffic}
   private lights:TrafficLights
@@ -160,7 +165,7 @@ export class Traffic {
     this.traffic=models.map((id,i)=>build(world,id,i))
   }
   occupies(p:Point,r:number){
-    return this.traffic.some(c=>c.drive&&overlap(p,r,c))
+    return !!this.playerBody&&overlap(p,r,this.playerBody)||this.traffic.some(c=>c.drive&&overlap(p,r,c))
   }
   populate(p:Point,initial:boolean,q:number,walkers:Pedestrian[]){
     const choices=startsAround(p,initial),rnd=this.rnd
@@ -176,6 +181,7 @@ export class Traffic {
         if(!isClear(s,c.width*.557)||distance(p,s)<(initial?13:63))continue
         if(this.traffic.some(u=>u.drive&&distance(s,u.car.position)<(u.long+c.long)*.5+6.4))continue
         const start={width:c.width,long:c.long,center:s,heading:s.a}
+        if(this.playerBody&&clearance(this.playerBody,start)<3)continue
         if(!initial&&walkers.some(w=>overlap(w.center,.656,start)))continue
         c.drive=d
         c.target=c.rider?rnd(5.88,7.66):d.lane.rank===3?rnd(8.9,12.75):rnd(5.65,7.49)
@@ -188,8 +194,12 @@ export class Traffic {
     }
   }
   update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number,riding:boolean,walkers:Pedestrian[]){
-    this.nearby.length=0
-    for(const w of walkers)if(distance(p,w.center)<7)this.nearby.push(w)
+    const player=this.playerBody
+    this.nearby.length=this.streetUsers.length=0
+    for(const w of walkers){
+      this.streetUsers.push(w)
+      if(distance(p,w.center)<7)this.nearby.push(w)
+    }
     const safety=riding?.956:.408
     this.lights.update(t)
     for(const [i,c] of this.traffic.entries()){
@@ -209,6 +219,11 @@ export class Traffic {
       }
       brake(p,safety,safety,0)
       let near=range<c.long*.5+3
+      if(player){
+        const along=Math.abs(Math.cos(from.a-player.heading)),cross=Math.abs(Math.sin(from.a-player.heading))
+        brake(player.center,(player.width*along+player.long*cross)*.5,(player.long*along+player.width*cross)*.5,0)
+        if(distance(from,player.center)<c.long*.5+player.long*.5+2.8)near=true
+      }
       for(const w of walkers){
         target=Math.min(target,crossingLimit(c,c.speed,w,conditions.value.z))
         if(!near&&distance(from,w.center)<c.long*.5+2.14)near=true
@@ -230,11 +245,13 @@ export class Traffic {
       let turn=angleDiff(yaw,pos.a)*clamp(17.4*dt)
       if(old){
         const candidate={center:pos,heading:yaw+turn,width:c.width,long:c.long}
-        if(crowds(p,safety,c,candidate)||walkers.some(w=>crowds(w.center,.316,c,candidate))){
+        const encroaches=player&&clearance(candidate,player)<.09&&clearance(candidate,player)<clearance(c,player)
+        if(encroaches||crowds(p,safety,c,candidate)||walkers.some(w=>crowds(w.center,.316,c,candidate))){
           c.drive=old;c.speed=0;pos=from;turn=0
         }
       }
-      if(range<10)this.nearby.push(c)
+      this.streetUsers.push(c)
+      if(range<c.long*.5+7)this.nearby.push(c)
       c.heading=a.rotation.y+=turn
       s.rotation.y=c.heading
       const metres=distance(from,pos),rate=turn/Math.max(.001,dt)
