@@ -2,7 +2,7 @@ import railway from '../assets/train.mp3'
 import town from '../assets/city.mp3'
 import { distanceToBank, nearestRoad, inside, parks } from '../geo/city.ts'
 import { sheltered } from './physics.ts'
-import type { Transport } from './driving.ts'
+import { speedRatio, type Transport } from './driving.ts'
 import type { Launch } from './boating.ts'
 import type { Weather } from './weather.ts'
 import { clamp, damp } from './math.ts'
@@ -168,14 +168,14 @@ function streetSounds(ctx:AudioContext){
       master.gain.setTargetAtTime(on?1:0,ctx.currentTime,.019)
     },
     mix(intensity:number,indoors:boolean,speed:number,wet:number,braking:boolean,afloat:boolean,mode:Transport){
-      const now=ctx.currentTime,k=clamp(speed/13.5)
+      const now=ctx.currentTime,k=speedRatio(mode,speed)
       const set=(p:AudioParam,value:number)=>p.setTargetAtTime(value,now,.094)
       set(rain.filter.frequency,indoors?761:5340)
       set(rain.gain,intensity*(indoors?.115:.248))
       set(tyre.filter.frequency,afloat?660+800*k:391+k*613+wet*1097)
       set(tyre.gain,(afloat?.329:.126+wet*.129+(braking?.107:0))*Math.sqrt(k))
       const car=mode==='car'
-      const ratio=speed<6?1:speed<11?.654:speed<17?.472:.356
+      const ratio=speed<6?1:speed<11?.654:speed<17?.472:speed<24?.356:speed<31?.285:.234
       set(hum.frequency,afloat?48+speed*7.5:car?41+speed*ratio*10.4:83+speed*21.2)
       set(motor.gain,car?.016+(braking?.011:.039)*Math.sqrt(k):mode==='bicycle'?0:(braking?.011:.024)*Math.sqrt(k))
     }

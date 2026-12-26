@@ -9,6 +9,17 @@ export type VehicleKind=Exclude<Transport,'foot'>
 export type VehicleBody=Footprint&{kind:VehicleKind}
 export const vehicleNames={bicycle:'自行车',scooter:'电动车',car:'轿车'}
 
+// Manual road speeds in km/h. All simulation velocities are in m/s.
+export const roadSpeeds={
+  scooter:{normal:45,boost:60},
+  car:{normal:100,boost:130},
+} as const
+
+export function speedRatio(mode:Transport,speed:number){
+  const top=mode==='car'||mode==='scooter'?roadSpeeds[mode].boost/3.6:13.5
+  return clamp(speed/top)
+}
+
 // Wheel and bumper positions in the sedan's model frame, in metres.
 export const sedan={front:1.475,rear:-1.355,track:1.59,radius:.334,width:1.87,long:4.91}
 const wheelbase=sedan.front-sedan.rear
@@ -125,7 +136,9 @@ export class Motorist{
     const p=car.center,grade=axleGrade(p,car.heading,sedan.front,sedan.rear).slope
     const grip=1-.255*clamp(wet)
     const offRoad=nearestRoad(p,false,1,3).distance>1.4
-    const n=Math.max(1,Math.ceil(dt*120)),step=dt/n
+    const limit=offRoad?5.58:(fast?roadSpeeds.car.boost:roadSpeeds.car.normal)/3.6
+    // Keep bumper motion close to 18 cm per collision test at high speeds.
+    const n=Math.max(1,Math.ceil(dt*Math.max(120,Math.abs(this.velocity)/.18))),step=dt/n
     const next={...car,center:{...p}}
     const lock=clamp(-turn,-1,1),pedal=clamp(input,-1,1)
     let travel=0
@@ -136,13 +149,13 @@ export class Motorist{
       else if(old>.02)this.delay=.29
       else this.delay=Math.max(0,this.delay-step)
       this.reversing=!stop&&pedal<-.06&&this.delay===0
-      const limit=offRoad?5.58:fast?22.22:13.89
-      const cruise=limit-Math.max(0,limit-6.81)*lock*lock
-      const target=stop?0:this.reversing?pedal*4.2:Math.max(0,pedal)*cruise
-      const opposing=old*target<0||this.delay>0
-      const slowing=opposing||Math.abs(target)<Math.abs(old)-.12
-      const brakeOn=stop||opposing||slowing&&Math.abs(pedal)>.12
-      const force=brakeOn?9.28:slowing||!pedal?2.37:this.reversing?2.68:(fast?5.31:4.15)/(1+Math.abs(old)*.045)
+      // Steering is limited by lateral grip below. It must never apply
+      // the brakes or lower the throttle target on its own.
+      const target=stop?0:this.reversing?pedal*4.2:Math.max(0,pedal)*limit
+      const brakeOn=stop||old*target<0||this.delay>0
+      const coast=Math.abs(target)<Math.abs(old)
+      const drag=offRoad?4.5:2.37
+      const force=brakeOn?9.28:coast?drag:this.reversing?2.68:(fast?5.85:4.65)/(1+Math.abs(old)*.033)
       const change=Math.max(.42,force*grip-clamp(9.81*grade,-2.4,2.4)*Math.sign(target-old))
       const speed=this.velocity=old+clamp(target-old,-change*step,change*step)
       const maxAngle=Math.min(.657,Math.atan(7.36*grip*wheelbase/(speed*speed+.001)))

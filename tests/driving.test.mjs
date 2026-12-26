@@ -3,12 +3,13 @@ import assert from 'node:assert/strict'
 import { layout } from '../src/game/layout.ts'
 import { fresh, readState } from '../src/game/progress.ts'
 import { Motion } from '../src/game/motion.ts'
+import { stickThrottle } from '../src/game/controls.ts'
 import { distance } from '../src/game/math.ts'
 import { carFits, doorSpace, pickup, sedan, vehicleBody } from '../src/game/driving.ts'
 import { cycle } from '../src/game/riding.ts'
 import { clearance, overlap } from '../src/game/contact.ts'
 import { roomFor, isClear, wall } from '../src/game/physics.ts'
-import { local, nearestRoad, streets } from '../src/geo/city.ts'
+import { local, nearestRoad, roadLanes, streets } from '../src/geo/city.ts'
 import { approach, home, places } from '../src/game/town.ts'
 import { viewpoints } from '../src/game/viewpoints.ts'
 import { previewDrive, Directions } from '../src/game/roadRoute.ts'
@@ -16,8 +17,8 @@ import { alongRail, RailTrip } from '../src/game/rail.ts'
 
 layout()
 const roadRoute=(p,heading,goal)=>previewDrive(p,heading,goal,Infinity)
-function start(kind='car',fps=60){
-  const s=fresh(),player=new Motion(s)
+function start(kind='car',fps=60,s=fresh()){
+  const player=new Motion(s)
   assert.ok(player.toggleRide(kind))
   let t=0
   function go(seconds,turn=0,gas=1,fast=false,brake=false){
@@ -28,6 +29,81 @@ function start(kind='car',fps=60){
   }
   return {s,player,go}
 }
+
+// Use the long straight on Beijing West Road so a measured reduction
+// in speed cannot be attributed to a bend, hitting a wall or leaving town.
+function straight(kind,fps){
+  const lane=roadLanes.find(l=>l.road[0]===587694057&&l.q<1e-6)
+  const s=fresh()
+  s.heading=Math.atan2(lane.dx,lane.dz)
+  s.yaw=Math.PI-s.heading
+  s.position=local(lane,s.heading,0,35)
+  return start(kind,fps,s)
+}
+
+test('both motor vehicles reach road speed without Shift and retain speed through a lane change',()=>{
+  for(const [kind,normal,boost] of [['scooter',45,60],['car',100,130]]){
+    for(const fps of [12,60,144])for(const fast of [false,true]){
+      const {player,s,go}=straight(kind,fps)
+      const top=fast?boost:normal
+      go(12,0,1,fast)
+      assert.ok(Math.abs(player.speed*3.6-top)<.01)
+      const origin={...s.position},heading=s.heading
+      go(1,0,1,fast)
+      assert.ok(Math.abs(distance(origin,s.position)*3.6-top)<.01)
+      for(const turn of [1,-1]){
+        go(.5,turn,1,fast)
+        assert.ok(player.driveState.steer*turn<0)
+        if(turn>0)assert.ok(s.heading<heading-.04)
+        assert.ok(Math.abs(player.speed*3.6-top)<.01)
+        assert.equal(player.driveState.braking,false)
+      }
+      assert.ok(nearestRoad(s.position,false,1,3).distance<0)
+    }
+  }
+})
+
+test('a diagonal thumbstick maintains throttle and releasing boost coasts without brake lights',()=>{
+  assert.equal(stickThrottle(0,0),0)
+  assert.equal(stickThrottle(1,0),0)
+  assert.equal(stickThrottle(0,.41),.41)
+  assert.ok(Math.abs(stickThrottle(-.3,.4)-.5)<1e-6)
+  assert.ok(Math.abs(stickThrottle(.6,-.8)+1)<1e-6)
+  const axis=Math.SQRT1_2,gas=stickThrottle(axis,axis)
+  assert.ok(Math.abs(gas-1)<1e-6)
+  for(const kind of ['car','scooter']){
+    const {player,go}=straight(kind,60)
+    go(12,0,1,true)
+    const top=player.speed
+    go(.5,axis,gas,true)
+    assert.ok(Math.abs(player.speed-top)<.001)
+    assert.equal(player.driveState.braking,false)
+    go(.25,-axis,gas,false)
+    assert.ok(player.speed<top&&player.speed>top-1.3)
+    assert.equal(player.driveState.braking,false)
+    go(.25,0,1,false,true)
+    assert.equal(player.driveState.braking,true)
+    assert.ok(player.speed<top-2)
+  }
+})
+
+test('top-speed braking stays consistent at low frame rates in the dry and on wet pavement',()=>{
+  for(const kind of ['scooter','car'])for(const fps of [12,60,144]){
+    const distances=[0,1].map(wet=>{
+      const {player,s,go}=straight(kind,fps)
+      go(12,0,1,true)
+      const start=s.totalMeters,speed=player.speed
+      player.rider.wetness=wet
+      go(6,0,1,true,true)
+      assert.equal(player.speed,0)
+      const d=s.totalMeters-start
+      const decel=kind==='car'?9.28*(1-wet*.255):8.76*(1-wet*.186)
+      assert.ok(Math.abs(d-speed**2/(2*decel))<.1)
+      return d
+    })
+    assert.ok(distances[1]>distances[0]*1.2)
+  }
+})
 
 test('a personal vehicle can be parked, walked around, saved and boarded again',()=>{
   for(const kind of ['car','scooter','bicycle']){
@@ -291,4 +367,17 @@ test('a thin wall stops a moving car at the bumper, not at the player origin',()
   assert.ok(Math.abs(s.totalMeters-(17-.02-sedan.long*.5))<.12)
   go(1,0,-1)
   assert.ok(player.motor.velocity<0&&s.totalMeters>15)
+})
+
+test('a sedan at 130 km/h cannot skip a thin obstacle on a 12 fps frame',()=>{
+  const {player,s,go}=straight('car',12)
+  go(12,0,1,true)
+  assert.ok(Math.abs(player.speed*3.6-130)<.01)
+  const origin={...s.position},barrier=local(origin,s.heading,0,18)
+  wall(barrier.x,barrier.z,6,.04,2,'wall',s.heading)
+  go(1,0,1,true)
+  assert.equal(player.speed,0)
+  assert.ok(roomFor(player.body))
+  const gap=18-distance(origin,s.position)-sedan.long*.5-.02
+  assert.ok(gap>=0&&gap<.2)
 })

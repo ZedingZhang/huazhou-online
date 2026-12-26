@@ -41,11 +41,12 @@ test('scooter steering, lean and travel are consistent across frame rates',()=>{
 test('braking overrides throttle and guidance, S pauses before engaging reverse',()=>{
   for(const fps of [12,60,240]){
     const {actor,p,move}=fixture(fps)
-    move(3,0,1,true)
-    const start=p.z
+    move(4,0,1,true)
+    const start=p.z,v=actor.speed
+    assert.ok(Math.abs(v*3.6-60)<.01)
     move(2,0,1,true,true)
     assert.equal(actor.speed,0)
-    assert.ok(Math.abs(start-p.z-13.5**2/17.52)<.1)
+    assert.ok(Math.abs(start-p.z-v**2/(2*8.76))<.1)
     move(1,0,1)
     move(.5,0,-1)
     assert.equal(actor.speed,0)

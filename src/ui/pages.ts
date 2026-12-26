@@ -1,3 +1,4 @@
+import { roadSpeeds } from '../game/driving.ts'
 import { weatherNames } from '../game/weather.ts'
 import { icon, coin, diamond, button } from './icons.ts'
 import { fishArt, ingredient } from './illustrations.ts'
@@ -131,6 +132,7 @@ export function helpPage(){
   const lines=[['WASD / 方向键','移动'],['拖动 / 滚轮','转动视角 / 缩放'],['Q、R / Z','左右转动 / 镜头回正'],['Shift / 空格','奔跑或加速 / 跳跃或刹车'],['X / V / F','自行车 / 电动车 / 轿车'],['W / S、A / D','前进 / 减速倒车、左右转向'],['H / 按住 L','挥手、按铃或鸣笛 / 后视'],['E / 回车','互动 / 确定'],['M / G','地图 / 带路或驾车导航'],['J / B','旅行手账 / 背包'],['C / Esc','拍照 / 返回或菜单']]
   return `<div class="instructions">${lines.map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
   <p class="notes">选车后再按同一个键会停稳下车。F 在附近道路上找车位。靠近停车处可重新上车，走出 42 米会自动收车。手机点右下角选车，摇杆上推前进，下拉减速倒车，左右转向，拖动空白处转动镜头。</p>
+  <p class="notes">在道路上按住 W，电动车最高 ${roadSpeeds.scooter.normal} 公里/小时，轿车最高 ${roadSpeeds.car.normal} 公里/小时。按住 Shift 或在手机上点加速键，最高分别为 ${roadSpeeds.scooter.boost} 和 ${roadSpeeds.car.boost} 公里/小时。转向时可持续给油，急弯前用 S 或空格减速。</p>
   <p class="notes">点地图选目的地。步行和骑车时按 G 自动带路，手动移动可停止。开车时按 G 导航，沿小地图路线自己驾驶。按 G 或 Esc 结束导航。菜单可以切换天气，自动模式下天气会随游戏时间变化。</p>
   <p class="notes">拍照和航拍时，点右上角的时钟或按 T 切换取景时段。可预览晨光、正午、日落、蓝调和夜景，游戏时间保持不变。</p>
   <p class="notes">在地图上选好地点，点「航拍」从上空查看。用 WASD 或摇杆平移，按住 Shift 加速，拖动环绕，滚轮升降。点「回到选点」复位，空格拍照，Esc 回到人物身边。</p>

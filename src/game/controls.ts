@@ -1,5 +1,12 @@
 import { clamp } from './math.ts'
 
+// A circular stick loses forward travel when tilted. Map the arc from
+// twelve o'clock to either diagonal to the same throttle at a given radius.
+export function stickThrottle(x:number,y:number){
+  const edge=Math.max(Math.abs(x),Math.abs(y))
+  return edge?y*Math.min(1,Math.hypot(x,y))/edge:0
+}
+
 export class Controls {
   keys = new Set<string>()
   touchSprint=false
@@ -96,6 +103,7 @@ export class Controls {
     stick.addEventListener('pointermove',move)
   }
   get forward(){return this.stickY+Number(this.keys.has('KeyW')||this.keys.has('ArrowUp'))-Number(this.keys.has('KeyS')||this.keys.has('ArrowDown'))}
+  get throttle(){return this.forward-this.stickY+stickThrottle(this.stickX,this.stickY)}
   get horizontal(){return this.stickX+Number(this.keys.has('KeyD')||this.keys.has('ArrowRight'))-Number(this.keys.has('KeyA')||this.keys.has('ArrowLeft'))}
   get sprint(){return this.keys.has('ShiftLeft')||this.keys.has('ShiftRight')||this.touchSprint}
   get brake(){return this.brakeId!==-1||this.keys.has('Space')}

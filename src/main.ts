@@ -144,7 +144,8 @@ async function start(){
     if(panels.started&&(!panels.paused||boating))passTime(s,dt*.76)
     if(!panels.paused){
       if(controls.spin)player.rotate(controls.spin*dt*2.22,0)
-      const event=player.move(dt,t,controls.horizontal,controls.forward,controls.sprint,controls.brake)
+      const forward=player.driving||player.transport==='scooter'?controls.throttle:controls.forward
+      const event=player.move(dt,t,controls.horizontal,forward,controls.sprint,controls.brake)
       if(!player.mounted)life.train.trip.keepClear(s.position)
       if(event==='step'||event==='land'){step=event;sound.effect(event)}
       if(event==='unreachable')hud.toast(player.driving?'暂无驾车路线，请开到附近道路或下车步行':'暂时找不到路线，可在地图选择直接到达')

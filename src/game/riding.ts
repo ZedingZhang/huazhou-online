@@ -1,5 +1,6 @@
 import { clamp, damp, type Point } from './math.ts'
 import { overlap, type Footprint } from './contact.ts'
+import { roadSpeeds } from './driving.ts'
 import { constrain } from './physics.ts'
 
 // Metres in the local frame of the scooter, measured at the wheel hubs.
@@ -51,11 +52,12 @@ export class Rider {
     const backing=throttle<-.1&&this.reverseDelay===0
     const pedal=backing?clamp(throttle,-1,0):clamp(throttle)
     const lock=clamp(-turn,-1,1)
-    const straight=this.bicycle?(fast?8.32:5.45):(fast?13.5:8.65)
-    const limit=straight-(straight-(this.bicycle?3.57:5.65))*lock*lock
+    const cycleLimit=fast?8.32:5.45
+    const limit=this.bicycle?cycleLimit-(cycleLimit-3.57)*lock*lock:
+      (fast?roadSpeeds.scooter.boost:roadSpeeds.scooter.normal)/3.6
     const target=brake?0:pedal*(backing?(this.bicycle?1.18:2.24):limit)
     const slowing=this.velocity*target<0||Math.abs(target)<Math.abs(this.velocity)-.1
-    this.braking=brake||this.reverseDelay>0||slowing&&Math.abs(pedal)>.1
+    this.braking=brake||this.reverseDelay>0||this.velocity*target<0||this.bicycle&&slowing&&Math.abs(pedal)>.1
     const accel=this.bicycle?(this.braking?5.93:slowing||!pedal?1.63:backing?1.68:fast?3.21:2.46):
       this.braking?8.76:slowing||!pedal?4.65:backing?2.25:fast?4.96:3.83
     const grip=1-clamp(this.wetness)*.186

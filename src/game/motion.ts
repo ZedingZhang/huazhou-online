@@ -144,7 +144,7 @@ export class Motion {
   private drive(dt:number,turn:number,throttle:number,fast:boolean,brake:boolean){
     const s=this.state,p=s.position,r=this.rider
     this.vx=this.vz=0
-    const steps=Math.max(1,Math.ceil(dt*90)),tick=dt/steps
+    const steps=Math.max(1,Math.ceil(dt*Math.max(90,Math.abs(r.velocity)/.15))),tick=dt/steps
     const grade=this.grade()
     let travelled=0
     for(let i=0;i<steps;i++){

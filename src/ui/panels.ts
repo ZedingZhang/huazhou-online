@@ -174,7 +174,7 @@ export class Panels {
     const far=Math.hypot(s.position.x-x,s.position.z-z)>9
     if(kind==='car')this.sound.effect('door')
     else if(p.ride)this.sound.effect('bell')
-    const help=touch?'上推前进 · 下拉减速后倒车':'W 前进 · S 减速倒车 · 空格刹车'
+    const help=touch?'上推前进 · 下拉减速倒车 · 点仪表键加速':'W 前进 · S 减速倒车 · Shift 加速 · 空格刹车'
     this.hud.toast(p.mounted?(far?'已在'+streetName(s.position)+'上车 · ':'')+help:p.parked?'已停好'+label:'已下车，附近没有停车空间',true)
     this.hud.render(this.time,true)
     this.persist()

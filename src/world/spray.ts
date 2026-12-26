@@ -119,7 +119,7 @@ export class RoadSpray{
     const x=tire.x,z=tire.z,d=Math.hypot(p.x-x,p.z-z)
     tire.x=p.x;tire.z=p.z
     const speed=Math.abs(v)
-    if(speed<1.55||d>2.1){tire.remainder=0;return}
+    if(speed<1.55||d>Math.max(2.1,speed*.1)){tire.remainder=0;return}
     const gap=(width?.166:.067)*(this.high?1:1.78)
     const dx=Math.sin(a),dz=Math.cos(a),rnd=this.random
     const push=clamp(speed/10)

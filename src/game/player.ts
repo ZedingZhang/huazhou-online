@@ -7,7 +7,7 @@ import { Person } from '../world/people.ts'
 import { Bicycle } from '../world/bicycle.ts'
 import { Sedan } from '../world/sedan.ts'
 import type { World } from '../world/builder.ts'
-import { axleGrade, type VehicleKind } from './driving.ts'
+import { axleGrade, speedRatio, type VehicleKind } from './driving.ts'
 import { cycle, frontHub, rearHub } from './riding.ts'
 import { Scooter } from '../world/scooter.ts'
 import { afterDark, riderLight } from '../world/lighting.ts'
@@ -189,7 +189,8 @@ export class Player extends Motion {
     const s=this.state,p=s.position,cam=this.camera
     const airborne=this.view==='aerial'
     const near=airborne?4:.081
-    this.speedFov=damp(this.speedFov,this.view==='walk'&&this.mounted?clamp(this.speed/(this.driving?22:13.5))**2*4.4:0,4,dt)
+    const pace=this.view==='walk'&&this.mounted?speedRatio(this.transport,this.speed):0
+    this.speedFov=damp(this.speedFov,pace**2*(this.driving?6.6:4.4),4,dt)
     const fov=airborne?(cam.aspect<1?67:55):(cam.aspect<1?65:56)+this.speedFov+(this.view==='tower'?0:this.sightseeing*21)
     if(Math.abs(fov-cam.fov)>.08||cam.near!==near){cam.near=near;cam.fov=fov;cam.updateProjectionMatrix()}
     if(airborne){
