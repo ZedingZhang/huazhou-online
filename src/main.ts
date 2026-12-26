@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { buildGrid } from './game/navigation.ts'
+import { sheltered } from './game/physics.ts'
 import { Graphics } from './game/quality.ts'
 import { Weather } from './game/weather.ts'
+import { RoadSpray } from './world/spray.ts'
 import { Rain } from './world/rain.ts'
 import { air } from './world/air.ts'
 import { RoadMirror } from './world/wet.ts'
@@ -60,6 +62,7 @@ async function start(){
   const weather=new Weather()
   const roadMirror=new RoadMirror()
   const rain=new Rain(scene,camera)
+  const spray=new RoadSpray(scene,life.traffic.fleet)
   await stage('准备街景光照',87)
   const graphics=new Graphics(s.quality)
   town.update(s.position,0,graphics.detail,s.picked,false,0,s.minutes)
@@ -102,14 +105,15 @@ async function start(){
     last=now;t+=dt
     panels.tick(t,weather.wind)
     weather.update(s,dt)
-    player.rider.wetness=weather.wet
+    player.rider.wetness=weather.wet&&player.ride&&sheltered(s.position)?0:weather.wet
     const boating=player.view==='boat'
+    let step:'step'|'land'|null=null
     if(panels.started&&(!panels.paused||boating))passTime(s,dt*.76)
     if(!panels.paused){
       if(controls.spin)player.rotate(controls.spin*dt*2.22,0)
       const event=player.move(dt,t,controls.horizontal,controls.forward,controls.sprint,controls.brake)
       life.train.trip.keepClear(s.position)
-      if(event==='step'||event==='land')sound.effect(event)
+      if(event==='step'||event==='land'){step=event;sound.effect(event)}
       if(event==='unreachable')hud.toast('暂时找不到路线，可在地图选择直接到达')
       if(event==='stuck')hud.toast('前面有障碍，已停止带路')
       for(const stamp of arrive(s)){
@@ -132,6 +136,7 @@ async function start(){
     sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.ride?player.speed:0,player.rider.braking,boating?player.boat:undefined)
     town.update(around,sky.night,quality,s.picked,high,t,s.minutes)
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride)
+    spray.update(t,player,step,quality)
     if(!panels.paused)hud.render(t)
     hud.notify(t)
     bridgeTime.value=t

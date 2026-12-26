@@ -139,6 +139,7 @@ function build(world:World,id:string,i:number):Vehicle{
 export class Traffic {
   readonly nearby:Footprint[]=[]
   private traffic:Vehicle[]
+  get fleet():readonly Vehicle[]{return this.traffic}
   private lights:TrafficLights
   private rnd=randomGenerator(49863)
   constructor(world:World){
