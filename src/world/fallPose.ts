@@ -31,16 +31,25 @@ const bounds:Record<string,FallFit>={
   fisherman:{coat:.2}
 }
 
+// Read the neutral stance once, before any walking or riding animations.
+export function standingFeet(root:Object3D,rig:Bones,k:number){
+  const offset=(bone:Object3D)=>{
+    const p=root.worldToLocal(bone.getWorldPosition(a))
+    return {x:p.x/k,z:p.z/k}
+  }
+  return {Left:offset(rig.LeftFoot),Right:offset(rig.RightFoot)}
+}
+
 // Sample the animated skeleton once, before a riding or walking pose is
 // reset. The last rendered root can be a frame behind the actual impact.
-export function captureFall(root:Object3D,rig:Bones,k:number,at:Point,lift:number,id?:string):FallPose{
+export function captureFall(root:Object3D,rig:Bones,k:number,at:Point,lift:number,id?:string,feet?:ReturnType<typeof standingFeet>):FallPose{
   root.getWorldPosition(origin)
   const offset=new Vector3(at.x-origin.x,groundHeight(at)+.008+lift-origin.y,at.z-origin.z)
-  const side=(name:string):SidePose=>{
+  const side=(name:'Left'|'Right'):SidePose=>{
     const p=(bone:string)=>rig[name+bone].getWorldPosition(new Vector3()).add(offset)
     const wrist=p('Hand'),elbow=p('ForeArm')
     const palm=wrist.clone().addScaledVector(a.subVectors(wrist,elbow).normalize(),.133*k)
-    return {arm:[p('Arm'),elbow,wrist,palm],leg:[p('UpLeg'),p('Leg'),p('Foot'),p('ToeBase')]}
+    return {arm:[p('Arm'),elbow,wrist,palm],leg:[p('UpLeg'),p('Leg'),p('Foot'),p('ToeBase')],stance:feet?.[name]}
   }
   return {scale:k,fit:id?bounds[id]:undefined,left:side('Left'),right:side('Right'),head:skull(rig,k,new Vector3()).add(offset)}
 }
@@ -58,11 +67,16 @@ function align(bone:Object3D,from:Vector3,to:Vector3,limit?:number){
   bone.quaternion.copy(bone.parent!.getWorldQuaternion(parent).invert().multiply(turn))
 }
 
+const anchors={Left:new Vector3(),Right:new Vector3()}
+
 // Match the rest skeleton's hip/shoulder frame to the physical torso.
 // Keep the actor root upright: it is also the navigation and camera anchor.
 export function skinFall(body:Object3D,rig:Bones,fall:Ragdoll){
   const root=body.parent!,blend=fall.restBlend
   body.position.set(0,0,0);body.quaternion.identity()
+  // Sample the destination before rotating the torso. Sampling after
+  // that rotation would sweep both planted feet backwards mid-blend.
+  if(blend)for(const [key] of sides)rig[key+'Foot'].getWorldPosition(anchors[key])
   rig.LeftUpLeg.getWorldPosition(a);rig.RightUpLeg.getWorldPosition(b)
   origin.lerpVectors(a,b,.5)
   rig.LeftArm.getWorldPosition(a);rig.RightArm.getWorldPosition(b)
@@ -145,13 +159,13 @@ function adjust(upper:Object3D,lower:Object3D,end:Object3D,root:Vector3,foot:Vec
 // Blend in world space before solving the elbow or knee. Interpolating
 // the two bone rotations independently can swing a planted foot out in
 // a wide arc when the knee has folded around a bumper.
-function pose(upper:Object3D,lower:Object3D,end:Object3D,l:Ragdoll['sides'][number]['leg'],blend:number){
+function pose(upper:Object3D,lower:Object3D,end:Object3D,l:Ragdoll['sides'][number]['leg'],blend:number,anchor?:Vector3){
   a.subVectors(l.hinge.p,l.base.p)
   b.copy(l.end.p)
   if(blend){
     rest.copy(end.quaternion)
     a.lerp(lower.getWorldPosition(c).sub(upper.getWorldPosition(d)),blend)
-    b.lerp(end.getWorldPosition(c),blend)
+    b.lerp(anchor??end.getWorldPosition(c),blend)
   }
   solveLimb(upper,lower,end,b,a)
 }
@@ -164,7 +178,7 @@ function limbs(rig:Bones,fall:Ragdoll,blend:number){
     hand.getWorldPosition(a);fore.getWorldPosition(b)
     align(hand,a.lerp(b,-.38),c.copy(arm.tip.p))
     if(blend)hand.quaternion.slerp(rest,blend)
-    pose(thigh,shin,foot,leg,blend)
+    pose(thigh,shin,foot,leg,blend,anchors[key])
     orient(foot,rig[key+'ToeBase'],leg.tip.p)
     if(blend)foot.quaternion.slerp(rest,blend)
   }

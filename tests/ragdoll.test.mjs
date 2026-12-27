@@ -15,7 +15,7 @@ import { Motion } from '../src/game/motion.ts'
 import { fresh } from '../src/game/progress.ts'
 import { strikePlayer } from '../src/game/trafficContact.ts'
 import { groundHeight, street } from '../src/game/town.ts'
-import { captureFall, clearStanding, skinFall } from '../src/world/fallPose.ts'
+import { captureFall, clearStanding, skinFall, standingFeet } from '../src/world/fallPose.ts'
 import { orient } from '../src/world/limbs.ts'
 import { prepareSkinContacts, registerSkin, skinContacts } from '../src/world/skinContacts.ts'
 import { bodyTriangles, sockets } from '../src/world/tailor.ts'
@@ -59,7 +59,8 @@ async function actor(id='man',heading=0,idle=false){
   }
   root.rotation.y=heading
   root.position.set(origin.x,.008,origin.z)
-  const w=pedestrian(root.position,heading,(p,lift)=>captureFall(root,rig,1,p,lift,id))
+  const stance=standingFeet(root,rig,1)
+  const w=pedestrian(root.position,heading,(p,lift)=>captureFall(root,rig,1,p,lift,id,stance))
   function render(){
     for(const [bone,q] of rest)bone.quaternion.copy(q)
     root.rotation.y=w.heading
@@ -184,6 +185,60 @@ test('a support sample on the road accounts for the kerb between vertices',()=>{
   contacts.prepare(edge,[])
   const offset=skinContacts(mesh,contacts)[0]
   assert.ok(mesh.position.y+offset.y>=groundHeight(top))
+})
+
+test('the chin clears the pavement at the oblique corner landing, including the distant portrait',()=>{
+  const contacts=new FallContacts()
+  const [,,,scale,style]=sockets['hoodie-teen']
+  const head=new Group()
+  head.name='Head'
+  // Local up direction and head height from the 60 fps street corner
+  // impact. At this angle the chin falls between the support directions.
+  const up=new Vector3(-.027413,.354139,-.912407).normalize()
+  head.quaternion.setFromUnitVectors(up,new Vector3(0,1,0))
+  head.position.set(-462.86583,.121172,-238.73254)
+  contacts.prepare(head.position,[])
+  for(const distant of [true,false]){
+    const {pos,idx}=headMesh(style,distant)
+    const g=new BufferGeometry().setAttribute('position',new Float32BufferAttribute(pos,3))
+    const face=new Mesh(g.setIndex([...idx]))
+    face.scale.setScalar(scale*.991)
+    head.add(face)
+    for(const rigid of [false,true]){
+      const correction=skinContacts(head,contacts,rigid)[0]
+      const p=new Vector3()
+      let low=Infinity
+      for(const i of new Set(idx)){
+        face.getVertexPosition(i,p).applyMatrix4(face.matrixWorld).add(correction)
+        low=Math.min(low,p.y-groundHeight(p))
+      }
+      assert.ok(low>=0&&low<.025,'head clearance '+low)
+    }
+    head.remove(face)
+  }
+})
+
+test('both ankles stay over their final footholds as the crouch blends into standing',async()=>{
+  for(const id of Object.keys(sockets)){
+    const {w,rig,render}=await actor(id,-1.2,true)
+    const feet=[rig.LeftFoot,rig.RightFoot]
+    const local=bone=>bone.getWorldPosition(new Vector3()).sub(w.center)
+      .applyAxisAngle(new Vector3(0,1,0),-w.heading)
+    const stance=feet.map(local)
+    knock(w,0,32,{x:-1,z:0})
+    let error=0,samples=0
+    for(let i=0;i<800&&w.reaction;i++){
+      advancePedestrian(w,1/120,0,[])
+      if(!w.reaction||riseProgress(w.reaction)<.78)continue
+      render()
+      for(const [j,foot] of feet.entries()){
+        const p=local(foot),at=stance[j]
+        error=Math.max(error,Math.hypot(p.x-at.x,p.z-at.z))
+      }
+      samples++
+    }
+    assert.ok(samples>=30&&error<.016,id+' ankle drift '+error+' over '+samples+' frames')
+  }
 })
 
 test('getting up after a tumble does not pivot the torso through a half turn on sliding feet',async()=>{

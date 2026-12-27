@@ -2,7 +2,7 @@ import * as T from 'three'
 import { Footing,solveLimb } from './limbs.ts'
 import type { CapturePose, Ragdoll } from '../game/ragdoll.ts'
 import type { Footprint } from '../game/contact.ts'
-import { captureFall, clearStanding, skinFall } from './fallPose.ts'
+import { captureFall, clearStanding, skinFall, standingFeet } from './fallPose.ts'
 import { registerSkin } from './skinContacts.ts'
 import { umbrella } from './umbrella.ts'
 import { sheltered } from '../game/physics.ts'
@@ -61,7 +61,6 @@ export class Person {
   constructor(style=0,scale=1,clothes=0,variant=0,face?:number){
     this.phase=variant+style*.85
     const id=bodies[style%bodies.length],gltf=rig(id)
-    this.captureFall=(at,lift)=>captureFall(this.root,this.rigByName,scale,at,lift,id)
     const source=this.body=clone(gltf.scene)
     this.root.add(source)
     source.scale.setScalar(scale)
@@ -95,6 +94,8 @@ export class Person {
     })
     const get=(key:string)=>this.rigByName[key]!
     this.feet=['Left','Right'].map(key=>({toe:get(key+'ToeBase'),ankle:get(key+'Foot')}))
+    const stance=standingFeet(this.root,this.rigByName,scale)
+    this.captureFall=(at,lift)=>captureFall(this.root,this.rigByName,scale,at,lift,id,stance)
     this.hips=get('Hips');this.chest=get('Spine02');this.head=get('Head')
     fitHead(source,id,this.head,this.detail,face)
     source.updateMatrixWorld(true)

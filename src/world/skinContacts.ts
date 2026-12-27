@@ -6,7 +6,8 @@ import { groundHeight } from '../game/town.ts'
 // capsules. Pick support vertices in 26 directions per bone once per
 // shared mesh. Only these vertices need skinning on the CPU during a fall.
 type Sample={vertex:number,part:number}
-const support=new WeakMap<BufferGeometry,Sample[]>()
+type Support={points:Sample[],used?:Uint8Array}
+const support=new WeakMap<BufferGeometry,Support>()
 // Keep the first hit off the loading path. Process one shared mesh at a
 // time after the city is on screen. Restricted WebViews use lazy sampling.
 const pending=new Map<BufferGeometry,Mesh>()
@@ -92,8 +93,9 @@ function samples(mesh:Mesh,g=mesh.geometry){
       /Arm$/.test(name)?side+4:0
     points.push({vertex,part})
   }
-  support.set(g,points)
-  return points
+  const data={points,used:bones?undefined:used}
+  support.set(g,data)
+  return data
 }
 
 const p=new Vector3(),delta=new Vector3(),normal=new Vector3()
@@ -138,6 +140,21 @@ function supportHeight(p:Vector3){
   return Math.min(y+.036,Math.max(top,groundHeight(probe)))
 }
 
+// A rigid portrait can land on a chin or temple between the sampled
+// directions. Only near the floor, find the actual lowest drawn vertex
+// using the world matrix's height row. No second skinning pass is needed.
+function supportHead(mesh:Mesh,used:Uint8Array,out:Vector3){
+  const pos=mesh.geometry.attributes.position,m=mesh.matrixWorld.elements
+  let y=Infinity,lowest=-1
+  for(let i=0;i<used.length;i++)if(used[i]){
+    const h=m[1]*pos.getX(i)+m[5]*pos.getY(i)+m[9]*pos.getZ(i)
+    if(h<y){y=h;lowest=i}
+  }
+  if(lowest<0)return
+  mesh.getVertexPosition(lowest,p).applyMatrix4(mesh.matrixWorld).add(out)
+  out.y+=Math.max(0,supportHeight(p)+.004-p.y)
+}
+
 // Torso, hands / boots, elbows / knees. This is a visual contact
 // refinement only. Never feed render-frame corrections back into physics.
 const offsets=Array.from({length:9},()=>new Vector3())
@@ -151,14 +168,18 @@ export function skinContacts(body:Object3D,contacts:FallContacts,rigid=false){
     if(!(node instanceof Mesh))return
     const skinned=node instanceof SkinnedMesh&&!node.morphTargetInfluences
     if(skinned)preparePose(node)
-    for(const {vertex,part} of samples(node)){
+    const {points,used}=samples(node)
+    let low=false
+    for(const {vertex,part} of points){
       const out=offsets[rigid?0:part]
       if(skinned)skinVertex(node,vertex)
       else node.getVertexPosition(vertex,p).applyMatrix4(node.matrixWorld)
       p.add(out)
       delta.copy(p)
       if(contacts.nearby)contacts.project(p,rigid?.016:.019)
-      p.y=Math.max(p.y,supportHeight(p)+(rigid?.01:.014))
+      const ground=supportHeight(p)
+      if(p.y-ground<.06)low=true
+      p.y=Math.max(p.y,ground+(rigid?.01:.014))
       p.sub(delta)
       out.add(p)
       // Two parallel faces may leave less than the requested skin
@@ -172,6 +193,7 @@ export function skinContacts(body:Object3D,contacts:FallContacts,rigid=false){
         if(side<-.98*d)hi=Math.min(hi,out.dot(normal))
       }
     }
+    if(low&&used&&node.parent?.name==='Head')supportHead(node,used,offsets[0])
   })
   if(lo>hi)offsets[0].addScaledVector(normal,(lo+hi)*.5-offsets[0].dot(normal))
   for(const v of offsets)v.clampLength(0,.095)

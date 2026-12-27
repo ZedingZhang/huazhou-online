@@ -90,7 +90,7 @@ export class GetUp{
     const hip=f.pelvis.goal,chest=f.chest.goal.set(0,f.height,0).applyQuaternion(spin).add(hip)
     f.skull.goal.set(0,f.neck,(.045+.075*push*(1-settle))*k).normalize()
       .multiplyScalar(f.neck).applyQuaternion(spin).add(chest)
-    for(const {sign:u,arm,leg} of f.sides){
+    for(const {sign:u,arm,leg,stance} of f.sides){
       const first=u===lead
       leg.base.goal.set(u*f.hip,0,0).applyQuaternion(spin).add(hip)
       arm.base.goal.set(u*f.shoulder,0,0).applyQuaternion(spin).add(chest)
@@ -98,15 +98,18 @@ export class GetUp{
       // the weight has moved over the sole, then the back foot steps in.
       const plant=phase(t,first?.055:.12,first?.415:.455)
       const trail=prone&&!first,step=trail?phase(t,.535,.717):1
-      const ankle=first?.008:mix(-.355,-.035,step)
-      const width=u*.158
-      leg.plant=phase(plant,.4,.93)
+      // Land in this rig's actual idle stance. The ankles can be
+      // asymmetric, especially on the shorter characters.
+      const ankle=mix(-.355,stance?.z??(first?.008:-.035),step)
+      const width=stance?.x??u*.158
+      leg.plant=phase(plant,.08,.86)
       guide(leg.end,width,mix(.19,.153,step),ankle)
       guide(leg.tip,width+.023*u,.043,ankle+mix(-.107,.1,step))
       // Break contact before the horizontal step. Let the leading foot
       // finish moving before it bears weight and the back heel lifts.
-      const swing=phase(t,first?.045:.105,first?.49:.535)
-      const liftFoot=k*(.13*Math.sin(Math.PI*swing)+(trail?.14*Math.sin(Math.PI*phase(t,.51,.755)):0))
+      const pickup=phase(t,first?.025:.055,first?.21:.245)*(1-phase(t,first?.295:.355,first?.49:.535))
+      const stride=trail?phase(t,.49,.605)*(1-phase(t,.636,.755)):0
+      const liftFoot=k*(.13*pickup+.14*stride)
       for(const j of [leg.end,leg.tip]){
         j.goal.y+=groundHeight(j.goal)-ground
         j.goal.lerp(positions.get(j)!,1-plant)

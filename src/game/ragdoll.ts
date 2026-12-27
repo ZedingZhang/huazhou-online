@@ -7,7 +7,7 @@ import type { Reaction } from './pedestrian.ts'
 import { groundHeight } from './town.ts'
 
 export type LimbPose=[Vector3,Vector3,Vector3,Vector3]
-export type SidePose={arm:LimbPose,leg:LimbPose}
+export type SidePose={arm:LimbPose,leg:LimbPose,stance?:Point}
 export type FallFit={coat?:number,hat?:number,pack?:number}
 export type FallPose={left:SidePose,right:SidePose,head:Vector3,scale:number,fit?:FallFit}
 export type CapturePose=(at:Point,lift:number)=>FallPose
@@ -113,8 +113,10 @@ class Side{
   readonly leg:Limb
   readonly arm:Limb
   readonly sign:number
+  readonly stance?:Point
   constructor(p:SidePose,sign:number,scale:number){
     this.sign=sign
+    this.stance=p.stance
     this.leg=new Limb(p.leg,true,scale)
     this.arm=new Limb(p.arm,false,scale)
   }
@@ -555,8 +557,11 @@ export class Ragdoll{
         // Restore its grip before the speed limit and hard contacts, so
         // a moving bumper can still displace the ankle or interrupt it.
         if(pull)for(const {leg} of this.sides)if(leg.plant){
-          leg.end.p.lerp(leg.end.goal,.38*leg.plant)
-          leg.tip.p.lerp(leg.tip.goal,.38*leg.plant)
+          // Let the legs fold without twisting the shoulders. Take
+          // the load as the leading ankle reaches its foothold.
+          const grip=leg.plant*(.38+.4*clamp((recover-.34)/.08))
+          leg.end.p.lerp(leg.end.goal,grip)
+          leg.tip.p.lerp(leg.tip.goal,grip)
         }
         // Releasing a pinned joint can otherwise apply the accumulated
         // error in one tick. Bound motion relative to the sliding body,
