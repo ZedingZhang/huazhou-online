@@ -296,6 +296,33 @@ test('an oblique bus impact leaves room for the rider to clear the frame',()=>{
   }
 })
 
+test('a front wheel stopping at a bumper releases the rider without snapping the neck or hips',()=>{
+  for(const kind of rides)for(const fps of [60,120,144]){
+    const car=traffic(0,5,0)
+    car.motion.parked=true
+    const {p,tick,s,hits}=fixture(kind,[car],fps,kind==='bicycle'?8.3:16)
+    p.walker.capture=seated(kind,pi)
+    let previous,frames=0
+    for(let i=0;i<fps;i++){
+      tick()
+      const r=p.reaction,f=r?.ragdoll
+      if(!f)continue
+      if(r.age>.18)break
+      const root=new Vector3(s.position.x,0,s.position.z)
+      const head=f.skull.p.clone().sub(root),hip=f.pelvis.p.clone().sub(root)
+      if(previous){
+        assert.ok(head.distanceTo(previous.head)*fps<13)
+        assert.ok(hip.distanceTo(previous.hip)*fps<13)
+        assert.ok(f.up.angleTo(previous.up)*fps<20)
+      }
+      assert.ok(f.up.y>.45)
+      previous={head,hip,up:f.up.clone()}
+      frames++
+    }
+    assert.ok(frames>fps*.12&&hits.length===1&&hits[0].ejected)
+  }
+})
+
 test('landing alongside a thin wall keeps both head and boots on the near side',()=>{
   wall(2000,-1203,24,.09,1.3)
   for(const kind of rides)for(const fps of rates){

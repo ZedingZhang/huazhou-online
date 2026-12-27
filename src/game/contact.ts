@@ -112,13 +112,13 @@ export function isPedestrian(v:Footprint):v is Pedestrian{return 'vx' in v&&'vz'
 // A walking person's shoulders turn independently of their direction of
 // travel. A round contact also lets them slide off a bumper corner without
 // a change of pose abruptly flipping the collision normal.
-function personGap(car:Footprint,w:Pedestrian,hit?:Contact){
-  const x=w.center.x-car.center.x,z=w.center.z-car.center.z
+function personGap(car:Footprint,w:Pedestrian,hit?:Contact,p=w.center,r=w.width*.5){
+  const x=p.x-car.center.x,z=p.z-car.center.z
   const s=Math.sin(car.heading),c=Math.cos(car.heading)
   const a=x*c-z*s,b=x*s+z*c
   const u=Math.abs(a)-car.width*.5,v=Math.abs(b)-car.long*.5
   const d=Math.hypot(Math.max(0,u),Math.max(0,v))
-  const gap=d+Math.min(0,Math.max(u,v))-w.width*.5
+  const gap=d+Math.min(0,Math.max(u,v))-r
   if(hit&&gap<0){
     const left=(a<0?1:-1)*(d?Math.max(0,u)/d:u>v?1:0)
     const front=(b<0?1:-1)*(d?Math.max(0,v)/d:u>v?0:1)
@@ -169,12 +169,31 @@ export function crowds(p:Point,r:number,before:Footprint,after:Footprint){
   return depth(after)<depth(before)-1e-7
 }
 
-// A lane follower may clear the hip and still sweep an outstretched
-// limb while turning. Permit backing away from an existing contact.
-export function crowdsLimbs(actor:Footprint,before:Footprint,after:Footprint){
+// Test the limbs before committing vehicle motion. A shoulder trapped
+// against a wall cannot make room by moving the hip. Keep the contact
+// lever of the limb that was actually hit and always allow retreat.
+export function crowdsLimbs(actor:Footprint,before:Footprint,after:Footprint,hit?:Contact){
   if(!isPedestrian(actor))return false
   const fall=actor.reaction?.ragdoll
-  return !!fall&&fall.joints.some(j=>crowds(j.p,j.radius+.043,before,after))
+  if(!fall)return false
+  const reach=after.long*.5+after.width*.5+1.9
+  if(Math.abs(actor.center.x-after.center.x)>reach||Math.abs(actor.center.z-after.center.z)>reach)return false
+  // Reserve the space needed for the trunk to turn through a crouch.
+  // An impact at the hip otherwise lets both bumpers close to 53 cm.
+  if(crowds(actor.center,.342,before,after)){
+    if(hit)personGap(after,actor,hit,actor.center,.342)
+    return true
+  }
+  const height=after.height??(after.long>5.3?3.42:after.long>2.1?1.55:1.2)
+  for(const j of fall.joints){
+    if(j.p.y-j.floor>height)continue
+    const r=j.radius+.027
+    const gap=personGap(after,actor,undefined,j.p,r)
+    if(gap>=0||gap>=personGap(before,actor,undefined,j.p,r)-1e-7)continue
+    if(hit)personGap(after,actor,hit,j.p,r)
+    return true
+  }
+  return false
 }
 
 // A short local detour around a stopped vehicle. Keep the original street

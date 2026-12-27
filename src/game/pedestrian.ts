@@ -83,6 +83,7 @@ export type Reaction={
   age:number,strength:number,heading:number,fall:boolean,
   lift:number,vy:number,groundTime:number
   avoidX:number,avoidZ:number
+  blocked?:Point
   forward:boolean,side:number,ejected?:boolean,ragdoll?:Ragdoll
 }
 
@@ -106,16 +107,16 @@ export function knock(w:Pedestrian,x:number,z:number,escape:Point){
   if(!delta||delta<.075&&!old)return
   const speed=Math.hypot(w.vx+x,w.vz+z)
   if(delta>.01){
-    const across=old&&delta<1.7?1.44*delta:Math.min(6.2,delta*.46)
-    // Do not invent energy in a glancing contact. Deflect only the
-    // portion of the velocity delivered by this impact.
+    // A gentle, glancing push lets the shoulder slide off a corner.
+    // Don't add another side kick on each hard contact in a pile-up.
+    const across=old&&delta<1.7?1.44*delta:old?.fall?0:Math.min(6.2,delta*.46)
     const dx=w.vx+x+escape.x*across
     const dz=w.vz+z+escape.z*across
     const k=Math.min(1,speed/Math.max(.001,Math.hypot(dx,dz)))
     w.vx=dx*k;w.vz=dz*k
   }
   old?.ragdoll?.impulse(x,z)
-  if(old&&delta<Math.max(1.7,old.strength*7.5))return
+  if(old&&delta<(old.fall&&riseProgress(old)>0?1.7:Math.max(1.7,old.strength*7.5)))return
   if(old&&old.age<.35&&(old.fall||delta<3.3))return
   const strength=clamp(delta/10,.14,1)
   const fall=delta>=3.3||!!old?.fall
@@ -141,8 +142,40 @@ export function startFall(w:Pedestrian,others:readonly Footprint[],extra?:Footpr
 // slide against walls, verges, other people and vehicles before committing
 // the pose. At a wall only the inward part of the velocity is lost.
 export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:readonly Footprint[],player?:Footprint,frame?:Footprint){
-  const r=w.reaction
-  if(!r||dt<=0)return
+  if(!w.reaction||dt<=0)return
+  const steps=Math.max(1,Math.ceil(dt*Math.max(120,Math.hypot(w.vx,w.vz)/.115)-1e-8))
+  for(let i=0;i<steps&&w.reaction;i++)slide(w,w.reaction,dt/steps,wet,others,player,frame)
+}
+
+// Centre the resting hips in whatever room is available for the shoulders,
+// shoes and backpack. Average the corrections from opposite faces so the
+// last vehicle in the list cannot push the body against the first one.
+function makeRoom(w:Pedestrian,fall:Ragdoll,time:number,dt:number,others:readonly Footprint[],player?:Footprint){
+  const p=w.center,q={x:p.x,z:p.z},r=.395
+  fall.contacts.clearMirrors(p,q)
+  const mirror=q.x!==p.x||q.z!==p.z
+  if(!mirror&&(fall.landed?time<=.12||time>=.57:fall.up.y<.64))return
+  constrain(q,r)
+  let x=q.x-p.x,z=q.z-p.z,count=x||z?1:0
+  const add=(v:Footprint)=>{
+    q.x=p.x;q.z=p.z
+    if(v===w||v===w.separating||!overlap(q,r,v,true))return
+    x+=q.x-p.x;z+=q.z-p.z;count++
+  }
+  if(player)add(player)
+  for(const v of others)add(v)
+  if(!count)return
+  const k=Math.min(1/count,(mirror?.75:.53)*dt/Math.max(.001,Math.hypot(x,z)))
+  q.x=p.x+x*k;q.z=p.z+z*k
+  if(free(w,q,others,player))Object.assign(p,q)
+}
+function free(w:Pedestrian,q:Point,others:readonly Footprint[],player?:Footprint){
+  const margin=w.width*.5-.0001
+  return isClear(q,margin)&&(!player||!overlap(q,margin,player))&&
+    !others.some(v=>v!==w&&v!==w.separating&&overlap(q,margin,v))
+}
+
+function slide(w:Pedestrian,r:Reaction,dt:number,wet:number,others:readonly Footprint[],player?:Footprint,frame?:Footprint){
   startFall(w,others,frame??player)
   r.age+=dt
   const facing=!r.fall&&r.age>.22?Math.atan2(r.avoidX,r.avoidZ):r.heading
@@ -153,7 +186,9 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
   const speed=Math.hypot(w.vx,w.vz)
   if(!r.lift){
     r.vy=0
-    if(speed<.9&&(!r.ragdoll||r.ragdoll.landed||r.age>1.5))r.groundTime+=dt
+    // A rider can still be tumbling after the horizontal slide has
+    // stopped. A wedged body can also come to rest above the pavement.
+    if(speed<.9&&(!r.ragdoll||r.groundTime>0||r.ragdoll.settled||r.age>2.35))r.groundTime+=dt
   }
   const friction=(r.fall?5.65:6.9)*(1-.31*wet)
   // The first landing absorbs some forward speed. At high speeds the
@@ -171,16 +206,32 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
   const p=w.center,rad=w.width*.5
   const x=p.x+w.vx*dt,z=p.z+w.vz*dt
   const next={x,z}
+  const f=r.ragdoll
+  if(f?.contacts.confined&&f.chest.p.y-f.chest.floor>.7&&f.pelvis.p.y-f.pelvis.floor<1.2)
+    f.contacts.clearMirrors(next,next,p)
   for(let pass=0;pass<3;pass++){
     constrain(next,rad)
     let blocked=player&&overlap(next,rad,player,true)
     for(const v of others)if(v!==w&&v!==w.separating&&overlap(next,rad,v,true))blocked=true
     if(!blocked)break
   }
-  if(!isClear(next,rad-.0001)||distance(p,next)>speed*dt+.12){
+  // At a pinch point the last projection can undo the first. Accept a
+  // step only if *all* contacts agree, even when two bumpers close in
+  // the same tick. Return the blocking normal to the striking vehicle.
+  const jam=!free(w,next,others,player)||distance(p,next)>speed*dt+.12
+  if(jam){next.x=p.x;next.z=p.z}
+  const dx=next.x-x,dz=next.z-z,dd=dx*dx+dz*dz
+  const d=Math.sqrt(dd)
+  if(d>1e-6){
+    const n=r.blocked??={x:0,z:0}
+    n.x=dx/d;n.z=dz/d
+  }else if(r.blocked){
+    const probe={x:p.x-r.blocked.x*.008,z:p.z-r.blocked.z*.008}
+    if(speed>.05||free(w,probe,others,player))r.blocked=undefined
+  }
+  if(jam){
     w.vx=w.vz=0
   }else{
-    const dx=next.x-x,dz=next.z-z,dd=dx*dx+dz*dz
     if(dd>1e-12){
       const into=Math.min(0,(w.vx*dx+w.vz*dz)/dd)
       // The shoulder rebounds slightly on first contact with a hard face.
@@ -195,7 +246,9 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
     if(!overlap(p,rad,w.separating))w.separating=undefined
   }
   clearHelmet(w,dt,others,frame??player)
-  r.ragdoll?.advance(w,r,dt,wet,others,frame??player)
+  if(f&&r.age>.28&&r.groundTime<.65&&speed<.2&&!r.lift)
+    makeRoom(w,f,r.groundTime,dt,others,player)
+  f?.advance(w,r,dt,wet,others,frame??player)
   if(r.fall?riseProgress(r)===1:r.age>.79&&speed<.1){
     w.vx=w.vz=0
     w.reaction=undefined

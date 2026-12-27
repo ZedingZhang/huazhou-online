@@ -1,4 +1,4 @@
-import { clearance, crossingLimit, isPedestrian, type Contact, type Footprint } from './contact.ts'
+import { clearance, crossingLimit, crowdsLimbs, isPedestrian, type Contact, type Footprint } from './contact.ts'
 import { angleDiff, clamp, distance } from './math.ts'
 
 // A driver can plan to stop for a pedestrian or follow a slower rider.
@@ -35,15 +35,19 @@ export function strikePlayer(car:Footprint,candidate:Footprint,actor:Footprint,d
   const start=car.center,end=candidate.center
   const turn=angleDiff(car.heading,candidate.heading)
   const sweep=distance(start,end)+Math.abs(turn)*Math.hypot(car.width,car.long)*.5
-  if(!sweep||clearance(car,actor)>sweep)return false
-  const pose={center:{x:0,z:0},heading:0,width:car.width,long:car.long}
+  const limbs=car.long>2.1&&isPedestrian(actor)&&actor.reaction?.ragdoll
+  if(!sweep||clearance(car,actor)>sweep+(limbs?1.6:0))return false
+  const pose={center:{x:0,z:0},heading:0,width:car.width,long:car.long,height:car.height}
   const at=(u:number,hit?:Contact)=>{
     pose.center.x=start.x+(end.x-start.x)*u
     pose.center.z=start.z+(end.z-start.z)*u
     pose.heading=car.heading+turn*u
+    if(limbs&&crowdsLimbs(actor,car,pose,hit))return -Infinity
     return clearance(pose,actor,hit)
   }
-  const count=Math.ceil(sweep/.18)
+  // A hand is much thinner than the walking footprint. Check it along
+  // the sweep even if the turning corner clears it again by frame end.
+  const count=Math.ceil(sweep/(limbs?.095:.18))
   const tolerance=Math.min(0,at(0))-.000001
   let hi=0
   for(let i=1;i<=count;i++)if(at(i/count)<tolerance){hi=i/count;break}

@@ -99,14 +99,20 @@ export class RoadMotion{
     const friction=impulse*.21*grip
     let drag=clamp(tangential/(1+ratio*across*across),-friction,friction)
     if(person){
-      impulse=normalImpulse(closing,1+ratio,turn,yawLimit,0,0)
+      const fall=person.reaction
+      // A second solid face can carry the load through a pinned body.
+      // Stop the inward part of the bumper velocity instead of adding
+      // another full launch impulse on every solver iteration.
+      const wall=fall?.fall&&fall.blocked
+      const pinned=wall&&wall.x*hit.nx+wall.z*hit.nz>.7
+      impulse=normalImpulse(closing,pinned?1:1+ratio,turn,yawLimit,0,0)
       const friction=impulse*(person.reaction?.035:.28)
       drag=clamp(tangential/(1+ratio),-friction,friction)
       if(!person.reaction&&closing>.22)this.emergency=clamp(.5+closing*.054,.59,1.51)
       // At the rounded end of a bike the surface tangent may point
       // straight along its path. Escape across the path of travel instead.
-      const out=Math.sign(Math.abs(nx)>.08?-nx:-arm*nz)||Math.sign(person.vx*c-person.vz*s)||1
-      knock(person,-ratio*(hit.nx*impulse+hit.nz*drag),-ratio*(hit.nz*impulse-hit.nx*drag),
+      const out=Math.sign(Math.abs(nx)>.08?-nx:Math.abs(arm)>.001?-arm*nz:0)||Math.sign(person.vx*c-person.vz*s)||1
+      if(!pinned)knock(person,-ratio*(hit.nx*impulse+hit.nz*drag),-ratio*(hit.nz*impulse-hit.nx*drag),
         {x:c*out,z:-s*out})
     }else if(traffic&&other&&(rider||motor&&(motor.detached||traffic.parked||closing>.32))){
       const inertiaB=rider?.34:(other.width**2+other.long**2)/12

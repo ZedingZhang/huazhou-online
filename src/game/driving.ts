@@ -1,6 +1,6 @@
 import { local, nearestRoad, roadSegmentsNear } from '../geo/city.ts'
 import { angleDiff, clamp, damp, distance, type Point } from './math.ts'
-import { clearance, overlap, type Contact, type Footprint } from './contact.ts'
+import { clearance, crowdsLimbs, overlap, type Contact, type Footprint } from './contact.ts'
 import { isClear, roomFor } from './physics.ts'
 import { RoadMotion } from './impact.ts'
 import { Rollover, sedan } from './rollover.ts'
@@ -42,6 +42,9 @@ export function bikeProjection(bicycle:boolean,width:number,length:number,angle:
 export function carFits(car:Footprint,traffic:readonly Footprint[],gap=0,previous?:Footprint,hit?:Contact){
   if(!roomFor(car,hit))return false
   for(const other of traffic){
+    // Fallen bikes can pass below an airborne rider. Their wheels, bars
+    // and saddles use the separate 3D contacts during release.
+    if(previous&&car.long>2.1&&crowdsLimbs(other,previous,car,hit))return false
     const space=clearance(car,other)
     // Re-entering a populated street can leave a bumper already inside
     // another hull. Always let the driver back out of an existing overlap.

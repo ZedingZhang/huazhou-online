@@ -3,14 +3,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { BufferGeometry, Float32BufferAttribute, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three'
 import { local } from '../src/geo/city.ts'
-import { clearance, crowdsLimbs, crossingLimit } from '../src/game/contact.ts'
-import { Motorist, vehicleBody } from '../src/game/driving.ts'
+import { clearance, crowdsLimbs, crossingLimit, overlap } from '../src/game/contact.ts'
+import { carFits, Motorist, vehicleBody } from '../src/game/driving.ts'
 import { FallContacts } from '../src/game/fallContacts.ts'
 import { pedestrian, knock, advancePedestrian, startFall } from '../src/game/pedestrian.ts'
 import { isClear, wall } from '../src/game/physics.ts'
+import { riseProgress } from '../src/game/ragdoll.ts'
 import { spillTrafficRider } from '../src/game/spill.ts'
 import { StreetImpacts } from '../src/game/streetImpacts.ts'
+import { strikePlayer } from '../src/game/trafficContact.ts'
 import { captureFall, skinFall } from '../src/world/fallPose.ts'
+import { orient } from '../src/world/limbs.ts'
 import { prepareSkinContacts, registerSkin } from '../src/world/skinContacts.ts'
 import { bodyTriangles, sockets } from '../src/world/tailor.ts'
 import { headMesh } from '../src/world/headMesh.ts'
@@ -23,7 +26,7 @@ const push={x:1,z:0}
 
 // Use the shipped skeletons, including shortened neck sockets and fitted
 // portraits. CPU skinning lets us test the visible mesh, not just joints.
-async function actor(id='man',heading=0){
+async function actor(id='man',heading=0,idle=false){
   const {gltf,parts}=await parse(readFileSync(new URL('../src/assets/city/'+id+'.glb',import.meta.url)))
   const body=gltf.scene,root=new Group(),rig={},rest=[]
   root.add(body)
@@ -41,6 +44,16 @@ async function actor(id='man',heading=0){
   face.scale.setScalar(scale)
   face.position.set(0,(y+(id==='man'?13:id==='chef-woman'?5:15))*.001,z*.001)
   body.add(face);rig.Head.attach(face)
+  if(idle){
+    // Match the lowered arms in Person before sampling a walking fall.
+    for(const sign of [-1,1]){
+      const key=sign===1?'Left':'Right'
+      const arm=rig[key+'Arm'],fore=rig[key+'ForeArm']
+      orient(arm,fore,arm.getWorldPosition(new Vector3()).add(new Vector3(sign*.169,-1,-.056)))
+      orient(fore,rig[key+'Hand'],fore.getWorldPosition(new Vector3()).add(new Vector3(-sign*.063,-1,.35)))
+    }
+    for(const [bone,q] of rest)q.copy(bone.quaternion)
+  }
   root.rotation.y=heading
   root.position.set(origin.x,.008,origin.z)
   const w=pedestrian(root.position,heading,(p,lift)=>captureFall(root,rig,1,p,lift,id))
@@ -111,6 +124,76 @@ test('fall direction, gravity, contact damping and limb lengths follow the impac
     assert.ok(f.landed&&lowest<.21&&highest<1.2)
     assert.ok(!w.reaction&&f.pelvis.p.y>.78&&f.up.y>.94)
   }
+})
+
+test('a forward fall braces on a hand and a hard landing carries the shoulder through a roll',async()=>{
+  for(const speed of [10,21]){
+    const {w}=await actor('man',0,true)
+    knock(w,0,speed,push)
+    let first,high=0,side=false,back=false
+    for(let i=0;i<300;i++){
+      advancePedestrian(w,1/120,0,[])
+      const r=w.reaction,f=r.ragdoll
+      if(riseProgress(r))break
+      high=Math.max(high,f.pelvis.p.y)
+      const touched=j=>j.p.y<j.floor+.02
+      if(!first&&touched(f.skull))first='head'
+      if(!first&&f.sides.some(({arm})=>touched(arm.end)||touched(arm.tip)))first='hand'
+      if(!f.landed)continue
+      side||=Math.abs(f.left.y)>.77
+      back||=side&&f.front.y>.75
+    }
+    assert.equal(first,'hand')
+    assert.equal(back,speed===21)
+    if(speed===21)assert.ok(high>1.05&&high<1.55)
+  }
+})
+
+test('recovery braces on the ground, plants a foot before extending and blends into the idle rig',async()=>{
+  for(const sign of [-1,1]){
+    const {w,rig,render}=await actor('man',0,true)
+    const pos=name=>rig[name].getWorldPosition(new Vector3())
+    const idle=['LeftHand','RightFoot','Head'].map(name=>[name,pos(name).sub(w.center)])
+    knock(w,0,sign*10,push)
+    let braced=false,planted=false,standing=false
+    for(let i=0;i<620&&w.reaction;i++){
+      advancePedestrian(w,1/120,0,[])
+      if(!w.reaction)break
+      const t=riseProgress(w.reaction)
+      if(t<.22||t<.99&&i%5)continue
+      render()
+      if(t<.32){
+        const hand=['LeftHand','RightHand'].map(pos).sort((a,b)=>a.y-b.y)[0]
+        braced||=hand.y<.135&&sign*(hand.z-w.center.z)>.1&&pos('Head').y>.35
+      }else if(t>.46&&t<.6){
+        const toes=['LeftToeBase','RightToeBase'].map(pos)
+        planted||=toes.some(p=>p.y<.08&&p.z>w.center.z)&&pos('Hips').y<.56
+      }else if(t>.99){
+        for(const [name,rest] of idle)assert.ok(pos(name).sub(w.center).distanceTo(rest)<.035,name)
+        standing=true
+      }
+    }
+    assert.ok(braced&&planted&&standing&&!w.reaction)
+  }
+})
+
+test('a second strike interrupts the push to standing without resampling or snapping upright',async()=>{
+  const {w}=await actor('man',0,true)
+  knock(w,0,-10,push)
+  for(let i=0;i<600&&riseProgress(w.reaction)<.78;i++)advancePedestrian(w,1/120,0,[])
+  const f=w.reaction.ragdoll,head=f.skull.p.clone()
+  assert.ok(f.pelvis.p.y>.55)
+  knock(w,4.5,0,{x:0,z:1})
+  assert.equal(w.reaction.ragdoll,f)
+  assert.equal(riseProgress(w.reaction),0)
+  advancePedestrian(w,1/120,0,[])
+  assert.ok(f.skull.p.distanceTo(head)<.11)
+  let low=Infinity
+  for(let i=0;i<620&&w.reaction;i++){
+    advancePedestrian(w,1/120,0,[])
+    low=Math.min(low,f.pelvis.p.y)
+  }
+  assert.ok(low<.28&&!w.reaction&&f.up.y>.94)
 })
 
 test('all seven fitted rigs land, keep their proportions and stand without moving the walk anchor',async()=>{
@@ -197,6 +280,65 @@ test('capsules keep a shin spanning a steering column together and clear a tippe
   assert.ok(p.distanceTo(q)<.001)
 })
 
+test('mirrors and the overhanging rear bumper stop a hand without widening the entire vehicle',()=>{
+  const contacts=new FallContacts()
+  for(const [width,long,x,y,z] of [[1.84,4.85,1.05,1.06,.75],[2.04,5.95,1.22,1.43,1.85],[2.55,12,1.39,2.13,6.33]]){
+    contacts.prepare(origin,[{center:origin,heading:0,width,long}])
+    for(const sign of [-1,1]){
+      const hand=point(x*sign,y,z),below=point(x*sign,.7,z)
+      contacts.project(hand,.035)
+      contacts.project(below,.035)
+      assert.ok(sign*(hand.x-origin.x)>x+.03)
+      assert.ok(below.distanceTo(point(x*sign,.7,z))<.0001)
+    }
+    const middle=point(0,y,z)
+    if(long===12){
+      contacts.project(middle,.035)
+      assert.ok(middle.distanceTo(point(0,y,z))<.0001)
+    }
+  }
+  contacts.prepare(origin,[{center:origin,heading:0,width:1.84,long:4.85}])
+  const rear=point(0,.63,-2.475)
+  contacts.project(rear,.035)
+  assert.ok(rear.z<origin.z-2.52)
+})
+
+test('a closing wedge releases an ankle towards the hips regardless of vehicle order',()=>{
+  const contacts=new FallContacts()
+  const car=vehicleBody('car',at(-.214,-2.417),.05)
+  const side={center:at(-2.18),heading:0,long:12,width:1.88}
+  for(const cars of [[car,side],[side,car]]){
+    contacts.prepare(at(0,.53),cars)
+    const ankle=point(-1.117,.24,.091)
+    contacts.project(ankle,.112)
+    for(const v of cars)assert.ok(!overlap(ankle,.103,v))
+    assert.ok(ankle.z>origin.z+.14&&ankle.z<origin.z+.27)
+  }
+})
+
+test('a coat and shoulders clear opposing mirrors before standing up in a narrow gap',async()=>{
+  const {w,render,measure}=await actor('fisherman',1.28,true)
+  const cars=[-1,1].map(s=>vehicleBody('car',at(s*1.208,0),0))
+  knock(w,2.7,15.6,push)
+  let furthest=0,penetration=0,fall
+  for(let i=0;i<620&&w.reaction;i++){
+    advancePedestrian(w,1/120,.69,cars)
+    if(!w.reaction)break
+    fall=w.reaction.ragdoll
+    furthest=Math.max(furthest,w.center.z-origin.z)
+    if(i>=12&&i%10)continue
+    render()
+    measure(p=>{
+      const x=Math.abs(p.x-origin.x),z=p.z-origin.z
+      const mirror=Math.min(x-(1.208-1.05),p.y-.99,1.13-p.y,z-.698,.797-z)
+      penetration=Math.max(penetration,mirror,Math.min(x-.273,1-p.y))
+    })
+  }
+  assert.ok(furthest>.3&&furthest<.6&&w.center.z<origin.z+.28)
+  assert.ok(fall?.landed&&fall.up.y>.94&&!w.reaction)
+  assert.ok(penetration<.008,'coat penetration '+penetration)
+})
+
 test('a turning driver leaves space for an outstretched arm outside the hip footprint',()=>{
   const w=pedestrian(at(1.85,4))
   const from=vehicleBody('car',at(),0),to=vehicleBody('car',at(0,1.4),.08)
@@ -206,6 +348,94 @@ test('a turning driver leaves space for an outstretched arm outside the hip foot
   assert.ok(crossingLimit(from,9,w,0)<2)
   assert.ok(crowdsLimbs(w,from,to))
   assert.ok(!crowdsLimbs(w,to,from))
+})
+
+test('a moving bumper stops at the hand before it reaches the walking footprint and can back away',async()=>{
+  const {w}=await actor()
+  knock(w,0,6,push)
+  startFall(w,[])
+  w.vx=w.vz=0
+  const hand=w.reaction.ragdoll.sides[0].arm.tip
+  // Sweep across the outstretched hand while the hips stay outside the lane.
+  const car=vehicleBody('car',at(1.4,-3.1),0)
+  const next={...car,center:at(1.4,-2.55)}
+  const hit={}
+  assert.ok(clearance(next,w)>0)
+  assert.equal(carFits(next,[w],0,car,hit),false)
+  assert.equal(hit.other,w)
+  assert.ok(hit.nz<-.9&&Math.abs(hit.arm)>.5)
+  assert.ok(carFits(car,[w],0,next))
+  car.motion={mass:1530,speed:14,motor:new Motorist(1530),stopLight:0}
+  assert.ok(strikePlayer(car,{...next,center:at(1.4,-1.93)},w,1/12,0))
+  assert.ok(!overlap(hand.p,hand.radius,car)&&clearance(car,w)>0)
+  assert.ok(w.vz>0)
+})
+
+test('a backpack, shoes and head fit between two bus sides throughout a fall and recovery',async()=>{
+  const heading=-1.02,halfGap=.28
+  const {w,render,measure}=await actor('hoodie-teen',heading+.16,true)
+  const buses=[-1,1].map(s=>({center:local(origin,heading,s*(1.275+halfGap),0),heading,width:2.55,long:12}))
+  const dir=heading+1.95
+  knock(w,7.65*Math.sin(dir),7.65*Math.cos(dir),{x:-Math.cos(heading),z:Math.sin(heading)})
+  let worst=0,stood=false,down=false
+  for(let i=0;i<660&&w.reaction;i++){
+    advancePedestrian(w,1/120,.53,buses)
+    const r=w.reaction
+    if(!r)break
+    for(const b of buses)assert.ok(clearance(b,w)>-.0002)
+    if(i%9)continue
+    render()
+    measure(p=>{
+      const x=(p.x-origin.x)*Math.cos(heading)-(p.z-origin.z)*Math.sin(heading)
+      worst=Math.max(worst,Math.abs(x)-halfGap)
+    })
+    down||=r.ragdoll.landed&&riseProgress(r)===0
+    stood||=riseProgress(r)>.91
+  }
+  assert.ok(down&&stood&&!w.reaction)
+  assert.ok(worst<.008,'bus side penetration '+worst)
+})
+
+test('two oncoming buses pinning a pedestrian cannot launch them again',async()=>{
+  for(const fps of [12,120]){
+    const {w,render,measure}=await actor('man',.01,true)
+    const motor=new Motorist(11400)
+    const bus={center:at(0,-6.39),heading:0,width:2.55,long:12,
+      motion:{motor,mass:11400,speed:22.5,stopLight:0}}
+    motor.dislodge(22.5,0,0,1)
+    const oncoming=new Motorist(11400)
+    oncoming.dislodge(8.7,0,0,1)
+    const front={center:at(0,7),heading:Math.PI,width:2.55,long:12,
+      motion:{motor:oncoming,mass:11400,speed:8.7,stopLight:0}}
+    const side={center:at(-2.57,0),heading:0,width:2.55,long:12}
+    const cars=[side,front,bus],street=new StreetImpacts([...cars,w])
+    const hero=vehicleBody('car',at(-15),0)
+    let hit,peak=0,penetration=0,checked=0
+    for(let i=0;i<fps*6;i++){
+      street.finish(1/fps,.29,hero.center,hero)
+      const f=w.reaction?.ragdoll
+      if(!f){if(hit)break;continue}
+      hit??=f
+      assert.equal(f,hit)
+      peak=Math.max(peak,f.pelvis.p.y)
+      for(const body of cars){
+        assert.ok(clearance(body,w)>=-.0002)
+        for(const j of f.joints)assert.ok(!overlap(j.p,j.radius-.002,body))
+      }
+      if(i%Math.ceil(fps/10))continue
+      render()
+      const faces=cars.map(b=>({p:b.center,s:Math.sin(b.heading),c:Math.cos(b.heading)}))
+      measure(p=>{
+        for(const {p:centre,s,c} of faces){
+          const x=p.x-centre.x,z=p.z-centre.z
+          penetration=Math.max(penetration,Math.min(1.275-Math.abs(x*c-z*s),6-Math.abs(x*s+z*c)))
+        }
+      })
+      checked++
+    }
+    assert.ok(front.center.z<origin.z+6.99&&checked>15&&hit?.landed&&hit.up.y>.94&&!w.reaction)
+    assert.ok(peak<1.6&&penetration<.008,'height '+peak+' penetration '+penetration)
+  }
 })
 
 test('at a near half-turn the torso follows a single recovery arc',async()=>{
@@ -316,4 +546,33 @@ test('at a thin wall the head and both arms remain on the same side as the hips'
     }
   }
   assert.ok(reached&&!w.reaction)
+})
+
+test('holding the accelerator against a thin wall cannot squeeze limbs through either surface',async()=>{
+  const edge=at(-54,.48)
+  wall(edge.x,edge.z,20,.06,2.3)
+  for(const fps of [12,120]){
+    const {w}=await actor('man',-.28,true)
+    Object.assign(w.center,at(-54,0))
+    const car=vehicleBody('car',at(-54.54,-2.89),-.06)
+    const motor=new Motorist(1530),street=new StreetImpacts([w])
+    motor.velocity=30
+    let fall,peak=0,blocked=false
+    for(let tick=0;tick<fps*7;tick++){
+      motor.advance(car,1/fps,.28,tick<fps*4?1:0,false,.16,[w],(dt,body)=>street.step(dt,.16,body))
+      street.finish(1/fps,.16,car.center,car)
+      const f=w.reaction?.ragdoll
+      if(!f)continue
+      fall??=f
+      assert.equal(f,fall)
+      assert.ok(clearance(car,w)>-.001)
+      peak=Math.max(peak,f.pelvis.p.y)
+      for(const j of f.joints){
+        assert.ok(j.p.z+j.radius<=edge.z-.029)
+        if(j.p.y<1)assert.ok(!overlap(j.p,j.radius-.002,car))
+        blocked||=j.p.z+j.radius>edge.z-.06
+      }
+    }
+    assert.ok(blocked&&fall?.landed&&peak<2.1&&!w.reaction)
+  }
 })

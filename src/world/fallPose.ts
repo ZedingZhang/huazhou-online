@@ -9,6 +9,8 @@ type Bones=Record<string,Object3D>
 const a=new Vector3(),b=new Vector3(),c=new Vector3(),d=new Vector3()
 const origin=new Vector3(),across=new Vector3(),up=new Vector3(),front=new Vector3()
 const rootInverse=new Quaternion(),identity=new Quaternion()
+const rest=new Quaternion()
+const sides=[['Left',1],['Right',3]] as const
 const matrix=new Matrix4(),q=new Quaternion(),parent=new Quaternion(),turn=new Quaternion()
 
 function skull(rig:Bones,k:number,out:Vector3){
@@ -57,7 +59,7 @@ function align(bone:Object3D,from:Vector3,to:Vector3,limit?:number){
 // Match the rest skeleton's hip/shoulder frame to the physical torso.
 // Keep the actor root upright: it is also the navigation and camera anchor.
 export function skinFall(body:Object3D,rig:Bones,fall:Ragdoll){
-  const root=body.parent!
+  const root=body.parent!,blend=fall.restBlend
   body.position.set(0,0,0);body.quaternion.identity()
   rig.LeftUpLeg.getWorldPosition(a);rig.RightUpLeg.getWorldPosition(b)
   origin.lerpVectors(a,b,.5)
@@ -69,40 +71,76 @@ export function skinFall(body:Object3D,rig:Bones,fall:Ragdoll){
   turn.setFromRotationMatrix(matrix.makeBasis(fall.left,fall.up,fall.front)).multiply(q)
   root.getWorldQuaternion(rootInverse).invert()
   body.getWorldQuaternion(q)
-  body.quaternion.copy(rootInverse).multiply(turn).multiply(q)
+  body.quaternion.copy(rootInverse).multiply(turn).multiply(q).slerp(identity,blend)
+  origin.y-=.007
+  origin.lerp(fall.pelvis.p,1-blend)
   rig.LeftUpLeg.getWorldPosition(a);rig.RightUpLeg.getWorldPosition(b)
-  body.position.subVectors(fall.pelvis.p,a.lerp(b,.5)).applyQuaternion(rootInverse)
+  body.position.subVectors(origin,a.lerp(b,.5)).applyQuaternion(rootInverse)
   // The head may turn independently of the shoulder axis.
+  rest.copy(rig.Head.quaternion)
   skull(rig,body.scale.y,origin)
   align(rig.Head,origin,a.copy(fall.skull.p),.635)
-  limbs(rig,fall)
-  const offsets=skinContacts(body,fall.contacts)
-  if(offsets.some(o=>o.lengthSq()>1e-8)){
+  rig.Head.quaternion.slerp(rest,blend)
+  limbs(rig,fall,blend)
+  let shifted=false
+  for(let pass=0;pass<3;pass++){
+    const offsets=skinContacts(body,fall.contacts)
+    if(!offsets.some(o=>o.lengthSq()>1e-8))return
     body.position.add(a.copy(offsets[0]).applyQuaternion(rootInverse))
-    limbs(rig,fall,offsets)
-    // A fully extended limb cannot reach a target beyond its length.
-    // Clear any residual contact by moving the skeleton as a unit.
+    adjustLimbs(rig,offsets)
+    // Give a trapped limb one extra bend before moving the whole body.
+    if(!pass&&fall.contacts.confined&&offsets.some(o=>o.lengthSq()>.0004))continue
     const residual=skinContacts(body,fall.contacts,true)[0]
     body.position.add(a.copy(residual).applyQuaternion(rootInverse))
+    // A large sideways shift may press the opposite hand into a door.
+    if(shifted||!fall.contacts.confined||residual.x**2+residual.z**2<=.000144)break
+    shifted=true
   }
 }
 
-const zero=new Vector3()
-function limbs(rig:Bones,fall:Ragdoll,offsets?:Vector3[]){
+function adjustLimbs(rig:Bones,offsets:Vector3[]){
+  for(const [key,i] of sides){
+    adjust(rig[key+'Arm'],rig[key+'ForeArm'],rig[key+'Hand'],offsets[0],offsets[i],offsets[i+4])
+    adjust(rig[key+'UpLeg'],rig[key+'Leg'],rig[key+'Foot'],offsets[0],offsets[i+1],offsets[i+5])
+  }
+}
+
+// A shoe or palm can be caught against the opposite side of a gap from
+// the torso. Solve from the current skinned position, retaining its world
+// orientation, so moving the chest doesn't drive the toes into the bumper.
+function adjust(upper:Object3D,lower:Object3D,end:Object3D,root:Vector3,foot:Vector3,knee:Vector3){
+  if(root.lengthSq()+foot.lengthSq()+knee.lengthSq()<1e-8)return
+  end.getWorldQuaternion(q)
+  end.getWorldPosition(b).add(foot).sub(root)
+  lower.getWorldPosition(a).sub(upper.getWorldPosition(c)).addScaledVector(knee,2.5)
+  solveLimb(upper,lower,end,b,a)
+  end.quaternion.copy(lower.getWorldQuaternion(parent).invert().multiply(q))
+}
+
+// Blend in world space before solving the elbow or knee. Interpolating
+// the two bone rotations independently can swing a planted foot out in
+// a wide arc when the knee has folded around a bumper.
+function pose(upper:Object3D,lower:Object3D,end:Object3D,l:Ragdoll['sides'][number]['leg'],blend:number){
+  a.subVectors(l.hinge.p,l.base.p)
+  b.copy(l.end.p)
+  if(blend){
+    rest.copy(end.quaternion)
+    a.lerp(lower.getWorldPosition(c).sub(upper.getWorldPosition(d)),blend)
+    b.lerp(end.getWorldPosition(c),blend)
+  }
+  solveLimb(upper,lower,end,b,a)
+}
+function limbs(rig:Bones,fall:Ragdoll,blend:number){
   for(const {arm,leg,sign} of fall.sides){
-    const key=sign===1?'Left':'Right',side=sign===1?1:3
-    const palm=offsets?.[side]??zero,sole=offsets?.[side+1]??zero
-    const elbow=offsets?.[side+4]??zero,knee=offsets?.[side+5]??zero
+    const key=sign===1?'Left':'Right'
     const upper=rig[key+'Arm'],fore=rig[key+'ForeArm'],hand=rig[key+'Hand']
     const thigh=rig[key+'UpLeg'],shin=rig[key+'Leg'],foot=rig[key+'Foot']
-    solveLimb(upper,fore,hand,b.copy(arm.end.p).add(palm).addScaledVector(elbow,.7),
-      a.subVectors(arm.hinge.p,arm.base.p).addScaledVector(elbow,1.65))
-    if(!offsets){
-      hand.getWorldPosition(a);fore.getWorldPosition(b)
-      align(hand,a.lerp(b,-.38),c.copy(arm.tip.p))
-    }
-    solveLimb(thigh,shin,foot,b.copy(leg.end.p).add(sole).addScaledVector(knee,.7),
-      a.subVectors(leg.hinge.p,leg.base.p).addScaledVector(knee,1.65))
-    orient(foot,rig[key+'ToeBase'],b.copy(leg.tip.p).add(sole).addScaledVector(knee,.7))
+    pose(upper,fore,hand,arm,blend)
+    hand.getWorldPosition(a);fore.getWorldPosition(b)
+    align(hand,a.lerp(b,-.38),c.copy(arm.tip.p))
+    if(blend)hand.quaternion.slerp(rest,blend)
+    pose(thigh,shin,foot,leg,blend)
+    orient(foot,rig[key+'ToeBase'],leg.tip.p)
+    if(blend)foot.quaternion.slerp(rest,blend)
   }
 }

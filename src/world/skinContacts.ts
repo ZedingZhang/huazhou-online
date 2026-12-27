@@ -1,4 +1,4 @@
-import { BufferGeometry, Mesh, Object3D, SkinnedMesh, Vector3 } from 'three'
+import { BufferGeometry, Matrix4, Mesh, Object3D, SkinnedMesh, Vector3 } from 'three'
 import type { FallContacts } from '../game/fallContacts.ts'
 import { groundHeight } from '../game/town.ts'
 
@@ -35,7 +35,7 @@ export function prepareSkinContacts(){
 function samples(mesh:Mesh,g=mesh.geometry){
   const cached=support.get(g)
   if(cached)return cached
-  const {position,skinIndex}=g.attributes
+  const {position,skinIndex,skinWeight}=g.attributes
   const bones=mesh instanceof SkinnedMesh?mesh.skeleton.bones:undefined
   const high=new Float32Array((bones?.length??1)*26).fill(-Infinity)
   // The fitted portrait replaces the original head. The old vertices can
@@ -44,22 +44,24 @@ function samples(mesh:Mesh,g=mesh.geometry){
   if(g.index)for(let i=0;i<g.index.count;i++)used[g.index.getX(i)]=1
   else used.fill(1)
   const indices=new Int32Array(high.length).fill(-1)
-  // The underside of a flexed thigh can press into the nose of the
-  // saddle between its two extreme points. Keep an eight-way ring
-  // every ten centimetres along the legs in the bind pose.
-  const legs=bones?.map(b=>/Leg$/.test(b.name)?new Map<number,number[]>():undefined)
+  // A saddle or mirror can press into a thigh or coat between its
+  // extreme points. Sample rings along the limbs. A sleeve blended
+  // with the torso can stretch away from the rest of the upper arm.
+  const rings=bones?.map(b=>/Leg$|Arm$|Spine|Hips/.test(b.name)?new Map<number,number[]>():undefined)
+  const arms=bones?.map(b=>/Arm$/.test(b.name))
   for(let i=0;i<position.count;i++){
     if(!used[i])continue
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
-    const bone=bones?skinIndex.getX(i):0,leg=legs?.[bone]
-    if(leg){
-      const band=Math.floor(y*10)
-      let row=leg.get(band)
-      if(!row){row=new Array(8).fill(i);leg.set(band,row)}
+    const bone=bones?skinIndex.getX(i):0,ring=rings?.[bone]
+    if(ring){
+      const arm=arms?.[bone]
+      const band=Math.floor(arm?x*15:y*10)*4+Math.floor(skinWeight.getX(i)*3)
+      let row=ring.get(band)
+      if(!row){row=new Array(8).fill(i);ring.set(band,row)}
       let n=0
       for(let u=-1;u<=1;u++)for(let w=-1;w<=1;w++){
         if(!u&&!w)continue
-        if(x*u+z*w>position.getX(row[n])*u+position.getZ(row[n])*w)row[n]=i
+        if((arm?y:x)*u+z*w>(arm?position.getY(row[n]):position.getX(row[n]))*u+position.getZ(row[n])*w)row[n]=i
         n++
       }
     }
@@ -73,37 +75,84 @@ function samples(mesh:Mesh,g=mesh.geometry){
   }
   const points:Sample[]=[]
   const chosen=new Set(indices)
-  if(legs)for(const leg of legs)if(leg)for(const row of leg.values())for(const i of row)chosen.add(i)
+  if(rings)for(const ring of rings)if(ring)for(const row of ring.values())for(const i of row)chosen.add(i)
   for(const vertex of chosen)if(vertex>=0){
     const name=bones?.[skinIndex.getX(vertex)].name??''
     const side=name.startsWith('Left')?1:3
-    const part=/Hand|ForeArm/.test(name)?side:/Foot|ToeBase|^LeftLeg|^RightLeg/.test(name)?side+1:
-      /UpLeg/.test(name)?side+5:/Arm$/.test(name)?side+4:0
+    // The top of the thigh and the hem of a jacket share the UpLeg
+    // weight. Resolve the hip end with the pelvis. Pushing the knee out
+    // of a door here would lever the shoe into the opposite vehicle.
+    const y=position.getY(vertex)
+    const part=/Hand|ForeArm/.test(name)?side:/Foot|ToeBase/.test(name)?side+1:
+      /UpLeg/.test(name)?(y>-.184?0:side+5):/Leg$/.test(name)?(y>-.71?side+5:side+1):
+      /Arm$/.test(name)?side+4:0
     points.push({vertex,part})
   }
   support.set(g,points)
   return points
 }
 
-const p=new Vector3(),delta=new Vector3()
+const p=new Vector3(),delta=new Vector3(),normal=new Vector3()
+// All the samples of a sleeve or trouser leg use the same few bones.
+// Compute each bone transform once per pose, keeping full precision
+// even far from the world origin. Rebuild after each IK adjustment.
+const palette:Matrix4[]=[]
+const bind=new Vector3(),weighted=new Vector3(),world=new Matrix4()
+function preparePose(mesh:SkinnedMesh){
+  const {bones,boneInverses}=mesh.skeleton
+  world.multiplyMatrices(mesh.matrixWorld,mesh.bindMatrixInverse)
+  for(let i=0;i<bones.length;i++){
+    const transform=palette[i]??=new Matrix4()
+    transform.multiplyMatrices(bones[i].matrixWorld,boneInverses[i])
+  }
+}
+function skinVertex(mesh:SkinnedMesh,index:number){
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes
+  bind.fromBufferAttribute(position,index).applyMatrix4(mesh.bindMatrix)
+  p.set(0,0,0)
+  for(let i=0;i<4;i++){
+    const w=skinWeight.getComponent(index,i)
+    if(w)p.addScaledVector(weighted.copy(bind).applyMatrix4(palette[skinIndex.getComponent(index,i)]),w)
+  }
+  p.applyMatrix4(world)
+}
+
 // Torso, hands / boots, elbows / knees. This is a visual contact
 // refinement only. Never feed render-frame corrections back into physics.
 const offsets=Array.from({length:9},()=>new Vector3())
 export function skinContacts(body:Object3D,contacts:FallContacts,rigid=false){
   if(!rigid)contacts.refresh()
   for(const v of offsets)v.set(0,0,0)
+  let lo=-Infinity,hi=Infinity
+  normal.set(0,0,0)
   body.updateMatrixWorld(true)
   body.traverseVisible(node=>{
     if(!(node instanceof Mesh))return
+    const skinned=node instanceof SkinnedMesh&&!node.morphTargetInfluences
+    if(skinned)preparePose(node)
     for(const {vertex,part} of samples(node)){
       const out=offsets[rigid?0:part]
-      node.getVertexPosition(vertex,p).applyMatrix4(node.matrixWorld).add(out)
+      if(skinned)skinVertex(node,vertex)
+      else node.getVertexPosition(vertex,p).applyMatrix4(node.matrixWorld)
+      p.add(out)
       delta.copy(p)
       if(contacts.nearby)contacts.project(p,rigid?.006:.019)
       p.y=Math.max(p.y,groundHeight(p)+(rigid?.006:.014))
-      out.add(p.sub(delta))
+      p.sub(delta)
+      out.add(p)
+      // Two parallel faces may leave less than the requested skin
+      // margin. Share that margin instead of favouring the last vertex
+      // (often a fingertip on the opposite side from a backpack).
+      if(contacts.confined&&out===offsets[0]&&(p.x||p.z)){
+        const d=Math.hypot(p.x,p.z)
+        if(!normal.lengthSq())normal.set(p.x/d,0,p.z/d)
+        const side=p.dot(normal)
+        if(side>.98*d)lo=Math.max(lo,out.dot(normal))
+        if(side<-.98*d)hi=Math.min(hi,out.dot(normal))
+      }
     }
   })
+  if(lo>hi)offsets[0].addScaledVector(normal,(lo+hi)*.5-offsets[0].dot(normal))
   for(const v of offsets)v.clampLength(0,.095)
   return offsets
 }
