@@ -117,6 +117,23 @@ function skinVertex(mesh:SkinnedMesh,index:number){
   p.applyMatrix4(world)
 }
 
+// A kerb can rise between support vertices. Give each low sample a
+// small footprint, limiting the extra lift at taller steps and walls.
+const probe={x:0,z:0}
+function supportHeight(p:Vector3){
+  const y=groundHeight(p)
+  if(p.y>y+.054)return y
+  const r=.046
+  probe.x=p.x-r;probe.z=p.z
+  let top=Math.max(y,groundHeight(probe))
+  probe.x=p.x+r
+  top=Math.max(top,groundHeight(probe))
+  probe.x=p.x;probe.z=p.z-r
+  top=Math.max(top,groundHeight(probe))
+  probe.z=p.z+r
+  return Math.min(y+.036,Math.max(top,groundHeight(probe)))
+}
+
 // Torso, hands / boots, elbows / knees. This is a visual contact
 // refinement only. Never feed render-frame corrections back into physics.
 const offsets=Array.from({length:9},()=>new Vector3())
@@ -137,7 +154,7 @@ export function skinContacts(body:Object3D,contacts:FallContacts,rigid=false){
       p.add(out)
       delta.copy(p)
       if(contacts.nearby)contacts.project(p,rigid?.011:.019)
-      p.y=Math.max(p.y,groundHeight(p)+(rigid?.01:.014))
+      p.y=Math.max(p.y,supportHeight(p)+(rigid?.01:.014))
       p.sub(delta)
       out.add(p)
       // Two parallel faces may leave less than the requested skin

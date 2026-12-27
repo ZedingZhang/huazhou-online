@@ -14,9 +14,10 @@ import { StreetImpacts } from '../src/game/streetImpacts.ts'
 import { Motion } from '../src/game/motion.ts'
 import { fresh } from '../src/game/progress.ts'
 import { strikePlayer } from '../src/game/trafficContact.ts'
+import { groundHeight, street } from '../src/game/town.ts'
 import { captureFall, clearStanding, skinFall } from '../src/world/fallPose.ts'
 import { orient } from '../src/world/limbs.ts'
-import { prepareSkinContacts, registerSkin } from '../src/world/skinContacts.ts'
+import { prepareSkinContacts, registerSkin, skinContacts } from '../src/world/skinContacts.ts'
 import { bodyTriangles, sockets } from '../src/world/tailor.ts'
 import { headMesh } from '../src/world/headMesh.ts'
 import { parse } from './glb.mjs'
@@ -143,6 +144,32 @@ test('a standing sleeve clears the player car even when the hip footprint fits',
   const after=protrusion()
   assert.ok(after<=.001,'remaining depth '+after)
   assert.equal(w.center.x,origin.x)
+})
+
+test('the last return stride clears the ground after the car has left contact range',async()=>{
+  const {body,root,rig,measure}=await actor('fisherman',0,true)
+  body.position.y=-.035
+  const lowest=()=>{
+    root.updateMatrixWorld(true)
+    let y=Infinity
+    measure(p=>{y=Math.min(y,p.y-groundHeight(p))})
+    return y
+  }
+  assert.ok(lowest()<-.015)
+  clearStanding(body,rig,[],undefined,true)
+  assert.ok(lowest()>=0)
+})
+
+test('a support sample on the road accounts for the kerb between vertices',()=>{
+  const edge=local(street,street.a,4.7,0),top=local(street,street.a,4.74,0)
+  assert.ok(groundHeight(top)>groundHeight(edge))
+  const mesh=new Mesh(new BufferGeometry().setAttribute('position',
+    new Float32BufferAttribute([0,0,0,.002,0,0,0,0,.002],3)))
+  mesh.position.set(edge.x,.013,edge.z)
+  const contacts=new FallContacts()
+  contacts.prepare(edge,[])
+  const offset=skinContacts(mesh,contacts)[0]
+  assert.ok(mesh.position.y+offset.y>=groundHeight(top))
 })
 
 test('getting up after a tumble does not pivot the torso through a half turn on sliding feet',async()=>{

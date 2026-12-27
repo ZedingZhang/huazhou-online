@@ -25,7 +25,7 @@ export const outfits=[
   {name:'藏青',shirt:0x284360,trim:0x112e4d},
 ]
 const bodies=['man','woman-in-sweater','farmer-woman','business-woman','fisherman','hoodie-teen','chef-woman']
-type Motion={speed:number,plant?:boolean,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean,reaction?:Reaction,helmet?:boolean}
+type Motion={speed:number,plant?:boolean,returning?:boolean,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean,reaction?:Reaction,helmet?:boolean}
 type Pose={node:T.Object3D,q:T.Quaternion,p:T.Vector3}
 const neutral=new T.Color(1,1,1)
 
@@ -279,8 +279,10 @@ export class Person {
   animate(t:number,dt:number,opt:Motion){
     const ride=!!opt.ride,air=opt.air??0
     this.lift=opt.reaction?.lift??air
-    // Check the soles through the first walking cycle after a fall.
-    this.settling=this.fall?.restBlend ? 1.6 : Math.max(0,this.settling-dt)
+    // The return trip has variable length. Keep supporting the toes
+    // until the last walking stride has blended into the idle pose.
+    const returning=opt.returning&&opt.speed>0
+    this.settling=this.fall?.restBlend||returning ? .5 : Math.max(0,this.settling-dt)
     this.fall=opt.reaction?.ragdoll
     this.body.quaternion.identity()
     this.body.position.x=0

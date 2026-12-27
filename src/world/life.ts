@@ -186,7 +186,7 @@ export class Life {
     if(!returning)return false
     person.root.position.y=groundHeight(pos)+.007
     person.root.rotation.y=body.heading
-    person.animate(t,dt,{speed:Math.hypot(body.vx,body.vz),plant:true})
+    person.animate(t,dt,{speed:Math.hypot(body.vx,body.vz),plant:true,returning:true})
     return true
   }
   private populate(p:Point,t:number,initial:boolean,q:number){
