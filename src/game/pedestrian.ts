@@ -9,6 +9,33 @@ export function pedestrian(center:Point,heading=0,capture?:CapturePose):Pedestri
   return {center,heading,width:.536,long:.536,vx:0,vz:0,capture}
 }
 
+// After getting up, wait if a bumper still covers the destination.
+// A purely lateral step can reverse on the next frame and play the walk
+// cycle forever. Check a stride ahead and require real progress instead.
+export function walkBack(w:Pedestrian,to:Point,dt:number,clear:(p:Point,r:number)=>boolean){
+  const p=w.center,d=distance(p,to)
+  w.vx=w.vz=0
+  if(d<.045)return false
+  const r=w.width*.5
+  if(!dt||d<2.4&&!clear(to,r))return true
+  const a=Math.atan2(to.x-p.x,to.z-p.z),step=Math.min(d,1.28*dt)
+  const reach=Math.min(d,.46)
+  for(const turn of [0,.53,-.53,.85,-.85]){
+    const ahead=local(p,a+turn,0,reach)
+    if(distance(ahead,to)>d-.35*reach||!clear(ahead,.52))continue
+    const next=local(p,a+turn,0,step)
+    if(!clear(next,r))continue
+    const angle=angleDiff(w.heading,a+turn)
+    w.heading+=clamp(angle,-dt*4.2,dt*4.2)
+    // Turn towards the free path before transferring weight onto a foot.
+    if(Math.abs(angle)>.86)break
+    w.vx=(next.x-p.x)/dt;w.vz=(next.z-p.z)/dt
+    p.x=next.x;p.z=next.z
+    break
+  }
+  return true
+}
+
 // As a scooter tips, separate the rider on the high side if possible.
 // In a tight queue wait for room instead of spawning inside another body.
 export function riderLanding(bike:Footprint,angle:number,others:readonly Footprint[]){

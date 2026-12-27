@@ -530,7 +530,11 @@ export class Ragdoll{
         for(const {leg} of this.sides)leg.plant=0
         this.rollOff(r,step)
       }
-      const pull=recover?(this.recovery??=new GetUp(this,w.heading)).guide(this,w,recover,floor):0
+      if(recover&&!this.recovery){
+        this.recovery=new GetUp(this,w.heading)
+        r.heading=this.recovery.heading
+      }
+      const pull=this.recovery?.guide(this,w,recover,floor)??0
       if(pull)for(const {leg} of this.sides)leg.tip.floor-=leg.plant*.029*this.scale
       // Use a softer coupling until the feet clear the pedals.
       // The traffic solver has already integrated the whole-body slide,
@@ -547,6 +551,13 @@ export class Ragdoll{
           j.p.add(delta)
         }
         this.structure()
+        // A bent knee can drag the support foot along the pavement.
+        // Restore its grip before the speed limit and hard contacts, so
+        // a moving bumper can still displace the ankle or interrupt it.
+        if(pull)for(const {leg} of this.sides)if(leg.plant){
+          leg.end.p.lerp(leg.end.goal,.38*leg.plant)
+          leg.tip.p.lerp(leg.tip.goal,.38*leg.plant)
+        }
         // Releasing a pinned joint can otherwise apply the accumulated
         // error in one tick. Bound motion relative to the sliding body,
         // then let hard contacts take precedence over the speed limit.

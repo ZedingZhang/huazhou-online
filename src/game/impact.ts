@@ -105,7 +105,10 @@ export class RoadMotion{
       // another full launch impulse on every solver iteration.
       const wall=fall?.fall&&fall.blocked
       const pinned=wall&&wall.x*hit.nx+wall.z*hit.nz>.7
-      impulse=normalImpulse(closing,pinned?1:1+ratio,turn,yawLimit,0,0)
+      // The opposite bumper may have just accelerated the pedestrian
+      // towards us. A blocked contact has zero normal speed, even then.
+      impulse=pinned?normalImpulse(-normal,1,turn,yawLimit,0,0):
+        normalImpulse(closing,1+ratio,turn,yawLimit,0,0)
       const friction=impulse*(person.reaction?.035:.28)
       drag=clamp(tangential/(1+ratio),-friction,friction)
       if(!person.reaction&&closing>.22)this.emergency=clamp(.5+closing*.054,.59,1.51)

@@ -1,5 +1,7 @@
 import { Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 import type { Point } from '../game/math.ts'
+import { isPedestrian, overlap, type Footprint } from '../game/contact.ts'
+import { FallContacts } from '../game/fallContacts.ts'
 import type { FallFit, FallPose, Ragdoll, SidePose } from '../game/ragdoll.ts'
 import { groundHeight } from '../game/town.ts'
 import { orient, solveLimb } from './limbs.ts'
@@ -82,18 +84,35 @@ export function skinFall(body:Object3D,rig:Bones,fall:Ragdoll){
   align(rig.Head,origin,a.copy(fall.skull.p),.635)
   rig.Head.quaternion.slerp(rest,blend)
   limbs(rig,fall,blend)
+  fitSkin(body,rig,fall.contacts)
+}
+
+// The first walking stride can reach well outside the hip footprint.
+// Sample the animated sleeves and boots on the latest vehicle transforms,
+// including a parked player car. Skip distant walkers and open streets.
+const standing=new FallContacts()
+export function clearStanding(body:Object3D,rig:Bones,traffic:readonly Footprint[],extra?:Footprint,settling=false){
+  const root=body.parent!,p=root.position
+  if(!settling&&!(extra&&overlap(p,.72,extra))&&
+    !traffic.some(v=>!isPedestrian(v)&&overlap(p,.72,v)))return
+  standing.prepare(p,traffic,extra)
+  root.getWorldQuaternion(rootInverse).invert()
+  fitSkin(body,rig,standing)
+}
+
+function fitSkin(body:Object3D,rig:Bones,contacts:FallContacts){
   let shifted=false
   for(let pass=0;pass<3;pass++){
-    const offsets=skinContacts(body,fall.contacts)
+    const offsets=skinContacts(body,contacts)
     if(!offsets.some(o=>o.lengthSq()>1e-8))return
     body.position.add(a.copy(offsets[0]).applyQuaternion(rootInverse))
     adjustLimbs(rig,offsets)
     // Give a trapped limb one extra bend before moving the whole body.
-    if(!pass&&fall.contacts.confined&&offsets.some(o=>o.lengthSq()>.0004))continue
-    const residual=skinContacts(body,fall.contacts,true)[0]
+    if(!pass&&contacts.confined&&offsets.some(o=>o.lengthSq()>.0004))continue
+    const residual=skinContacts(body,contacts,true)[0]
     body.position.add(a.copy(residual).applyQuaternion(rootInverse))
     // A large sideways shift may press the opposite hand into a door.
-    if(shifted||!fall.contacts.confined||residual.x**2+residual.z**2<=.000144)break
+    if(shifted||!contacts.confined||residual.x**2+residual.z**2<=.000144)break
     shifted=true
   }
 }

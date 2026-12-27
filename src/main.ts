@@ -192,6 +192,7 @@ async function start(){
       player.resolveImpact()
       // Lane traffic can hit the player after the normal animation pass.
       if(player.actor.fall!==player.reaction?.ragdoll)player.updateBody(t,0)
+      if(!player.mounted&&player.view==='walk')player.actor.clearTraffic(life.traffic.nearby,player.body)
     }
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)

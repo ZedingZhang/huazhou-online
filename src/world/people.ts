@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { Footing,solveLimb } from './limbs.ts'
 import type { CapturePose, Ragdoll } from '../game/ragdoll.ts'
-import { captureFall, skinFall } from './fallPose.ts'
+import type { Footprint } from '../game/contact.ts'
+import { captureFall, clearStanding, skinFall } from './fallPose.ts'
 import { registerSkin } from './skinContacts.ts'
 import { umbrella } from './umbrella.ts'
 import { sheltered } from '../game/physics.ts'
@@ -43,6 +44,7 @@ export class Person {
   private seated:Pose[]=[]
   private riding=0
   fall?:Ragdoll
+  private settling=0
   readonly captureFall:CapturePose
   private canopy?:T.Mesh
   private opened=0
@@ -271,9 +273,14 @@ export class Person {
         new T.Vector3(s*.92,-.6,-.54))
     }
   }
+  clearTraffic(traffic:readonly Footprint[],extra?:Footprint){
+    if(this.root.visible&&!this.fall)clearStanding(this.body,this.rigByName,traffic,extra,this.settling>0)
+  }
   animate(t:number,dt:number,opt:Motion){
     const ride=!!opt.ride,air=opt.air??0
     this.lift=opt.reaction?.lift??air
+    // Check the soles through the first walking cycle after a fall.
+    this.settling=this.fall?.restBlend ? 1.6 : Math.max(0,this.settling-dt)
     this.fall=opt.reaction?.ragdoll
     this.body.quaternion.identity()
     this.body.position.x=0

@@ -6,13 +6,15 @@ import { local } from '../src/geo/city.ts'
 import { clearance, crowdsLimbs, crossingLimit, overlap } from '../src/game/contact.ts'
 import { carFits, Motorist, vehicleBody } from '../src/game/driving.ts'
 import { FallContacts } from '../src/game/fallContacts.ts'
-import { pedestrian, knock, advancePedestrian, startFall } from '../src/game/pedestrian.ts'
+import { pedestrian, knock, advancePedestrian, startFall, walkBack } from '../src/game/pedestrian.ts'
 import { isClear, wall } from '../src/game/physics.ts'
 import { riseProgress } from '../src/game/ragdoll.ts'
 import { spillTrafficRider } from '../src/game/spill.ts'
 import { StreetImpacts } from '../src/game/streetImpacts.ts'
+import { Motion } from '../src/game/motion.ts'
+import { fresh } from '../src/game/progress.ts'
 import { strikePlayer } from '../src/game/trafficContact.ts'
-import { captureFall, skinFall } from '../src/world/fallPose.ts'
+import { captureFall, clearStanding, skinFall } from '../src/world/fallPose.ts'
 import { orient } from '../src/world/limbs.ts'
 import { prepareSkinContacts, registerSkin } from '../src/world/skinContacts.ts'
 import { bodyTriangles, sockets } from '../src/world/tailor.ts'
@@ -71,8 +73,106 @@ async function actor(id='man',heading=0,idle=false){
       for(const i of seen)observer(m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld))
     }
   }
-  return {w,render,measure,rig}
+  return {w,render,measure,rig,body,root}
 }
+
+test('equal oncoming sedans stop without firing one backwards through the pinned player',async()=>{
+  const {w}=await actor('man',Math.PI/2,true)
+  for(const fps of [12,30,60,120])for(const order of [1,-1]){
+    const state={...fresh(),position:at(),heading:Math.PI/2}
+    const player=new Motion(state)
+    player.exposed.capture=w.capture
+    const cars=[order,-order].map(sign=>{
+      const motor=new Motorist(1530)
+      motor.detached=true
+      motor.velocity=12
+      return {center:at(0,sign*3.55),heading:sign>0?Math.PI:0,width:1.84,long:4.85,
+        motion:{motor,mass:1530,speed:12,stopLight:0}}
+    })
+    player.traffic=player.streetUsers=cars
+    const street=new StreetImpacts(cars)
+    player.afterStep=(dt,w)=>street.step(dt,0,w)
+    let hit=false,reverse=0
+    for(let i=0;i<fps*1.5;i++){
+      player.move(1/fps,i/fps,0,0,false)
+      street.finish(1/fps,0,state.position,undefined,false,player.exposed)
+      player.resolveImpact()
+      hit||=!!player.reaction?.ragdoll
+      for(const car of cars){
+        reverse=Math.max(reverse,-car.motion.motor.velocity)
+        assert.ok(clearance(car,player.exposed)>-.001)
+      }
+    }
+    assert.ok(hit&&reverse<.35&&cars.every(c=>c.motion.motor.speed<.1),fps+' fps, reverse '+reverse)
+  }
+})
+
+test('a blocked pedestrian waits by the wall and resumes walking when the car leaves',()=>{
+  const car=vehicleBody('car',at(.1,-1.98),.091),home=at()
+  for(const fps of [12,30,60]){
+    const w=pedestrian(at(3.1,.15))
+    const wall=(p,r)=>p.z+Math.min(r,.35)<origin.z+.55
+    const free=(p,r)=>wall(p,r)&&!overlap(p,r,car)
+    const d=()=>Math.hypot(w.center.x-home.x,w.center.z-home.z)
+    const start=d()
+    for(let i=0;i<fps*6;i++){
+      const before=d()
+      assert.ok(walkBack(w,home,1/fps,free))
+      assert.ok(d()<=before&&free(w.center,w.width*.5))
+      if(i>fps*3)assert.equal(Math.hypot(w.vx,w.vz),0)
+    }
+    assert.ok(d()<start-.1&&d()>1)
+    for(let i=0;i<fps*3;i++)walkBack(w,home,1/fps,wall)
+    assert.ok(d()<.045)
+  }
+})
+
+test('a standing sleeve clears the player car even when the hip footprint fits',async()=>{
+  const {w,rig,measure,body,root}=await actor('fisherman',0,true)
+  const car=vehicleBody('car',at(),0)
+  car.center.x+=car.width*.509+.28
+  const protrusion=()=>{
+    root.updateMatrixWorld(true)
+    let depth=-Infinity
+    measure(p=>{if(p.y>0&&p.y<1.02)depth=Math.max(depth,p.x-origin.x-.28)})
+    return depth
+  }
+  const before=protrusion()
+  assert.ok(!overlap(w.center,w.width*.5,car)&&before>.02,'initial depth '+before)
+  clearStanding(body,rig,[],car)
+  const after=protrusion()
+  assert.ok(after<=.001,'remaining depth '+after)
+  assert.equal(w.center.x,origin.x)
+})
+
+test('getting up after a tumble does not pivot the torso through a half turn on sliding feet',async()=>{
+  const {w,rig,render}=await actor('fisherman',-1.2,true)
+  knock(w,0,32,{x:-1,z:0})
+  let prev,turn=0,slip=0,steps=0
+  for(let i=0;i<800&&w.reaction;i++){
+    advancePedestrian(w,1/120,0,[])
+    if(!w.reaction)break
+    const t=riseProgress(w.reaction)
+    if(t===0||i%5)continue
+    render()
+    const pos=key=>rig[key].getWorldPosition(new Vector3())
+    const across=pos('LeftArm').sub(pos('RightArm'))
+    const angle=Math.atan2(-across.z,across.x)
+    const feet=['Left','Right'].map(key=>({p:pos(key+'Foot'),toe:pos(key+'ToeBase')}))
+    if(prev){
+      turn+=Math.abs(Math.atan2(Math.sin(angle-prev.angle),Math.cos(angle-prev.angle)))
+      for(const [side,{p,toe}] of feet.entries()){
+        const old=prev.feet[side]
+        if(toe.y<.066&&old.toe.y<.066&&p.y<.195&&old.p.y<.195){
+          slip=Math.max(slip,Math.hypot(old.p.x-p.x,old.p.z-p.z))
+          steps++
+        }
+      }
+    }
+    prev={feet,angle}
+  }
+  assert.ok(steps>=6&&slip<.055&&turn<1.4,'grounded samples '+steps+', slide '+slip+', turn '+turn)
+})
 
 test('glances do not create a ragdoll and secondary blows preserve the moving pose',async()=>{
   const {w,rig}=await actor()
@@ -153,7 +253,10 @@ test('recovery braces on the ground, plants a foot before extending and blends i
   for(const sign of [-1,1]){
     const {w,rig,render}=await actor('man',0,true)
     const pos=name=>rig[name].getWorldPosition(new Vector3())
-    const idle=['LeftHand','RightFoot','Head'].map(name=>[name,pos(name).sub(w.center)])
+    // A roll can change the final heading. Check support, toe placement
+    // and the complete idle pose in the recovered character's frame.
+    const localPose=p=>p.sub(w.center).applyAxisAngle(new Vector3(0,1,0),-w.heading)
+    const idle=['LeftHand','RightFoot','Head'].map(name=>[name,localPose(pos(name))])
     knock(w,0,sign*10,push)
     let braced=false,planted=false,standing=false
     for(let i=0;i<620&&w.reaction;i++){
@@ -164,12 +267,12 @@ test('recovery braces on the ground, plants a foot before extending and blends i
       render()
       if(t<.32){
         const hand=['LeftHand','RightHand'].map(pos).sort((a,b)=>a.y-b.y)[0]
-        braced||=hand.y<.135&&sign*(hand.z-w.center.z)>.1&&pos('Head').y>.35
+        braced||=hand.y<.135&&sign*localPose(hand).z>.1&&pos('Head').y>.35
       }else if(t>.46&&t<.6){
         const toes=['LeftToeBase','RightToeBase'].map(pos)
-        planted||=toes.some(p=>p.y<.08&&p.z>w.center.z)&&pos('Hips').y<.56
+        planted||=toes.some(p=>p.y<.08&&localPose(p).z>0)&&pos('Hips').y<.56
       }else if(t>.99){
-        for(const [name,rest] of idle)assert.ok(pos(name).sub(w.center).distanceTo(rest)<.035,name)
+        for(const [name,rest] of idle)assert.ok(localPose(pos(name)).distanceTo(rest)<.035,name)
         standing=true
       }
     }

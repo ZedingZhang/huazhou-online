@@ -7,7 +7,7 @@ import { marketWalk, sellerSites } from '../game/marketplaces.ts'
 import { shopPeople } from '../game/layout.ts'
 import { model } from './assets.ts'
 import type { Pedestrian } from '../game/contact.ts'
-import { pedestrian } from '../game/pedestrian.ts'
+import { pedestrian, walkBack } from '../game/pedestrian.ts'
 import { propAt } from '../game/physics.ts'
 import { Person } from './people.ts'
 import { footShadow } from './geometry.ts'
@@ -93,6 +93,7 @@ export class Life {
   private people:Resident[]=[]
   private walkers:Walker[]=[]
   private pedestrians:Pedestrian[]=[]
+  private upright:Person[]=[]
   readonly traffic:Traffic
   readonly shadows:FootShadows
   private headlights=new Headlights()
@@ -168,7 +169,7 @@ export class Life {
   private recovering(person:Person,body:Pedestrian,t:number,dt:number,eye:T.Vector3,q:number){
     this.pedestrians.push(body)
     person.setDetail(eye,q)
-    if(!body.reaction)return false
+    if(!body.reaction){this.upright.push(person);return false}
     person.root.rotation.y=body.heading
     person.root.position.y=groundHeight(body.center)+.007+body.reaction.lift
     const speed=body.reaction.fall||body.reaction.age<.2?0:Math.hypot(body.vx,body.vz)
@@ -178,26 +179,14 @@ export class Life {
   // Leave the route during a collision. Walk back towards a nearby point
   // afterwards rather than snapping to the old sample on the next tick.
   private returnTo(person:Person,body:Pedestrian,to:Point,t:number,dt:number,p:Point){
-    const pos=body.center,d=distance(pos,to)
-    body.vx=body.vz=0
-    if(d<.045)return false
-    const a=Math.atan2(to.x-pos.x,to.z-pos.z)
-    const step=Math.min(d,1.28*dt)
-    for(const turn of [0,.53,-.53,1.09,-1.09,1.56,-1.56]){
-      const next=local(pos,a+turn,0,step)
-      // Keep the same clearance used for the slide. At high frame rates
-      // a single walking step can be shorter than an extra safety margin.
-      const r=body.width*.5
-      if(!isClear(next,r)||distance(next,p)<Math.min(.67,distance(pos,p))||this.traffic.occupies(next,r)||
-        this.walkers.some(w=>w.body!==body&&w.track&&distance(w.body.center,next)<r+w.body.width*.5))continue
-      body.vx=(next.x-pos.x)/Math.max(.001,dt);body.vz=(next.z-pos.z)/Math.max(.001,dt)
-      pos.x=next.x;pos.z=next.z
-      body.heading+=angleDiff(body.heading,a+turn)*clamp(dt*6)
-      break
-    }
+    const pos=body.center
+    const returning=walkBack(body,to,dt,(next,r)=>
+      isClear(next,Math.min(.35,r))&&distance(next,p)>=Math.min(.67,distance(pos,p))&&!this.traffic.occupies(next,r)&&
+      !this.walkers.some(w=>w.body!==body&&w.track&&distance(w.body.center,next)<r+w.body.width*.5))
+    if(!returning)return false
     person.root.position.y=groundHeight(pos)+.007
     person.root.rotation.y=body.heading
-    person.animate(t,dt,{speed:Math.hypot(body.vx,body.vz)})
+    person.animate(t,dt,{speed:Math.hypot(body.vx,body.vz),plant:true})
     return true
   }
   private populate(p:Point,t:number,initial:boolean,q:number){
@@ -241,6 +230,7 @@ export class Life {
     }
     this.last.x=p.x;this.last.z=p.z
     this.pedestrians.length=0
+    this.upright.length=0
     const vendors=sellerSites.find(row=>distance(row[0],p)<98)
     // Reuse the same rigs in both markets. Warm up one per frame on the
     // approach instead of constructing another crowd at the starting street.
@@ -290,7 +280,18 @@ export class Life {
       }
       if(w.returning){
         w.at=clamp(closest(w.track,w.body.center),1,w.track.len-1)
-        const home=sample(w.track,w.at,w.side,w.forward)
+        let home=sample(w.track,w.at,w.side,w.forward)
+        // A displaced car may still cover the original walking line.
+        // Resume at the nearest open point, favouring onward travel.
+        if(this.traffic.occupies(home.pos,.52)){
+          for(const offset of [.8,-.8,1.6,-1.6,2.4,-2.4,3.2,-3.2]){
+            const at=clamp(w.at+offset*w.forward,1,w.track.len-1)
+            const candidate=sample(w.track,at,w.side,w.forward)
+            if(!isClear(candidate.pos,.35)||this.traffic.occupies(candidate.pos,.52))continue
+            w.at=at;home=candidate
+            break
+          }
+        }
         if(this.returnTo(a,w.body,home.pos,t,dt,p))continue
         w.returning=false;w.steer=w.drift=w.aim=0;w.turn=t
       }
@@ -332,6 +333,7 @@ export class Life {
       person.animate(t,dt,{speed:0,wave:t>this.partyUntil-41.7&&t<this.partyUntil-40.1})
     }
     this.traffic.update(p,t,dt,night,view,eye,q,riding,this.pedestrians)
+    for(const person of this.upright)person.clearTraffic(this.traffic.streetUsers,this.traffic.playerBody)
     this.headlights.update(eye,this.traffic.fleet,this.walkers,hero,night,
       q===1&&view!=='tower'&&view!=='aerial'&&view!=='boat')
     this.train.update(p,dt,night,this.traffic.playerBody)

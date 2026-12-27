@@ -46,6 +46,7 @@ export class GetUp{
   private readonly start:Quaternion
   private readonly lift:Quaternion
   private readonly yaw:number
+  readonly heading:number
   private readonly prone:boolean
   private readonly lead:number
   private readonly positions=new Map<Joint,Vector3>()
@@ -53,18 +54,18 @@ export class GetUp{
   constructor(f:Ragdoll,heading:number){
     this.start=new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(f.left,f.up,f.front))
     this.lift=new Quaternion().setFromUnitVectors(f.up,vertical)
-    this.yaw=angleDiff(2*Math.atan2(this.start.y,this.start.w),heading)
+    // A tumble can finish facing away from the original impact. Get up
+    // over the resting support side. Leave any larger turn for walking.
+    const twist=angleDiff(2*Math.atan2(this.start.y,this.start.w),heading)
+    this.yaw=clamp(twist,-.52,.52)
+    this.heading=heading-twist+this.yaw
     this.prone=f.front.y<0
     const diff=axis.subVectors(f.sides[0].leg.end.p,f.sides[1].leg.end.p)
-    this.lead=diff.x*Math.sin(heading)+diff.z*Math.cos(heading)<0?-1:1
+    this.lead=diff.x*Math.sin(this.heading)+diff.z*Math.cos(this.heading)<0?-1:1
     for(const j of f.joints)this.positions.set(j,j.p.clone())
   }
   guide(f:Ragdoll,w:Pedestrian,t:number,ground:number){
-    const {start,lift,yaw,prone,lead,positions}=this
-    // Spread a large change of heading across the roll onto the elbow
-    // and the crouch. Bring the feet around before they take the load.
-    const pivot=clamp((Math.abs(yaw)-1.1)/1.7)
-    const heading=w.heading-yaw*pivot*(1-phase(t,.04,.425))
+    const {start,lift,yaw,heading,prone,lead,positions}=this
     const x=Math.sin(heading),z=Math.cos(heading),k=f.scale
     const push=phase(t,.015,.23),gather=phase(t,prone?.13:.28,.54),stand=phase(t,.53,.965)
     const settle=phase(t,.66,.985),shift=gather*(1-stand)
@@ -75,7 +76,7 @@ export class GetUp{
     const leanIn=phase(t,prone?.13:.26,.53)*(1-settle)
     const tilt=(prone?.93:.84)*leanIn
     spin.identity().slerp(lift,sit).multiply(start)
-    spin.premultiply(lean.setFromAxisAngle(vertical,yaw*phase(t,.19-.14*pivot,.65+.14*pivot)))
+    spin.premultiply(lean.setFromAxisAngle(vertical,yaw*phase(t,.13,.55)))
     spin.multiply(lean.setFromAxisAngle(across,tilt))
     spin.multiply(lean.setFromAxisAngle(forward,lead*(prone?.115:-.44)*push*(1-gather)))
     const guide=(j:Joint,u:number,y:number,v:number)=>{
@@ -95,18 +96,26 @@ export class GetUp{
       arm.base.goal.set(u*f.shoulder,0,0).applyQuaternion(spin).add(chest)
       // Draw one foot under the body. The other knee stays low until
       // the weight has moved over the sole, then the back foot steps in.
-      const plant=phase(t,first?.055:.145,first?.425:.49)
-      const trail=prone&&!first,step=trail?phase(t,.48,.735):1
-      const liftFoot=.042*Math.sin(Math.PI*plant)+.084*Math.sin(Math.PI*step)
-      const ankle=first?.054:mix(-.46,-.045,step)
-      const width=u*(.165+.031*(1-settle))
-      leg.plant=trail?phase(t,.52,.697):phase(plant,.38,.93)
-      guide(leg.end,width,.153+liftFoot,ankle)
-      guide(leg.tip,width+.023*u,.043+liftFoot,ankle+mix(-.107,.1,step))
-      for(const j of [leg.end,leg.tip])j.goal.y+=groundHeight(j.goal)-ground
+      const plant=phase(t,first?.055:.12,first?.415:.455)
+      const trail=prone&&!first,step=trail?phase(t,.535,.717):1
+      const ankle=first?.008:mix(-.355,-.035,step)
+      const width=u*.158
+      leg.plant=phase(plant,.4,.93)
+      guide(leg.end,width,mix(.19,.153,step),ankle)
+      guide(leg.tip,width+.023*u,.043,ankle+mix(-.107,.1,step))
+      // Break contact before the horizontal step. Let the leading foot
+      // finish moving before it bears weight and the back heel lifts.
+      const swing=phase(t,first?.045:.105,first?.49:.535)
+      const liftFoot=k*(.13*Math.sin(Math.PI*swing)+(trail?.14*Math.sin(Math.PI*phase(t,.51,.755)):0))
+      for(const j of [leg.end,leg.tip]){
+        j.goal.y+=groundHeight(j.goal)-ground
+        j.goal.lerp(positions.get(j)!,1-plant)
+        j.goal.y+=liftFoot
+      }
       if(f.contacts.nearby)fit(f,leg,.111)
       pole.set(x+.38*z*u,-.08,z-.38*x*u)
       bend(leg)
+      leg.hinge.goal.lerp(positions.get(leg.hinge)!,1-plant)
       // A supporting palm stays low, the opposite arm swings forward
       // for balance. The hands return to the sides after the legs extend.
       const leave=phase(t,first?.29:.37,first?.55:.64)
@@ -121,7 +130,6 @@ export class GetUp{
       pole.set(z*u*.78-x,-.54,-x*u*.78-z)
       bend(arm)
       const hand=phase(t,0,prone?.245:.285)
-      for(const j of [leg.hinge,leg.end,leg.tip])j.goal.lerp(positions.get(j)!,1-plant)
       for(const j of [arm.hinge,arm.end,arm.tip])j.goal.lerp(positions.get(j)!,1-hand)
     }
     for(const j of [f.pelvis,f.chest,f.skull])j.goal.lerp(positions.get(j)!,1-push)
