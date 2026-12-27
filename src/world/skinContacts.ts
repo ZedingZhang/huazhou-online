@@ -49,13 +49,17 @@ function samples(mesh:Mesh,g=mesh.geometry){
   // with the torso can stretch away from the rest of the upper arm.
   const rings=bones?.map(b=>/Leg$|Arm$|Shoulder|Spine|Hips/.test(b.name)?new Map<number,number[]>():undefined)
   const arms=bones?.map(b=>/Arm$|Shoulder/.test(b.name))
+  const shins=bones?.map(b=>/^(Left|Right)Leg$/.test(b.name))
   for(let i=0;i<position.count;i++){
     if(!used[i])continue
     const x=position.getX(i),y=position.getY(i),z=position.getZ(i)
     const bone=bones?skinIndex.getX(i):0,ring=rings?.[bone]
     if(ring){
       const arm=arms?.[bone]
-      const band=Math.floor((arm?x:y)*16)*4+Math.floor(skinWeight.getX(i)*3)
+      // A folded calf can lie almost parallel to the wall. Keep the
+      // different knee and ankle weights within each short slice.
+      const band=shins?.[bone]?Math.floor(y*40)*8+Math.floor(skinWeight.getX(i)*7):
+        Math.floor((arm?x:y)*16)*4+Math.floor(skinWeight.getX(i)*3)
       let row=ring.get(band)
       if(!row){row=new Array(8).fill(i);ring.set(band,row)}
       let n=0
@@ -153,7 +157,7 @@ export function skinContacts(body:Object3D,contacts:FallContacts,rigid=false){
       else node.getVertexPosition(vertex,p).applyMatrix4(node.matrixWorld)
       p.add(out)
       delta.copy(p)
-      if(contacts.nearby)contacts.project(p,rigid?.011:.019)
+      if(contacts.nearby)contacts.project(p,rigid?.016:.019)
       p.y=Math.max(p.y,supportHeight(p)+(rigid?.01:.014))
       p.sub(delta)
       out.add(p)

@@ -91,10 +91,16 @@ export function skinFall(body:Object3D,rig:Bones,fall:Ragdoll){
 // Sample the animated sleeves and boots on the latest vehicle transforms,
 // including a parked player car. Skip distant walkers and open streets.
 const standing=new FallContacts()
+function nearTraffic(p:Point,v:Footprint){
+  if(isPedestrian(v))return false
+  // Include the next tenth of a second of travel. At low frame rates
+  // the last walking stride can already be under an approaching hood.
+  const reach=.72+Math.min(1.06,Math.abs(v.motion?.speed??0)*.1)
+  return overlap(p,reach,v)
+}
 export function clearStanding(body:Object3D,rig:Bones,traffic:readonly Footprint[],extra?:Footprint,settling=false){
   const root=body.parent!,p=root.position
-  if(!settling&&!(extra&&overlap(p,.72,extra))&&
-    !traffic.some(v=>!isPedestrian(v)&&overlap(p,.72,v)))return
+  if(!settling&&!(extra&&nearTraffic(p,extra))&&!traffic.some(v=>nearTraffic(p,v)))return
   standing.prepare(p,traffic,extra)
   root.getWorldQuaternion(rootInverse).invert()
   fitSkin(body,rig,standing)

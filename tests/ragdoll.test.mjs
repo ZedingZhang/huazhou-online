@@ -160,6 +160,20 @@ test('the last return stride clears the ground after the car has left contact ra
   assert.ok(lowest()>=0)
 })
 
+test('the final stride before a fast impact receives ground support ahead of the bumper',async()=>{
+  const {body,root,rig,measure}=await actor('man',0,true)
+  const car=vehicleBody('car',at(0,-4.1),0)
+  body.position.y=-.035
+  clearStanding(body,rig,[car])
+  assert.equal(body.position.y,-.035)
+  car.motion={speed:11}
+  clearStanding(body,rig,[car])
+  root.updateMatrixWorld(true)
+  let lowest=Infinity
+  measure(p=>{lowest=Math.min(lowest,p.y)})
+  assert.ok(lowest>=0)
+})
+
 test('a support sample on the road accounts for the kerb between vertices',()=>{
   const edge=local(street,street.a,4.7,0),top=local(street,street.a,4.74,0)
   assert.ok(groundHeight(top)>groundHeight(edge))
