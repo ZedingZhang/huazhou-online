@@ -2,31 +2,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { bodyTriangles, sockets } from '../src/world/tailor.ts'
 import { distantMesh } from '../src/world/detail.ts'
-import { restoreStone, unusedPart } from '../src/world/modelParts.ts'
+import { fitSaddle, restoreStone, unusedPart } from '../src/world/modelParts.ts'
 import { headCount, headMesh } from '../src/world/headMesh.ts'
 import { MeshBuffer } from '../src/world/meshBuffer.ts'
-import { Color } from 'three'
+import { Color, Vector3 } from 'three'
 import sharp from 'sharp'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { parse } from './glb.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { prepareModel } from '../scripts/rig-assets.mjs'
-
-const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-// Decode with the same meshopt implementation and Three.js GLTF loader as
-// the game. Leave image checks to sharp so no browser canvas is required.
-async function parse(data){
-  const copy=Buffer.from(data),len=copy.readUInt32LE(12)
-  const json=JSON.parse(copy.toString('utf8',20,len+20))
-  json.materials=json.materials.map(({name})=>({name}))
-  copy.fill(32,20,len+20)
-  copy.write(JSON.stringify(json),20)
-  const gltf=await loader.parseAsync(copy.buffer.slice(copy.byteOffset,copy.byteOffset+copy.length),'')
-  const parts=[]
-  gltf.scene.traverse(node=>{if(node.isMesh)parts.push(node)})
-  gltf.scene.updateMatrixWorld(true)
-  return {parts,gltf}
-}
 
 const dir=new URL('../src/assets/city/',import.meta.url)
 
@@ -84,6 +67,35 @@ test('web character models match the original animated body at both distances',a
     const parser=after.gltf.parser
     const low=await parser.getDependency('accessor',parser.json.meshes[0].extras.distantIndices)
     sameTriangles(near,web,distantMesh(g).index,low)
+  }
+})
+
+test('the lowered saddle fits the rider without moving the steering column or the parked model',async()=>{
+  const name='city-bicycle.glb',data=readFileSync(new URL(name,dir))
+  const {file}=await prepareModel({name,data})
+  for(const bytes of [data,file.data]){
+    const {gltf}=await parse(bytes)
+    const frame=gltf.scene.clone()
+    frame.scale.setScalar(.93);frame.position.z=-.093
+    frame.updateMatrixWorld(true)
+    const bounds=()=>{
+      let seat=0,fork=0
+      const body=frame.getObjectByName('body'),p=new Vector3()
+      for(let i=0;i<body.geometry.attributes.position.count;i++){
+        body.getVertexPosition(i,p).applyMatrix4(body.matrixWorld)
+        if(p.z<0)seat=Math.max(seat,p.y)
+        else fork=Math.max(fork,p.y)
+      }
+      return {seat,fork}
+    }
+    const original=bounds()
+    fitSaddle(frame)
+    const fitted=bounds()
+    assert.ok(Math.abs(fitted.seat-.827)<.002)
+    assert.equal(original.fork,fitted.fork)
+    assert.ok(Math.abs(original.seat-fitted.seat-.126)<.001)
+    for(const key of ['body','fittings_2'])assert.notEqual(
+      gltf.scene.getObjectByName(key).geometry,frame.getObjectByName(key).geometry)
   }
 })
 

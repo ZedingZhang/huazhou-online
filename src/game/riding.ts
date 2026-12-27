@@ -1,4 +1,5 @@
 import { clamp, damp, type Point } from './math.ts'
+import { cycle } from './bikeSupport.ts'
 import { RoadMotion } from './impact.ts'
 import { overlap, type Contact, type Footprint } from './contact.ts'
 import { roadSpeeds } from './driving.ts'
@@ -7,9 +8,7 @@ import { constrain } from './physics.ts'
 // Metres in the local frame of the scooter, measured at the wheel hubs.
 export const frontHub=.664,rearHub=-.636,wheelbase=frontHub-rearHub,tyreRadius=.237
 
-// The 26-inch city bike uses the crank and steering pivots in the GLB.
-// Offset the frame so its bounding box is centred on the physics body.
-export const cycle={scale:.93,offset:-.093,front:.66*.93-.093,rear:-.46*.93-.093,radius:.351*.93}
+export { cycle }
 
 export function leanAngle(speed:number,turnRate:number){
   return clamp(-Math.atan(speed*turnRate/9.81),-.44,.44)

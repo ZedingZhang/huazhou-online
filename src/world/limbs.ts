@@ -7,7 +7,7 @@ const aim=new T.Vector3(),origin=new T.Vector3(),current=new T.Vector3(),tip=new
 const dest=new T.Vector3(),bend=new T.Vector3(),joint=new T.Vector3()
 const pivot=new T.Vector3(),axis=new T.Vector3(),desired=new T.Vector3()
 const rotation=new T.Quaternion(),parentQ=new T.Quaternion(),worldQ=new T.Quaternion()
-function orient(bone:T.Object3D,child:T.Object3D,towards:T.Vector3){
+export function orient(bone:T.Object3D,child:T.Object3D,towards:T.Vector3){
   bone.getWorldPosition(pivot)
   child.getWorldPosition(axis).sub(pivot).normalize()
   desired.subVectors(towards,pivot).normalize()

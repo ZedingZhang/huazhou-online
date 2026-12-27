@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { Vector3 } from 'three'
 import { local } from '../src/geo/city.ts'
 import { clearance, overlap } from '../src/game/contact.ts'
 import { Motorist, tipLimit } from '../src/game/driving.ts'
@@ -274,6 +275,27 @@ test('oblique impacts leave the player and frame clear of long vehicles and each
   assert.ok(thrown>58)
 })
 
+test('an oblique bus impact leaves room for the rider to clear the frame',()=>{
+  for(const [kind,x,z,heading,speed,approach,wet] of [
+    ['bicycle',-.9,-7.442,5.705,.678,7.354,.538],
+    ['scooter',-.338,-8.584,5.679,1.225,10.045,.52]
+  ])for(const rate of rates){
+    const bus=traffic(x,z,approach,'bus')
+    const {p,tick,events}=fixture(kind,[bus],rate,speed,wet,heading)
+    p.walker.capture=seated(kind,heading)
+    for(let i=0;i<rate*5;i++){
+      tick(bus)
+      if(!p.loose)continue
+      assert.ok(clearance(bus,p.exposed)>=-.001&&clearance(bus,p.body)>=-.001)
+      if(p.reaction&&p.reaction.age<=.76)continue
+      assert.ok(clearance(p.body,p.exposed)>=-.001)
+      for(const j of p.reaction?.ragdoll.joints??[])assert.ok(!overlap(j.p,j.radius*.5,bus))
+    }
+    assert.deepEqual(events,['land'])
+    assert.ok(p.loose.solid&&!p.loose.moving&&!p.recovering)
+  }
+})
+
 test('landing alongside a thin wall keeps both head and boots on the near side',()=>{
   wall(2000,-1203,24,.09,1.3)
   for(const kind of rides)for(const fps of rates){
@@ -287,5 +309,57 @@ test('landing alongside a thin wall keeps both head and boots on the near side',
     }
     p.resetTransport()
     assert.ok(!p.loose&&!p.parked&&!p.recovering)
+  }
+})
+
+// Approximate the measured contact pose in metres. These input points
+// deliberately retain the offset from the centre of the wheelbase.
+function seated(kind,heading){
+  return center=>{
+    const bicycle=kind==='bicycle'
+    const side=s=>{
+      const p=(x,y,z)=>{
+        const q=local(center,heading,x*s,z)
+        return new Vector3(q.x,y,q.z)
+      }
+      return bicycle?{
+        arm:[p(.195,1.43,-.167),p(.305,1.203,-.138),p(.245,1.098,.095),p(.214,1.045,.213)],
+        leg:[p(.094,.979,-.302),p(.163,.698,-.052),p(.139,.456,-.326),p(.15,.376,-.197)]
+      }:{
+        arm:[p(.196,1.484,-.156),p(.326,1.267,-.128),p(.274,1.12,.082),p(.248,1.045,.189)],
+        leg:[p(.094,.994,-.17),p(.214,.783,.125),p(.19,.417,.11),p(.201,.337,.239)]
+      }
+    }
+    return {left:side(1),right:side(-1),scale:1,head:new Vector3(center.x,bicycle?1.635:1.725,center.z)}
+  }
+}
+
+test('a falling rider clears the handlebars and rolls off a loaded shoulder before standing',()=>{
+  for(const [kind,v] of [['bicycle',8.3],['scooter',16]])for(const rate of rates){
+    const car=traffic(0,kind==='bicycle'?5:6,0)
+    car.motion.parked=true
+    const {s,p,events,tick}=fixture(kind,[car],rate,v)
+    p.walker.capture=seated(kind,pi)
+    let inverted=0,peak=0,low=Infinity,high=0,legs=0
+    for(let i=0;i<rate*6;i++){
+      tick()
+      const f=p.reaction?.ragdoll
+      if(!f)continue
+      if(f.up.y<-.5)inverted+=1/rate
+      peak=Math.max(peak,f.pelvis.p.y)
+      low=Math.min(low,f.pelvis.p.y)
+      if(f.landed)high=Math.max(high,f.up.y)
+      if(p.reaction.age>.76){
+        for(const j of f.joints){
+          assert.ok(!overlap(j.p,j.radius*.5,car))
+          assert.ok(j.p.y>=j.floor-1e-5)
+        }
+        legs=Math.max(legs,f.sides[0].leg.tip.p.distanceTo(f.sides[1].leg.tip.p))
+      }
+    }
+    assert.ok(peak>.9&&peak<1.85&&low<.36&&high>.93)
+    assert.ok(inverted<.56&&legs>.2)
+    assert.deepEqual(events,['land'])
+    assert.ok(!p.recovering&&p.loose.solid&&!overlap(s.position,.341,p.body))
   }
 })

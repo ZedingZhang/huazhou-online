@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { cycle } from '../game/riding.ts'
+import { fitSaddle } from './modelParts.ts'
 import { rig } from './assets.ts'
 
 // Retain the bike's native pivots. The handles turn around a raked column,
@@ -15,20 +16,6 @@ export function bicycleGrip(side:number,steer:number){
 export function pedalAnkle(side:number,crank:number){
   return new T.Vector3(side*.149*cycle.scale,(.282+.17*side*Math.sin(crank))*cycle.scale+.151,
     cycle.offset-.17*side*Math.cos(crank)*cycle.scale-.079)
-}
-
-// Support points in the steering column's local frame. The basket turns
-// with the fork, so it can reach the ground before a raised pedal or grip.
-export function bicycleSupport(roll:number,steer:number,crank:number){
-  const side=Math.sign(roll),s=Math.abs(Math.sin(roll)),c=Math.cos(roll)
-  const u=Math.cos(steer),v=side*Math.sin(steer)
-  const depth=(x:number,y:number,z:number)=>{
-    const height=pivot.y+axis.y*y-axis.z*(z*u+x*v)
-    return (x*u-z*v)*s-height*c
-  }
-  const pedal=.202*s-(.271-side*.17*Math.sin(crank))*c
-  return cycle.scale*Math.max(pedal,depth(.168,-.096,.468),depth(.313,.206,-.064),
-    depth(.034,-.891,.307),depth(.032,-.813,.385),.02*s)
 }
 
 export class Bicycle{
@@ -47,6 +34,7 @@ export class Bicycle{
     this.frame.scale.setScalar(cycle.scale)
     this.frame.position.z=cycle.offset
     this.root.add(this.frame)
+    fitSaddle(this.frame)
     this.frame.traverse(o=>{
       if(!(o instanceof T.Mesh))return
       o.castShadow=o.receiveShadow=true

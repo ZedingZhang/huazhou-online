@@ -1,11 +1,12 @@
 import * as T from 'three'
 import { axleGrade, Motorist, sedan } from '../game/driving.ts'
 import { suspension } from '../game/impact.ts'
-import { pedestrian, knock, riderLanding } from '../game/pedestrian.ts'
+import { pedestrian } from '../game/pedestrian.ts'
+import { spillTrafficRider } from '../game/spill.ts'
 import { StreetImpacts } from '../game/streetImpacts.ts'
 import { strikePlayer, yieldToPlayer } from '../game/trafficContact.ts'
 import { conditions } from './air.ts'
-import { clearance, crowds, crossingLimit, overlap, type Footprint, type Pedestrian, type TrafficMotion } from '../game/contact.ts'
+import { clearance, crowds, crowdsLimbs, crossingLimit, overlap, type Footprint, type Pedestrian, type TrafficMotion } from '../game/contact.ts'
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
 import { groundHeight } from '../game/town.ts'
@@ -33,7 +34,7 @@ type Vehicle=Footprint&{
   motion:TrafficMotion,target:number,drive?:Drive,lamps:T.Mesh,beam:ReturnType<typeof footShadow>,
   tails:T.Mesh,indicators?:T.Mesh,bodywork?:Bodywork,chassis?:Chassis,spin:number,steer:number,
   mount?:{near:Scooter,far:T.Group},bus:boolean,rider?:Person,wheels:T.Mesh[],detail:DetailLevel,
-  spill?:Pedestrian,spillShade?:ReturnType<typeof footShadow>,hazard?:T.Mesh
+  spill?:Pedestrian,hazard?:T.Mesh
 }
 
 class TrafficLights{
@@ -203,7 +204,6 @@ export class Traffic {
       c.height=undefined;c.shade.material.opacity=.7
       if(c.hazard)c.hazard.visible=false
       if(c.rider&&c.spill){
-        if(c.spillShade)c.spillShade.visible=false
         c.car.add(c.rider.root)
         c.rider.root.position.set(0,0,0)
         c.rider.root.rotation.set(0,0,0)
@@ -247,19 +247,13 @@ export class Traffic {
     const others=[...this.streetUsers,...this.actors,...this.traffic.filter(v=>v.drive)]
     if(this.playerBody)others.push(this.playerBody)
     if(this.exposed)others.push(this.exposed)
-    const landing=riderLanding(c,m.fallAngle,others)
-    if(!landing)return
-    const {p:at,side}=landing
     const rider=c.rider!,p=rider.root.position
     this.scene.add(rider.root)
-    if(!c.spillShade){
-      c.spillShade=footShadow(1.26,2.13)
-      this.scene.add(c.spillShade)
-    }
-    p.set(at.x,0,at.z)
-    const w=c.spill=pedestrian(p,c.heading)
-    const v=local({x:0,z:0},c.heading,m.lateral*.62+side*1.83,m.velocity*.82)
-    knock(w,v.x,v.z,{x:Math.cos(c.heading)*side,z:-Math.sin(c.heading)*side},.46)
+    p.set(c.center.x,groundHeight(c.center)+.008,c.center.z)
+    rider.root.rotation.set(0,c.heading,0)
+    c.spill=pedestrian(p,c.heading,rider.captureFall)
+    spillTrafficRider(c.spill,c,m,others)
+    return c.spill
   }
   // Apply the same camera clearance after a lane vehicle becomes a free
   // body. In particular, a bus must not reveal its interior around the
@@ -355,18 +349,11 @@ export class Traffic {
     walkers.length=0
     for(const w of pedestrians)walkers.push(w)
     for(const c of this.traffic)if(c.drive&&c.rider&&c.motion.motor?.fallen){
-      if(!c.spill)this.spill(c,c.motion.motor)
-      if(!c.spill)continue
-      const w=c.spill,rider=c.rider
+      const w=c.spill??this.spill(c,c.motion.motor),rider=c.rider
       rider.root.position.y=groundHeight(w.center)+.01+(w.reaction?.lift??0)
       rider.root.rotation.y=w.heading
       rider.setDetail(eye,q)
       rider.animate(t,dt,{speed:0,helmet:true,reaction:w.reaction})
-      const shade=c.spillShade!
-      shade.visible=true
-      shade.position.set(w.center.x,groundHeight(w.center)+.037,w.center.z)
-      shade.rotation.set(-Math.PI/2,w.heading,0,'YXZ')
-      shade.material.opacity=.58/(1+(w.reaction?.lift??0)*2)
       walkers.push(w)
     }
     for(const w of walkers)this.addNearby(w,p)
@@ -444,14 +431,14 @@ export class Traffic {
         const blocks=(v:Footprint)=>v!==c&&clearance(candidate,v)<0&&clearance(candidate,v)<clearance(c,v)
         const queued=(bump||obstructed||old.merge)&&(this.traffic.some(v=>v.drive&&blocks(v))||
           this.streetUsers.some(v=>v.motion?.parked&&blocks(v))||old.merge&&!roomFor(candidate))
-        const blocked=encroaches||queued||walkers.some(w=>crowds(w.center,.316,c,candidate))
+        const blocked=encroaches||queued||walkers.some(w=>crowds(w.center,.316,c,candidate)||crowdsLimbs(w,c,candidate))
         if(!blocked&&exposed&&motor&&strikePlayer(c,candidate,exposed,dt,wet,brakingStart)){
           c.drive=old
           this.displaced(c,motor,p,t,dt,night,eye,q)
           this.addNearby(c,p)
           continue
         }
-        if(blocked||(exposed?blocks(exposed):crowds(p,safety,c,candidate))){
+        if(blocked||(exposed?blocks(exposed)||crowdsLimbs(exposed,c,candidate):crowds(p,safety,c,candidate))){
           c.drive=old;c.motion.speed=0;pos=from;turn=0
         }
       }

@@ -1,6 +1,7 @@
 import type { Motorist } from './driving.ts'
 import type { Rider } from './riding.ts'
 import type { Dents } from './damage.ts'
+import type { CapturePose } from './ragdoll.ts'
 import type { Reaction } from './pedestrian.ts'
 import { clamp, type Point } from './math.ts'
 
@@ -13,6 +14,7 @@ export type TrafficMotion={
   motor?:Motorist
   rider?:Rider
   parked?:boolean
+  forkSupport?:number
 }
 export type Footprint={center:Point,heading:number,width:number,long:number,height?:number,motion?:TrafficMotion}
 
@@ -104,7 +106,7 @@ export function clearance(a:Footprint,b:Footprint,hit?:Contact){
   return gap
 }
 
-export type Pedestrian=Footprint&{vx:number,vz:number,reaction?:Reaction}
+export type Pedestrian=Footprint&{vx:number,vz:number,reaction?:Reaction,capture?:CapturePose,separating?:Footprint}
 export function isPedestrian(v:Footprint):v is Pedestrian{return 'vx' in v&&'vz' in v}
 
 // A walking person's shoulders turn independently of their direction of
@@ -138,9 +140,16 @@ export function crossingLimit(car:Footprint,speed:number,actor:Pedestrian,wet:nu
   const depth=x*dx+z*dz
   if(depth<=0)return Infinity
   const across=x*dz-z*dx,side=actor.vx*dz-actor.vz*dx,along=actor.vx*dx+actor.vz*dz
-  const gap=depth-car.long*.5-actor.long*.5
+  let halfWidth=actor.width*.5,halfLength=actor.long*.5
+  const fall=actor.reaction?.ragdoll
+  if(fall)for(const j of fall.joints){
+    const u=j.p.x-actor.center.x,v=j.p.z-actor.center.z
+    halfWidth=Math.max(halfWidth,Math.abs(u*dz-v*dx)+j.radius)
+    halfLength=Math.max(halfLength,j.radius-u*dx-v*dz)
+  }
+  const gap=depth-car.long*.5-halfLength
   const horizon=clamp(gap/Math.max(2.3,speed-along),0,1.28)
-  const margin=car.width*.5+actor.width*.5+.191
+  const margin=car.width*.5+halfWidth+.191
   if(Math.abs(across)>margin&&Math.abs(across+side*horizon)>margin&&across*(across+side*horizon)>0)return Infinity
   const wait=Math.max(0,gap-.941-.593*wet)
   return Math.max(0,Math.min(wait*1.218,Math.sqrt(2*wait*(5.94-1.44*wet)))+.61*along)
@@ -158,6 +167,14 @@ export function crowds(p:Point,r:number,before:Footprint,after:Footprint){
     return Math.hypot(Math.max(x,0),Math.max(z,0))+Math.min(0,Math.max(x,z))
   }
   return depth(after)<depth(before)-1e-7
+}
+
+// A lane follower may clear the hip and still sweep an outstretched
+// limb while turning. Permit backing away from an existing contact.
+export function crowdsLimbs(actor:Footprint,before:Footprint,after:Footprint){
+  if(!isPedestrian(actor))return false
+  const fall=actor.reaction?.ragdoll
+  return !!fall&&fall.joints.some(j=>crowds(j.p,j.radius+.043,before,after))
 }
 
 // A short local detour around a stopped vehicle. Keep the original street

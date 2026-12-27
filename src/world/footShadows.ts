@@ -5,6 +5,7 @@ import { groundHeight } from '../game/town.ts'
 import { cycle, frontHub, rearHub } from '../game/riding.ts'
 import type { Player } from '../game/player.ts'
 import type { Person } from './people.ts'
+import type { Traffic } from './vehicles.ts'
 
 // One transparent draw for the whole crowd. A diffuse patch anchors the
 // body in shade, two smaller ones follow the skinned feet near the camera.
@@ -15,9 +16,11 @@ export class FootShadows {
   private stamp=new T.Object3D()
   private toe=new T.Vector3()
   private ankle=new T.Vector3()
-  constructor(actors:Person[],reserve=0){
+  private fleet:Traffic['fleet']
+  constructor(actors:Person[],reserve=0,fleet:Traffic['fleet']=[]){
     this.actors=actors
-    const capacity=3*(actors.length+2+reserve)
+    this.fleet=fleet
+    const capacity=8*(actors.length+2+reserve+fleet.filter(v=>v.rider).length)
     const geo=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
     this.strength=new T.InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(T.DynamicDrawUsage)
     geo.setAttribute('strength',this.strength)
@@ -74,9 +77,26 @@ export class FootShadows {
     if(dist>58)return
     const floor=p.y-.008-a.lift
     if(ride)return this.bike(a.root,bicycle)
+    if(a.fall){
+      const stamp=(from:T.Vector3,to:T.Vector3,width:number,opacity:number)=>{
+        const mid=this.toe.lerpVectors(from,to,.5),h=groundHeight(mid)
+        const gap=clamp(mid.y-h-.093,0,1.52)
+        const dx=to.x-from.x,dz=to.z-from.z
+        this.add(mid.x,h,mid.z,Math.atan2(dx,dz),width+gap*.56,width+Math.hypot(dx,dz)*1.29+gap*.44,opacity/(1+gap*4))
+      }
+      const {pelvis,chest,skull,sides}=a.fall
+      stamp(pelvis.p,chest.p,1.076,.8)
+      stamp(chest.p,skull.p,.59,.53)
+      for(const {arm,leg} of sides){
+        stamp(leg.base.p,leg.hinge.p,.5,.41)
+        stamp(leg.hinge.p,leg.tip.p,.413,.53)
+        stamp(arm.hinge.p,arm.tip.p,.367,.42)
+      }
+      return
+    }
     const tread=treadAt(p)
     const spread=1+.39*a.lift
-    this.add(p.x,tread??floor,p.z,r.y,(1.51-.17*a.prone)*spread,(1.328+1.16*a.prone)*spread,
+    this.add(p.x,tread??floor,p.z,r.y,1.51*spread,1.328*spread,
       clamp((58-dist)/16)*(tread===undefined?.416:.24)/(spread*spread))
     const close=clamp(((q===1?17:10)-dist)/4)
     if(!close||a.lift>.295)return
@@ -104,6 +124,7 @@ export class FootShadows {
       else this.bike(parked,player.parked?.kind==='bicycle')
     }
     for(const a of this.actors)this.person(a,eye,q)
+    for(const v of this.fleet)if(v.spill&&v.rider)this.person(v.rider,eye,q)
     this.mesh.visible=this.mesh.count>0
     if(!this.mesh.visible)return
     this.mesh.instanceMatrix.needsUpdate=this.strength.needsUpdate=true

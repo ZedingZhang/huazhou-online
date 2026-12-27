@@ -16,7 +16,7 @@ export class StreetImpacts{
     near.length=0
     if(player)near.push(player)
     if(parked)near.push(parked)
-    for(const v of this.users)if(v!==body){
+    for(const v of this.users)if(v!==body&&!(isPedestrian(v)&&v.separating===body)){
       const range=(v.long+body.long)*.5+3.8
       if(Math.abs(body.center.x-v.center.x)<range&&Math.abs(body.center.z-v.center.z)<range)near.push(v)
     }

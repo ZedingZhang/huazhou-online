@@ -1,11 +1,12 @@
 import { local } from '../geo/city.ts'
 import { overlap, type Footprint, type Pedestrian } from './contact.ts'
 import { angleDiff, clamp, distance, type Point } from './math.ts'
+import { Ragdoll, riseProgress, type CapturePose } from './ragdoll.ts'
 import { constrain, isClear } from './physics.ts'
 
 export const pedestrianMass=72
-export function pedestrian(center:Point,heading=0):Pedestrian{
-  return {center,heading,width:.536,long:.536,vx:0,vz:0}
+export function pedestrian(center:Point,heading=0,capture?:CapturePose):Pedestrian{
+  return {center,heading,width:.536,long:.536,vx:0,vz:0,capture}
 }
 
 // As a scooter tips, separate the rider on the high side if possible.
@@ -21,18 +22,75 @@ export function riderLanding(bike:Footprint,angle:number,others:readonly Footpri
   }
 }
 
+// While the legs straddle a tipping frame, resolve actual limb contacts
+// in 3D and ease the walking footprint out along an unobstructed path.
+export function separateFrame(w:Pedestrian,dt:number,frame:Footprint,traffic:readonly Footprint[],hero?:Footprint){
+  const p=w.center,r=w.width*.5,hit=w.reaction
+  if(!hit?.ejected)return
+  if(!overlap(p,r,frame))return
+  if(hit.age<.136)return
+  const free=(q:Point)=>isClear(q,r)&&(!hero||!overlap(q,r,hero))&&traffic.every(v=>v===frame||!overlap(q,r,v))
+  // At speed inertia supplies most of the separation. Only add the
+  // full step when the rider is about to come to rest over the frame.
+  const step=dt*clamp(16.7-Math.hypot(w.vx,w.vz),.75,4.3)
+  const edge={...p}
+  overlap(edge,r,frame,true)
+  const toward=(q:Point)=>{
+    const u=Math.min(1,step/Math.max(.001,distance(p,q)))
+    return {x:p.x+(q.x-p.x)*u,z:p.z+(q.z-p.z)*u}
+  }
+  // Separating along the shortest normal works in the open. If that
+  // would push the rider into a bumper or wall, slide along it instead.
+  const next=toward(edge)
+  if(free(edge)&&free(next)){
+    Object.assign(p,next)
+    return
+  }
+  let best:Point|undefined,range=2
+  const a=Math.atan2(edge.x-p.x,edge.z-p.z)
+  for(let i=0;i<16;i++){
+    const angle=a+Math.PI/8*(i%2?-1:1)*Math.ceil(i/2)
+    const dx=Math.sin(angle),dz=Math.cos(angle)
+    const q={x:p.x+dx*step,z:p.z+dz*step}
+    if(!free(q))continue
+    for(let d=.082;d<range;d+=.082){
+      const v={x:p.x+d*dx,z:p.z+d*dz}
+      if(!free(v))break
+      if(!overlap(v,r,frame)){best=q;range=d;break}
+    }
+  }
+  if(best)Object.assign(p,best)
+}
+
+// A low wheel or footboard can catch a helmet between the frame and the
+// ground. Slide the body out along the contact normal before pushing up.
+// This moves the navigation anchor too, so there is no snap on recovery.
+function clearHelmet(w:Pedestrian,dt:number,others:readonly Footprint[],extra?:Footprint){
+  const hit=w.reaction,f=hit?.ragdoll
+  if(!hit||!f?.landed||hit.age<.29||f.skull.p.y>f.skull.floor+.22)return
+  const p=w.center,r=w.width*.5,{p:head,radius}=f.skull
+  const trapped=(v:Footprint)=>v.motion?.motor?.fallen&&overlap(head,radius,v)&&!overlap(p,r,v)
+  const frame=extra&&trapped(extra)?extra:others.find(trapped)
+  if(!frame)return
+  const q={x:head.x,z:head.z}
+  overlap(q,radius,frame,true)
+  const s=Math.min(1,dt*.62/Math.max(.001,distance(q,head)))
+  q.x=p.x+(q.x-head.x)*s;q.z=p.z+(q.z-head.z)*s
+  if(isClear(q,r)&&(!extra||!overlap(q,r,extra))&&others.every(v=>v===w||!overlap(q,r,v)))Object.assign(p,q)
+}
+
 export type Reaction={
   age:number,strength:number,heading:number,fall:boolean,
   lift:number,vy:number,groundTime:number
   avoidX:number,avoidZ:number
-  forward:boolean,side:number,ejected?:boolean
+  forward:boolean,side:number,ejected?:boolean,ragdoll?:Ragdoll
 }
 
 // The feet first lose their footing, then the shoulders catch up. Leave
 // time for the person to stop sliding before they push themselves up.
 export function reactionPose(r:Reaction){
   const smooth=(t:number)=>{const a=clamp(t);return a*a*(3-2*a)}
-  const start=smooth(r.age/.14),rise=r.fall?smooth((r.groundTime-.58-.65*r.strength)/1.16):0
+  const start=smooth(r.age/.14),rise=r.fall?smooth(riseProgress(r)):0
   const brace=start*(1-smooth((r.age-.18)/.56))*(.36+.64*r.strength)
   const down=r.fall?smooth(r.age/.43)*(1-rise):0
   return {brace,down,rise,step:Math.sin(Math.PI*clamp(r.age/.57))*brace}
@@ -42,7 +100,7 @@ export function reactionPose(r:Reaction){
 // nearer corner instead of sticking to a flat bumper for the whole skid.
 // Repeated contact can still push a person, but does not restart a fall
 // every physics tick or keep launching them into the air.
-export function knock(w:Pedestrian,x:number,z:number,escape:Point,lift=0){
+export function knock(w:Pedestrian,x:number,z:number,escape:Point){
   const delta=Math.hypot(x,z)
   const old=w.reaction
   if(!delta||delta<.075&&!old)return
@@ -56,10 +114,11 @@ export function knock(w:Pedestrian,x:number,z:number,escape:Point,lift=0){
     const k=Math.min(1,speed/Math.max(.001,Math.hypot(dx,dz)))
     w.vx=dx*k;w.vz=dz*k
   }
+  old?.ragdoll?.impulse(x,z)
   if(old&&delta<Math.max(1.7,old.strength*7.5))return
   if(old&&old.age<.35&&(old.fall||delta<3.3))return
   const strength=clamp(delta/10,.14,1)
-  const fall=delta>=3.3||lift>0||!!old?.fall
+  const fall=delta>=3.3||!!old?.fall
   // A blow from behind sends the person onto their hands. Keep the
   // nearest facing instead of spinning them through half a turn.
   const forward=old?.fall?old.forward:fall&&x*Math.sin(w.heading)+z*Math.cos(w.heading)>0
@@ -67,16 +126,24 @@ export function knock(w:Pedestrian,x:number,z:number,escape:Point,lift=0){
   const side=old?.fall?old.side:Math.sign(escape.x*Math.cos(heading)-escape.z*Math.sin(heading))
   w.reaction={age:old?.fall&&old.age>.42?.43:0,heading,strength,fall,
     avoidX:escape.x,avoidZ:escape.z,
-    lift:Math.max(old?.lift??0,lift),vy:old?.fall?old.vy:fall?clamp((delta-4.6)*.158,0,2.8):0,groundTime:0,
-    forward,side,ejected:old?.ejected}
+    lift:old?.lift??0,vy:old?.fall?old.vy:fall?clamp((delta-4.6)*.158,0,2.8):0,groundTime:0,
+    forward,side,ejected:old?.ejected,ragdoll:old?.ragdoll}
+}
+
+export function startFall(w:Pedestrian,others:readonly Footprint[],extra?:Footprint){
+  const r=w.reaction
+  if(!r?.fall||!w.capture||r.ragdoll)return
+  r.ragdoll=new Ragdoll(w.capture(w.center,r.lift),w,r)
+  r.ragdoll.fit(w.center,others,extra)
 }
 
 // Called on the same short time steps as the striking vehicle. Clip the
 // slide against walls, verges, other people and vehicles before committing
 // the pose. At a wall only the inward part of the velocity is lost.
-export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:readonly Footprint[],player?:Footprint){
+export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:readonly Footprint[],player?:Footprint,frame?:Footprint){
   const r=w.reaction
   if(!r||dt<=0)return
+  startFall(w,others,frame??player)
   r.age+=dt
   const facing=!r.fall&&r.age>.22?Math.atan2(r.avoidX,r.avoidZ):r.heading
   w.heading+=clamp(angleDiff(w.heading,facing),-8.9*dt,8.9*dt)
@@ -86,7 +153,7 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
   const speed=Math.hypot(w.vx,w.vz)
   if(!r.lift){
     r.vy=0
-    if(speed<.9)r.groundTime+=dt
+    if(speed<.9&&(!r.ragdoll||r.ragdoll.landed||r.age>1.5))r.groundTime+=dt
   }
   const friction=(r.fall?5.65:6.9)*(1-.31*wet)
   // The first landing absorbs some forward speed. At high speeds the
@@ -107,7 +174,7 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
   for(let pass=0;pass<3;pass++){
     constrain(next,rad)
     let blocked=player&&overlap(next,rad,player,true)
-    for(const v of others)if(v!==w&&overlap(next,rad,v,true))blocked=true
+    for(const v of others)if(v!==w&&v!==w.separating&&overlap(next,rad,v,true))blocked=true
     if(!blocked)break
   }
   if(!isClear(next,rad-.0001)||distance(p,next)>speed*dt+.12){
@@ -123,7 +190,13 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
     }
     p.x=next.x;p.z=next.z
   }
-  if(r.fall?r.groundTime>=1.74+.65*r.strength:r.age>.79&&speed<.1){
+  if(w.separating){
+    separateFrame(w,dt,w.separating,others,player)
+    if(!overlap(p,rad,w.separating))w.separating=undefined
+  }
+  clearHelmet(w,dt,others,frame??player)
+  r.ragdoll?.advance(w,r,dt,wet,others,frame??player)
+  if(r.fall?riseProgress(r)===1:r.age>.79&&speed<.1){
     w.vx=w.vz=0
     w.reaction=undefined
   }

@@ -1,6 +1,6 @@
 import { clamp, damp, distance, angleDiff, type Point } from './math.ts'
 import { overlap, sidestep, type Footprint, type Pedestrian } from './contact.ts'
-import { advancePedestrian, pedestrian, type Reaction } from './pedestrian.ts'
+import { advancePedestrian, pedestrian, startFall, type Reaction } from './pedestrian.ts'
 import { alignFall, LooseBike } from './spill.ts'
 import { Rider, constrainBike, cycle, frontHub, rearHub } from './riding.ts'
 import { axleGrade, carFits, doorSpace, Motorist, pickup, vehicleBody, type AfterStep, type VehicleBody, type VehicleKind } from './driving.ts'
@@ -41,7 +41,7 @@ export class Motion {
     this.state.parked=body
     this.loose=undefined
   }
-  private walker:Pedestrian
+  protected walker:Pedestrian
   private activeBike?:VehicleBody
   private reacted?:Reaction
   loose?:LooseBike
@@ -246,6 +246,7 @@ export class Motion {
     const first=!this.reacted||!this.reacted.fall&&hit.fall
     this.reacted=hit
     hit.lift=Math.max(this.y,hit.lift)
+    startFall(w,this.streetUsers??this.traffic,this.body)
     this.y=this.vy=this.waving=this.shake=this.sightseeing=0
     this.stop()
     this.cancel()
@@ -259,7 +260,7 @@ export class Motion {
       const step=dt/n
       this.loose?.advance(step,wet,traffic,w)
       if(w.reaction){
-        advancePedestrian(w,step,wet,traffic,this.loose?this.loose.solid:this.parked)
+        advancePedestrian(w,step,wet,traffic,this.loose?this.loose.solid:this.parked,this.loose?.body)
         this.loose?.separate(w,step,traffic)
         alignFall(w,step,traffic,this.loose?this.loose.solid:this.parked)
         s.heading=w.heading
@@ -309,9 +310,10 @@ export class Motion {
       // Use the actual landing for the thud and wet-road splash, even
       // when the ground is reached several frames after the impact.
       const hit=this.reaction
-      const falling=hit?.fall&&(hit.age<.39||hit.lift>0)
+      const landed=()=>hit?.ragdoll?hit.ragdoll.landed:!!hit&&hit.age>=.39&&!hit.lift
+      const falling=hit?.fall&&!landed()
       this.slide(dt)
-      if(falling&&hit.age>=.39&&!hit.lift)return 'land'
+      if(falling&&landed())return 'land'
       if(recovering||this.recovering)return null
     }
     let dx=Math.cos(az)*horizontal+Math.sin(az)*forward

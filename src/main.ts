@@ -17,6 +17,7 @@ import { bridgeTime } from './world/bridges.ts'
 import { Fountain } from './world/fountain.ts'
 import { Sky } from './world/sky.ts'
 import { prepareHeads } from './world/portraits.ts'
+import { prepareSkinContacts } from './world/skinContacts.ts'
 import HeadWorker from './world/heads.worker.ts?worker&inline'
 import { Life } from './world/life.ts'
 import { Player } from './game/player.ts'
@@ -187,7 +188,11 @@ async function start(){
     life.traffic.playerBody=player.body
     life.traffic.exposed=panels.paused?undefined:player.exposed
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride,player.actor.root)
-    if(!panels.paused)player.resolveImpact()
+    if(!panels.paused){
+      player.resolveImpact()
+      // Lane traffic can hit the player after the normal animation pass.
+      if(player.actor.fall!==player.reaction?.ragdoll)player.updateBody(t,0)
+    }
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)
     marks.update(t,player.driving&&!player.motor.rollover.tipped&&!panels.paused?player.body:undefined,player.motor,weather.wet)
@@ -203,7 +208,7 @@ async function start(){
     if(first){
       progress('街区已就绪',100)
       boot.style.opacity='0'
-      setTimeout(()=>boot.remove(),460)
+      setTimeout(()=>{boot.remove();prepareSkinContacts()},460)
       first=false
     }
     if(stats&&graphics.fps)console.info(JSON.stringify({

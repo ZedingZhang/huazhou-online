@@ -1,5 +1,8 @@
 import * as T from 'three'
 import { Footing,solveLimb } from './limbs.ts'
+import type { CapturePose, Ragdoll } from '../game/ragdoll.ts'
+import { captureFall, skinFall } from './fallPose.ts'
+import { registerSkin } from './skinContacts.ts'
 import { umbrella } from './umbrella.ts'
 import { sheltered } from '../game/physics.ts'
 import { conditions } from './air.ts'
@@ -39,7 +42,8 @@ export class Person {
   private pose:Pose[]=[]
   private seated:Pose[]=[]
   private riding=0
-  prone=0
+  fall?:Ragdoll
+  readonly captureFall:CapturePose
   private canopy?:T.Mesh
   private opened=0
   private close=true
@@ -54,7 +58,8 @@ export class Person {
   private base=0
   constructor(style=0,scale=1,clothes=0,variant=0,face?:number){
     this.phase=variant+style*.85
-    const gltf=rig(bodies[style%bodies.length])
+    const id=bodies[style%bodies.length],gltf=rig(id)
+    this.captureFall=(at,lift)=>captureFall(this.root,this.rigByName,scale,at,lift,id)
     const source=this.body=clone(gltf.scene)
     this.root.add(source)
     source.scale.setScalar(scale)
@@ -89,7 +94,7 @@ export class Person {
     const get=(key:string)=>this.rigByName[key]!
     this.feet=['Left','Right'].map(key=>({toe:get(key+'ToeBase'),ankle:get(key+'Foot')}))
     this.hips=get('Hips');this.chest=get('Spine02');this.head=get('Head')
-    fitHead(source,bodies[style%bodies.length],this.head,this.detail,face)
+    fitHead(source,id,this.head,this.detail,face)
     source.updateMatrixWorld(true)
     source.traverse(node=>{
       if(!(node instanceof T.SkinnedMesh))return
@@ -118,7 +123,7 @@ export class Person {
     this.base=this.hips.position.y
     if(style===0){
       // Sit on the saddle, feet on the floorboard, elbows slightly open.
-      this.hips.position.y-=14.8
+      this.hips.position.y+=9.9
       this.hips.position.z-=12.5
       this.chest.rotateX(.105)
       for(const s of [-1,1]){
@@ -132,6 +137,7 @@ export class Person {
       // Metres measured at the two grips of the scooter model. Capture the
       // solved pose once, so blending when getting on and off stays smooth.
       for(const side of [-1,1] as const){
+        this.seatFoot(side,new T.Vector3(side*.19,.409,.11),.44)
         this.reach(side,wrist(side,0),new T.Vector3(side*.89,-1,-.27))
       }
       this.seated=capture()
@@ -154,6 +160,7 @@ export class Person {
       this.head.attach(helmet)
       helmet.visible=false
     }
+    registerSkin(source)
     this.mixer=new T.AnimationMixer(source)
     const action=(name:string)=>this.mixer.clipAction(gltf.animations.find(a=>a.name===name)!).setEffectiveWeight(0).play()
     this.walk=action('walk')
@@ -179,22 +186,20 @@ export class Person {
     this.root.localToWorld(wrist)
     solveLimb(arm,fore,hand,wrist,pole.transformDirection(this.root.matrixWorld))
   }
-  private seatFoot(side:number,ankle:T.Vector3,down=0,forward=false){
+  private seatFoot(side:number,ankle:T.Vector3,spread=.17){
     const name=side===1?'Left':'Right',rig=this.rigByName
     const thigh=rig[name+'UpLeg'],shin=rig[name+'Leg'],foot=rig[name+'Foot']
-    // As the torso tips, move the knee's bend plane from forward to
-    // outward (prone) or up (supine), keeping the legs uncrossed.
     const orientation=foot.getWorldQuaternion(new T.Quaternion())
     this.root.localToWorld(ankle)
-    solveLimb(thigh,shin,foot,ankle,new T.Vector3(side*(.17+.35*down),.03+(forward?-.193:.87)*down,1-.71*down).transformDirection(this.root.matrixWorld))
+    solveLimb(thigh,shin,foot,ankle,new T.Vector3(side*spread,.03,1).transformDirection(this.root.matrixWorld))
     foot.quaternion.copy(shin.getWorldQuaternion(new T.Quaternion()).invert().multiply(orientation))
   }
   pedal(crank:number,steer:number,speed:number){
-    // Move from the low scooter saddle to the higher, narrower bicycle one.
+    // Match the narrower bicycle saddle and move forward at a stop.
     // The outside foot comes off a pedal for balance when stopping.
     const rest=1-clamp(speed/.94)
-    this.body.position.y+=.215-.034*rest
-    this.body.position.z=-.067
+    this.body.position.y-=.015+.081*rest
+    this.body.position.z=-.132+.123*rest
     this.chest.rotateX(.462)
     this.head.rotateX(-.516)
     for(const side of [-1,1] as const){
@@ -205,6 +210,8 @@ export class Person {
     }
   }
   drive(steer:number){
+    // The sedan seat is lower than the scooter saddle.
+    this.body.position.y-=.247
     if(this.helmet)this.helmet.visible=false
     this.chest.rotateX(-.183)
     this.head.rotateX(.105)
@@ -248,44 +255,28 @@ export class Person {
     this.reach(-1,grip(-.036,.014,.024),new T.Vector3(-.67,-1,-.21))
     this.reach(1,grip(.086,.083,.092),new T.Vector3(.786,-1,-.239))
   }
-  // Keep the hip over the physical centre during a fall. Hands brace
-  // behind the torso, knees bend and the feet tuck in during the rise.
-  private react(hit:Reaction){
-    const {brace,down,rise,step}=reactionPose(hit),k=this.body.scale.y
-    const squat=Math.sin(Math.PI*rise)
-    // Braking over the bars puts the palms ahead of the shoulders. A
-    // rear impact instead takes the wheels out from under the rider.
-    const {forward:front,side}=hit
-    const seat=hit.ejected?clamp(1-hit.age/.18):0
-    const angle=down*(front?1.423:1.405)+brace*(1-down)*(front?.318:.167)
-    const hip=this.base*.01
-    this.prone=down
-    this.body.rotation.x=front?angle:-angle
-    this.body.position.z=k*((front?-1:1)*hip*Math.sin(angle)-.15*squat)
-    this.body.position.y+=k*((front?.004:.04)*down-.2*squat-.065*step*(1-down))
-    this.chest.rotateX(front?.068*down+.29*squat+.21*brace:.036*down+.67*squat+.12*brace)
-    this.chest.rotateZ(side*(.17*brace-.15*down))
-    this.head.rotateX(front?-.347*down-.19*brace:.185*down+.17*brace-.16*squat)
-    this.head.rotateY(.46*side*down)
+  // Only a glancing contact is animation-driven. For a knockdown the
+  // physical skeleton also handles the transition back to standing.
+  private stagger(hit:Reaction){
+    const {brace,step}=reactionPose(hit),k=this.body.scale.y
+    this.body.rotation.x=-brace*.167
+    this.body.position.z=k*this.base*.01*Math.sin(brace*.167)
+    this.body.position.y-=k*.065*step
+    this.chest.rotateX(.12*brace)
+    this.chest.rotateZ(hit.side*.17*brace)
+    this.head.rotateX(.17*brace)
     for(const s of [-1,1] as const){
-      const key=s===1?'Left':'Right'
-      const foot=new T.Vector3(s*(.139+.095*down),.14+.12*step*(s===1?1:0)+.112*seat+
-        Math.sin(Math.PI*down)*(front?.083:.05)+(front?.016:-.011)*down,
-        (front?-1:1)*down*(s===1?.721:.597)-.118*squat+step*s*.24+.068*seat)
-      if(hit.fall||hit.age<.23){
-        this.seatFoot(s,foot.multiplyScalar(k),down,front)
-        this.rigByName[key+'Foot'].rotateX((front?.295:-.6)*down)
-      }
-      if(!hit.fall&&brace<.1)continue
-      const arm=new T.Vector3(s*(.283+(front?.064:.226)*down+.255*brace),.854-(front?.755+s*.01:.756)*down+.35*brace+.26*seat,
-        .104+(front?.525:-.176)*down+s*.073*down+.29*brace+.486*squat)
-      this.reach(s,arm.multiplyScalar(k),new T.Vector3(s*.92,-.6+down*(front?.19:-.68),front?-.67:-.54))
+      if(hit.age<.23)this.seatFoot(s,new T.Vector3(s*.139,.14+.12*step*(s===1?1:0),step*s*.24).multiplyScalar(k))
+      if(brace>=.1)this.reach(s,new T.Vector3(s*(.283+.255*brace),.854+.35*brace,.104+.29*brace).multiplyScalar(k),
+        new T.Vector3(s*.92,-.6,-.54))
     }
   }
   animate(t:number,dt:number,opt:Motion){
     const ride=!!opt.ride,air=opt.air??0
     this.lift=opt.reaction?.lift??air
-    this.prone=this.body.rotation.x=0
+    this.fall=opt.reaction?.ragdoll
+    this.body.quaternion.identity()
+    this.body.position.x=0
     if(this.helmet)this.helmet.visible=ride||!!opt.helmet
     if(opt.reaction&&(opt.reaction.fall||opt.reaction.age<.2))this.movement=this.riding=0
     this.movement=damp(this.movement,ride||air>.09?0:clamp(opt.speed/1.21),17,dt)
@@ -296,7 +287,7 @@ export class Person {
     this.walk.timeScale=clamp(opt.speed/1.48,.55,1.57)
     this.run.timeScale=clamp(opt.speed/4.24,.68,1.4)
     this.mixer.update(dt)
-    this.riding=opt.reaction?.ejected?clamp(1-opt.reaction.age/.18):damp(this.riding,ride?1:0,21,dt)
+    this.riding=damp(this.riding,ride?1:0,21,dt)
     const rest=(1-weight)*(1-this.riding)
     const f=t+this.phase
     for(let i=0;i<this.pose.length;i++){
@@ -310,6 +301,12 @@ export class Person {
         b.node.quaternion.slerp(this.seated[i].q,this.riding)
         b.node.position.lerp(this.seated[i].p,this.riding)
       }
+    }
+    if(this.fall){
+      this.opened=0
+      if(this.canopy)this.canopy.visible=false
+      skinFall(this.body,this.rigByName,this.fall)
+      return
     }
     this.body.position.z=0
     this.body.position.y=rest*(.0012*Math.sin(f*2.6)-.007)-weight*(.019-.011*this.fast)
@@ -366,7 +363,7 @@ export class Person {
     if(opt.wave&&!ride){
       this.reach(-1,new T.Vector3(-.338+.083*Math.sin(t*11),1.625,.199),new T.Vector3(-.88,-.419,-.127))
     }
-    if(opt.reaction)this.react(opt.reaction)
+    if(opt.reaction&&!opt.reaction.fall)this.stagger(opt.reaction)
   }
 }
 let mounted:T.Group|undefined

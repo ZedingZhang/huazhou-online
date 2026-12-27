@@ -123,7 +123,7 @@ export class Life {
       const p=new Person(style,this.rng(.931,1.041),i%3+1,i,[5,3,0,7,6,1,3,5,2,4,6,3,0][i])
       p.root.visible=false
       scene.add(p.root)
-      const body=pedestrian(p.root.position)
+      const body=pedestrian(p.root.position,0,p.captureFall)
       this.walkers.push({person:p,body,v:this.rng(1.09,1.54),track:undefined,at:0,forward:1,side:0,turn:0,drift:0,aim:0,steer:0})
     }
     for(let i=0;i<4;i++){
@@ -145,10 +145,10 @@ export class Life {
       this.pets.push(c)
       scene.add(c)
     }
-    this.shadows=new FootShadows([...this.people.map(p=>p.person),...this.walkers.map(w=>w.person),...this.guests.map(g=>g.person)],
-      Math.max(...sellerSites.map(row=>row.length)))
-    scene.add(this.shadows.mesh)
     this.traffic=new Traffic(world,state)
+    this.shadows=new FootShadows([...this.people.map(p=>p.person),...this.walkers.map(w=>w.person),...this.guests.map(g=>g.person)],
+      Math.max(...sellerSites.map(row=>row.length)),this.traffic.fleet)
+    scene.add(this.shadows.mesh)
   }
   celebrate(t:number){this.partyUntil=t+42}
   private resident(person:Person,home:Point,bearing:number){
@@ -156,7 +156,7 @@ export class Life {
     if(fixed)fixed.dynamic=true
     person.root.position.set(home.x,groundHeight(home)+.007,home.z)
     person.root.rotation.y=bearing
-    return {person,body:pedestrian(person.root.position,bearing),home,bearing}
+    return {person,body:pedestrian(person.root.position,bearing,person.captureFall),home,bearing}
   }
   private resetResident({person,home,bearing,body}:Resident){
     if(!body.reaction&&distance(home,body.center)<.045)return

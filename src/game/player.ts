@@ -4,7 +4,7 @@ import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
 import { clamp, damp, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
-import { Bicycle, bicycleSupport } from '../world/bicycle.ts'
+import { Bicycle } from '../world/bicycle.ts'
 import { fallenBike } from '../world/chassis.ts'
 import { overlap } from './contact.ts'
 import { reactionPose } from './pedestrian.ts'
@@ -51,6 +51,7 @@ export class Player extends Motion {
     if(this.driving)this.pitch=.237
     this.boat=new Boat(scene)
     this.actor=new Person(0,1,state.outfit)
+    this.walker.capture=this.actor.captureFall
     this.fishing=new Fishing(scene,this.actor)
     this.actor.root.rotation.order='YXZ'
     scene.add(this.actor.root)
@@ -165,7 +166,7 @@ export class Player extends Motion {
       root.rotation.set(-Math.atan(grade.slope),a,this.loose?0:.061,'YXZ')
       if(this.loose){
         const {spin,crank,steer,motor}=this.loose
-        const support=kind==='bicycle'?bicycleSupport(motor.fallAngle,steer,crank):undefined
+        const support=this.loose.body.motion?.forkSupport
         fallenBike(root,motor.fallAngle,false,kind==='bicycle',support)
         if(kind==='bicycle')this.bicycle!.update(spin,crank,steer,0,false)
         else this.scooter!.update(spin,steer,false,0)
@@ -257,7 +258,9 @@ export class Player extends Motion {
     // road. A falling rider must never rotate the chase camera with them.
     const hit=this.view==='walk'?this.reaction:undefined
     const pose=hit?.fall?reactionPose(hit):undefined
-    this.groundView=instant?pose?.down??0:damp(this.groundView,pose?.down??0,9,dt)
+    const f=hit?.ragdoll
+    const down=f?clamp((groundHeight(p)+1.11-(f.pelvis.p.y+f.chest.p.y)*.5)/.95):pose?.down??0
+    this.groundView=instant?down:damp(this.groundView,down,9,dt)
     const low=this.reducedMotion.matches?0:this.groundView
     const focusY=this.lead.y+(this.driving?1.76:this.ride?1.835:1.71)-this.shake-this.groundView*.61-low*.335
     // Keep the riding distance at release to avoid snapping the camera

@@ -1,4 +1,4 @@
-import { BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute } from 'three'
+import { BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute, type Mesh, type Object3D } from 'three'
 
 // Drop hidden interiors and parts replaced in the scene (harvestable
 // fruit, full spans of wire). Use the same rules locally and in the pack.
@@ -9,6 +9,24 @@ export function unusedPart(name:string,material:string,mesh:string){
     (name==='family-sedan'&&/^plates(?:_\d+)?$/.test(mesh))||
     (name==='concrete-utility-pole'&&/^(cables_east|cables_west|service_drops)$/.test(mesh))||
     (name==='apple-tree'&&material==='apple_lod1')
+}
+
+export function fitSaddle(frame:Object3D){
+  // Set the seatpost for the player's inseam. The saddle and its chrome
+  // rails share batches with the frame. Shorten only the exposed post
+  // above the rack, leaving wheel, crank and steering pivots untouched.
+  frame.updateMatrixWorld(true)
+  for(const name of ['body','fittings_2']){
+    const mesh=frame.getObjectByName(name) as Mesh
+    const geometry=mesh.geometry=mesh.geometry.clone()
+    const a=geometry.attributes.position,m=mesh.matrixWorld
+    for(let i=0;i<a.count;i++){
+      const y=a.getY(i)*m.elements[5]+m.elements[13]
+      const z=a.getZ(i)*m.elements[10]+m.elements[14]
+      if(y>.82&&z<0)a.setY(i,a.getY(i)-.126/m.elements[5])
+    }
+    geometry.computeBoundingSphere()
+  }
 }
 
 // Reattach each flat normal to its own triangle. Averaging the normals at
