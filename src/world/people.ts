@@ -316,6 +316,10 @@ export class Person {
       this.opened=0
       if(this.canopy)this.canopy.visible=false
       skinFall(this.body,this.rigByName,this.fall)
+      if(this.fall.restBlend){
+        this.footing??=new Footing(this.rigByName)
+        this.footing.rememberStance(this.root)
+      }
       return
     }
     this.body.position.z=0
@@ -350,7 +354,7 @@ export class Person {
     }
     if(opt.plant&&air<.001&&this.riding<.01){
       this.footing??=new Footing(this.rigByName)
-      this.footing.update(this.root,this.body,dt,weight)
+      this.footing.update(this.root,this.body,dt,weight,opt.returning)
     }
     if(opt.umbrella&&!ride&&conditions.value.y>.131&&!sheltered(this.root.position,this.root.position.y+1.67)){
       if(!this.canopy){

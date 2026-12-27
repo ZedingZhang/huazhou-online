@@ -16,7 +16,7 @@ import { fresh } from '../src/game/progress.ts'
 import { strikePlayer } from '../src/game/trafficContact.ts'
 import { groundHeight, street } from '../src/game/town.ts'
 import { captureFall, clearStanding, skinFall, standingFeet } from '../src/world/fallPose.ts'
-import { orient } from '../src/world/limbs.ts'
+import { Footing, orient } from '../src/world/limbs.ts'
 import { prepareSkinContacts, registerSkin, skinContacts } from '../src/world/skinContacts.ts'
 import { bodyTriangles, sockets } from '../src/world/tailor.ts'
 import { headMesh } from '../src/world/headMesh.ts'
@@ -238,6 +238,29 @@ test('both ankles stay over their final footholds as the crouch blends into stan
       samples++
     }
     assert.ok(samples>=30&&error<.016,id+' ankle drift '+error+' over '+samples+' frames')
+  }
+})
+
+test('a pedestrian steps around a planted foot when turning back after standing',async()=>{
+  for(const fps of [12,30,60])for(const sign of [-1,1]){
+    const {root,rig,body}=await actor('business-woman',0,true)
+    const footing=new Footing(rig)
+    const foot=side=>rig[side+'Foot'].getWorldPosition(new Vector3())
+    const support=sign>0?'Right':'Left',lead=sign>0?'Left':'Right'
+    const planted=foot(support),height=foot(lead).y
+    const rest=Object.values(rig).filter(b=>b.isBone).map(b=>[b,b.quaternion.clone()])
+    footing.rememberStance(root)
+    let lift=0
+    for(let i=1;i<=fps/6;i++){
+      for(const [b,q] of rest)b.quaternion.copy(q)
+      root.rotation.y=sign*i*4.2/fps
+      body.position.y=0
+      footing.update(root,body,1/fps,0,true)
+      const pos=foot(support)
+      assert.ok(Math.hypot(pos.x-planted.x,pos.z-planted.z)<.01)
+      lift=Math.max(lift,foot(lead).y-height)
+    }
+    assert.ok(lift>.022,'the leading foot clears the ground during the turn')
   }
 })
 
