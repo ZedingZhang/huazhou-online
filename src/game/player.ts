@@ -4,7 +4,10 @@ import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
 import { clamp, damp, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
-import { Bicycle } from '../world/bicycle.ts'
+import { Bicycle, bicycleSupport } from '../world/bicycle.ts'
+import { fallenBike } from '../world/chassis.ts'
+import { overlap } from './contact.ts'
+import { reactionPose } from './pedestrian.ts'
 import { Sedan } from '../world/sedan.ts'
 import { vehiclePlates } from '../world/numberPlates.ts'
 import type { World } from '../world/builder.ts'
@@ -28,6 +31,8 @@ export class Player extends Motion {
   private bicycle?:Bicycle
   private sedan?:Sedan
   private gradeAngle=0
+  private groundView=0
+  private fallOrbit=0
   private speedFov=0
   private reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)')
   readonly camera=new T.PerspectiveCamera(55,1,.081,1050)
@@ -104,7 +109,7 @@ export class Player extends Motion {
   }
   travel(key:Place|null,point:Point=home,roadYaw?:number,viewPitch?:number){
     this.resetTransport()
-    this.y=this.vy=this.shake=this.waving=this.speedFov=this.gradeAngle=0
+    this.y=this.vy=this.shake=this.waving=this.speedFov=this.gradeAngle=this.groundView=this.fallOrbit=0
     const destination=key?approach(key):{x:point.x,z:point.z}
     constrain(destination,.41)
     this.state.position=destination
@@ -157,7 +162,15 @@ export class Player extends Motion {
       const p=parked.center,a=parked.heading
       const grade=kind==='bicycle'?axleGrade(p,a,cycle.front,cycle.rear):axleGrade(p,a,frontHub,rearHub)
       root.position.set(p.x,grade.height+.008,p.z)
-      root.rotation.set(-Math.atan(grade.slope),a,.061,'YXZ')
+      root.rotation.set(-Math.atan(grade.slope),a,this.loose?0:.061,'YXZ')
+      if(this.loose){
+        const {spin,crank,steer,motor}=this.loose
+        const support=kind==='bicycle'?bicycleSupport(motor.fallAngle,steer,crank):undefined
+        fallenBike(root,motor.fallAngle,false,kind==='bicycle',support)
+        if(kind==='bicycle')this.bicycle!.update(spin,crank,steer,0,false)
+        else this.scooter!.update(spin,steer,false,0)
+        return
+      }
     }else{
       root.position.copy(this.actor.root.position)
       root.quaternion.copy(this.actor.root.quaternion)
@@ -175,7 +188,8 @@ export class Player extends Motion {
     const grade=this.ride?this.grade():null
     this.gradeAngle=grade?damp(this.gradeAngle,-Math.atan(grade.slope),24,dt):0
     const floor=grade?.height??groundHeight(p)
-    a.root.position.set(p.x,floor+.008+this.y,p.z)
+    const reaction=this.reaction
+    a.root.position.set(p.x,floor+.008+(reaction?.lift??this.y),p.z)
     a.root.rotation.set(this.gradeAngle+(this.ride?this.rider.dip*.44:0),s.heading,
       this.ride?this.rider.lean+this.rider.sway:0)
     riderLight(p,floor,s.heading,0,false,false)
@@ -184,7 +198,7 @@ export class Player extends Motion {
     this.waving=Math.max(0,this.waving-dt)
     a.animate(t,dt,{speed:this.speed,air:this.y,run:this.running,ride:this.mounted,wave:this.waving>0,
       steer:this.rider.steer,braking:this.driveState.braking,land:clamp(this.shake/.067),
-      umbrella:foot,plant})
+      umbrella:foot&&!reaction,plant:plant&&!reaction,reaction,helmet:!!reaction?.ejected})
     this.showVehicle(t,a.root.visible&&foot)
     this.boat.update(t,this.view==='aerial'?this.aerial.target:p,a,this.view==='boat')
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
@@ -239,10 +253,29 @@ export class Player extends Motion {
     const liftY=this.driving&&this.motor.rollover.active?Math.max(0,this.motor.rollover.y-.8):0
     this.lead.y+=(groundHeight(p)+this.y*.71+liftY*.55-this.lead.y)*follow
     this.shake=damp(this.shake,0,12,dt)
-    const focusY=this.lead.y+(this.driving?1.76:this.ride?1.835:1.71)-this.shake
-    const d=this.zoom+(this.driving?(cam.aspect<.85?4.86:2.92):this.ride?.889:0)+this.sightseeing*1.368
+    // Lower the focal point with the hips but keep the camera above the
+    // road. A falling rider must never rotate the chase camera with them.
+    const hit=this.view==='walk'?this.reaction:undefined
+    const pose=hit?.fall?reactionPose(hit):undefined
+    this.groundView=instant?pose?.down??0:damp(this.groundView,pose?.down??0,9,dt)
+    const low=this.reducedMotion.matches?0:this.groundView
+    const focusY=this.lead.y+(this.driving?1.76:this.ride?1.835:1.71)-this.shake-this.groundView*.61-low*.335
+    // Keep the riding distance at release to avoid snapping the camera
+    // forward on the exact frame the player goes over the bars.
+    const trail=hit?.ejected&&pose ? .889*(1-pose.rise) : 0
+    const d=this.zoom+(this.driving?(cam.aspect<.85?4.86:2.92):this.ride?.889:Math.max(trail,low*1.23))+this.sightseeing*1.368
+    // If a vehicle hits from behind, ease the camera towards the open
+    // shoulder while falling. Leave the player's orbit and controls intact.
+    if(!pose||this.reducedMotion.matches)this.fallOrbit=0
+    else if(hit&&hit.age<.24&&!this.fallOrbit){
+      const behind={x:p.x-Math.sin(s.yaw)*2.68,z:p.z+Math.cos(s.yaw)*2.68}
+      if(this.traffic.some(v=>v.long>3&&v.motion?.motor?.detached&&overlap(behind,.48,v))){
+        this.fallOrbit=-.51*Math.sign(hit.avoidX*Math.cos(s.yaw)+hit.avoidZ*Math.sin(s.yaw))
+      }
+    }
     // Looking back never mutates the player's steering, orbit or saved yaw.
-    const yaw=this.rearView?-s.heading:s.yaw,pitch=this.rearView?.255:this.pitch
+    const yaw=this.rearView?-s.heading:s.yaw+this.fallOrbit*(pose?.down??0)
+    const pitch=this.rearView?.255:this.pitch+low*clamp(.373-this.pitch,0,.37)
     const x=-Math.sin(yaw)*Math.cos(pitch)
     const z=Math.cos(yaw)*Math.cos(pitch)
     const y=Math.sin(pitch)

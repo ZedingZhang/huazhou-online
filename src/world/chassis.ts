@@ -6,10 +6,10 @@ import type { Bodywork } from './bodywork.ts'
 // Rotate about the centre of the projected footprint, not the contact
 // patch of the upright tyre. The low footboard and grip support the frame
 // when it comes to rest. Parked models also carry a protruding stand.
-export function fallenBike(body:T.Group,angle:number,parked=false,bicycle=false){
+export function fallenBike(body:T.Group,angle:number,parked=false,bicycle=false,forkSupport?:number){
   const s=Math.abs(Math.sin(angle)),c=Math.cos(angle)
   const offset=bicycle?.568:.648
-  const support=bicycle?Math.max(.202*s-.271*c,.313*s-1.099*c):
+  const support=bicycle?forkSupport??Math.max(.202*s-.271*c,.313*s-1.099*c):
     Math.max(.198*s-.168*c,.212*s-.2*c,.24*s-.317*c,.356*s-1.084*c)
   const stand=parked&&angle<0?(bicycle?.191:.305)*s:0
   body.translateX(Math.sin(angle)*offset*body.scale.x)

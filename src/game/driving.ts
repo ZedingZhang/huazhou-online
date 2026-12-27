@@ -9,7 +9,7 @@ import { groundHeight } from './town.ts'
 
 export type Transport='foot'|'bicycle'|'scooter'|'car'
 export type VehicleKind=Exclude<Transport,'foot'>
-export type VehicleBody=Footprint&{kind:VehicleKind}
+export type VehicleBody=Footprint&{kind:VehicleKind,fallen?:-1|1}
 export const vehicleNames={bicycle:'自行车',scooter:'电动车',car:'轿车'}
 
 // Manual road speeds in km/h. All simulation velocities are in m/s.
@@ -25,10 +25,19 @@ export function speedRatio(mode:Transport,speed:number){
 
 export { sedan }
 const wheelbase=sedan.front-sedan.rear
-export type AfterStep=(dt:number,body:Footprint)=>void
+export type AfterStep=(dt:number,body:Footprint,parked?:Footprint)=>void
 export function vehicleBody(kind:VehicleKind,center:Point,heading:number):VehicleBody{
   return {kind,center,heading,width:kind==='car'?sedan.width:kind==='scooter'?.745:.61,
     long:kind==='car'?sedan.long:kind==='scooter'?1.904:1.82}
+}
+export const tipLimit=(bicycle:boolean)=>bicycle?1.438:1.42
+export function bikeProjection(bicycle:boolean,width:number,length:number,angle:number){
+  const sin=Math.abs(Math.sin(angle)),cos=Math.cos(angle)
+  const scale=length/(bicycle?1.82:1.859)
+  return {
+    width:Math.max(width,(bicycle?1.14:1.296)*sin*scale+width*cos*.5),
+    height:((bicycle?1.15:1.3)*cos+.61*sin)*scale
+  }
 }
 export function carFits(car:Footprint,traffic:readonly Footprint[],gap=0,previous?:Footprint,hit?:Contact){
   if(!roomFor(car,hit))return false
@@ -159,6 +168,33 @@ export class Motorist extends RoadMotion{
     this.braking=this.reversing=false
   }
   brake(){this.hold=.225}
+  // The wheels may be moving in a different direction from the rider
+  // at release. Gravity takes over once the bike is past balance.
+  tip(side:number,rate:number,lean=0){
+    if(!this.twoWheels||this.fallen)return
+    this.fallAngle=side*Math.max(.008,Math.abs(lean))
+    this.fallRate=side*clamp(rate,1.26,5.25)
+  }
+  get tipping(){return this.fallRate!==0}
+  // A lane follower that reaches the player before coming to a stop
+  // must finish braking under its own momentum, off the scripted path.
+  strike(car:Footprint,hit:Contact,speed:number,turnRate:number,grip:number){
+    this.width=car.width;this.length=car.long
+    this.velocity=speed
+    const inertia=(car.width**2+car.long**2)/12
+    if(!this.collide(hit,car.heading,turnRate,0,this.mass,inertia,grip)){
+      this.velocity=0
+      return false
+    }
+    const delta=Math.hypot(this.velocity-speed,this.lateral)
+    this.detached=true
+    this.sinceHit=this.reactionTime=0
+    this.severity=Math.max(this.severity,delta)
+    if(this.twoWheels&&(delta>3.2||Math.abs(this.lateral)>1.94)){
+      this.tip(Math.sign(-this.lateral)||Math.sign(this.yawRate)||1,delta*.46)
+    }
+    return true
+  }
   // The other driver cannot instantly cancel an impulse by following the
   // next route point. Carry the velocity through a short reaction interval.
   dislodge(speed:number,side:number,turn:number,grip:number,delta=Math.abs(side),parked=false,arm=0){
@@ -177,8 +213,7 @@ export class Motorist extends RoadMotion{
       // Ignore round-off at a perfectly square hit, or the same contact
       // could tip left at 60 Hz and right at 144 Hz.
       const sign=Math.abs(side)>.015?Math.sign(-side):Math.abs(turn)>.015?Math.sign(turn):arm>.005?-1:1
-      this.fallAngle=sign*.008
-      this.fallRate=sign*clamp(delta*.46,1.26,5.25)
+      this.tip(sign,delta*.46)
     }else if(this.fallen&&!this.fallRate){
       // A renewed push on a downed frame loads the bar and footrest on
       // the low side. Redirect part of the shove around that ground pivot.
@@ -326,7 +361,7 @@ export class Motorist extends RoadMotion{
       const previous=this.fallAngle
       this.fallRate+=Math.sin(this.fallAngle)*15*dt
       this.fallAngle+=this.fallRate*dt
-      const bicycle=this.mass<60,limit=bicycle?1.438:1.42
+      const bicycle=this.mass<60,limit=tipLimit(bicycle)
       if(Math.abs(this.fallAngle)>=limit){
         this.fallAngle=Math.sign(this.fallAngle)*limit
         if(Math.abs(this.fallRate)>2){
@@ -335,13 +370,12 @@ export class Motorist extends RoadMotion{
         this.fallRate=Math.abs(this.fallRate)>.8?-this.fallRate*.135:0
       }
       // A fallen two-wheeler occupies the width from tyres to handlebars.
-      const sin=Math.abs(Math.sin(this.fallAngle)),cos=Math.cos(this.fallAngle)
-      const scale=car.long/(bicycle?1.82:1.859)
-      const width=Math.max(this.width,(bicycle?1.14:1.296)*sin*scale+this.width*cos*.5)
-      const height=Math.min(car.height??1.55,((bicycle?1.15:1.3)*cos+.61*sin)*scale)
-      if(!this.reproject(car,next,traffic,width,height)){
+      const projection=bikeProjection(bicycle,this.width,car.long,this.fallAngle)
+      if(!this.reproject(car,next,traffic,projection.width,Math.min(car.height??1.55,projection.height))){
         this.fallAngle=previous
-        this.fallRate=Math.sign(previous)*.27
+        // A frame wedged between two solid faces can settle against a
+        // wall. Retry the projection only while it is still sliding.
+        this.fallRate=this.speed>.18?Math.sign(previous)*.27:0
       }
     }
     if(!this.speed&&!this.yawRate){this.settle(dt,grip);return 0}

@@ -17,6 +17,20 @@ export function pedalAnkle(side:number,crank:number){
     cycle.offset-.17*side*Math.cos(crank)*cycle.scale-.079)
 }
 
+// Support points in the steering column's local frame. The basket turns
+// with the fork, so it can reach the ground before a raised pedal or grip.
+export function bicycleSupport(roll:number,steer:number,crank:number){
+  const side=Math.sign(roll),s=Math.abs(Math.sin(roll)),c=Math.cos(roll)
+  const u=Math.cos(steer),v=side*Math.sin(steer)
+  const depth=(x:number,y:number,z:number)=>{
+    const height=pivot.y+axis.y*y-axis.z*(z*u+x*v)
+    return (x*u-z*v)*s-height*c
+  }
+  const pedal=.202*s-(.271-side*.17*Math.sin(crank))*c
+  return cycle.scale*Math.max(pedal,depth(.168,-.096,.468),depth(.313,.206,-.064),
+    depth(.034,-.891,.307),depth(.032,-.813,.385),.02*s)
+}
+
 export class Bicycle{
   readonly root=new T.Group()
   private frame=rig('city-bicycle').scene.clone()

@@ -93,6 +93,7 @@ function decodeState(raw:string|null,partial=false){
       Number.isFinite(car.heading)&&Number.isFinite(car.center?.x)&&Number.isFinite(car.center?.z)&&
       distance(s.position,car.center)<=42){
       s.parked=vehicleBody(car.kind,{x:car.center.x,z:car.center.z},car.heading)
+      if(car.kind!=='car'&&(car.fallen===1||car.fallen===-1))s.parked.fallen=car.fallen
     }else delete s.parked
     const dents=readDents(s.carDents)
     if(dents)s.carDents=dents

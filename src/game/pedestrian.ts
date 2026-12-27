@@ -25,6 +25,7 @@ export type Reaction={
   age:number,strength:number,heading:number,fall:boolean,
   lift:number,vy:number,groundTime:number
   avoidX:number,avoidZ:number
+  forward:boolean,side:number,ejected?:boolean
 }
 
 // The feet first lose their footing, then the shoulders catch up. Leave
@@ -59,10 +60,15 @@ export function knock(w:Pedestrian,x:number,z:number,escape:Point,lift=0){
   if(old&&old.age<.35&&(old.fall||delta<3.3))return
   const strength=clamp(delta/10,.14,1)
   const fall=delta>=3.3||lift>0||!!old?.fall
-  const heading=Math.atan2(-x,-z)
+  // A blow from behind sends the person onto their hands. Keep the
+  // nearest facing instead of spinning them through half a turn.
+  const forward=old?.fall?old.forward:fall&&x*Math.sin(w.heading)+z*Math.cos(w.heading)>0
+  const heading=old?.fall?old.heading:forward?Math.atan2(x,z):Math.atan2(-x,-z)
+  const side=old?.fall?old.side:Math.sign(escape.x*Math.cos(heading)-escape.z*Math.sin(heading))
   w.reaction={age:old?.fall&&old.age>.42?.43:0,heading,strength,fall,
     avoidX:escape.x,avoidZ:escape.z,
-    lift:Math.max(old?.lift??0,lift),vy:old?.fall?old.vy:fall?clamp((delta-4.6)*.158,0,2.8):0,groundTime:0}
+    lift:Math.max(old?.lift??0,lift),vy:old?.fall?old.vy:fall?clamp((delta-4.6)*.158,0,2.8):0,groundTime:0,
+    forward,side,ejected:old?.ejected}
 }
 
 // Called on the same short time steps as the striking vehicle. Clip the
@@ -110,7 +116,10 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
     const dx=next.x-x,dz=next.z-z,dd=dx*dx+dz*dz
     if(dd>1e-12){
       const into=Math.min(0,(w.vx*dx+w.vz*dz)/dd)
-      w.vx-=dx*into;w.vz-=dz*into
+      // The shoulder rebounds slightly on first contact with a hard face.
+      // A sliding or trapped person loses the inward velocity without chatter.
+      const k=r.ejected&&r.lift&&-into*Math.sqrt(dd)>2.2?1.125:1
+      w.vx-=k*dx*into;w.vz-=k*dz*into
     }
     p.x=next.x;p.z=next.z
   }

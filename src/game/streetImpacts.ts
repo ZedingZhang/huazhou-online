@@ -11,10 +11,11 @@ export class StreetImpacts{
   private users:Footprint[]
   constructor(users:Footprint[]){this.users=users}
 
-  private collect(body:Footprint,player?:Footprint){
+  private collect(body:Footprint,player?:Footprint,parked?:Footprint){
     const near=this.nearby
     near.length=0
     if(player)near.push(player)
+    if(parked)near.push(parked)
     for(const v of this.users)if(v!==body){
       const range=(v.long+body.long)*.5+3.8
       if(Math.abs(body.center.x-v.center.x)<range&&Math.abs(body.center.z-v.center.z)<range)near.push(v)
@@ -22,7 +23,7 @@ export class StreetImpacts{
     return near
   }
 
-  step(dt:number,wet:number,player:Footprint){
+  step(dt:number,wet:number,player:Footprint,parked?:Footprint){
     this.elapsed+=dt
     for(const body of this.users){
       const motion=body.motion,m=motion?.motor
@@ -31,26 +32,24 @@ export class StreetImpacts{
         m.sinceHit+=dt
         continue
       }
-      m.advance(body,dt,0,0,true,wet,this.collect(body,player))
+      m.advance(body,dt,0,0,true,wet,this.collect(body,player,parked))
       motion.dents=m.dents
       motion.speed=m.velocity
     }
     for(const w of this.users)if(isPedestrian(w)&&w.reaction){
-      advancePedestrian(w,dt,wet,this.collect(w),player)
+      advancePedestrian(w,dt,wet,this.collect(w,undefined,parked),player)
     }
   }
 
   // The player may have stopped moving, dismounted or opened a panel.
   // Spend only the part of the frame not already advanced during driving.
-  finish(dt:number,wet:number,p:Point,player?:Footprint,riding=false){
+  finish(dt:number,wet:number,p:Point,player?:Footprint,riding=false,exposed?:Footprint){
     const remaining=dt-this.elapsed
     if(remaining>.000001){
       const size=riding?1.82:.82
-      const hero=player?.center===p?player:{center:p,heading:0,width:size,long:size}
+      const hero=exposed??(player?.center===p?player:{center:p,heading:0,width:size,long:size})
       const n=Math.ceil(remaining*120)
-      if(player&&hero!==player)this.users.push(player)
-      for(let i=0;i<n;i++)this.step(remaining/n,wet,hero)
-      if(player&&hero!==player)this.users.pop()
+      for(let i=0;i<n;i++)this.step(remaining/n,wet,hero,hero===player?undefined:player)
     }
     this.elapsed=0
   }

@@ -185,7 +185,9 @@ async function start(){
     player.updateCamera(dt)
     rain.update(camera,quality,airborne)
     life.traffic.playerBody=player.body
+    life.traffic.exposed=panels.paused?undefined:player.exposed
     life.update(around,t,dt,sky.night,player.view,quality,camera.position,player.ride,player.actor.root)
+    if(!panels.paused)player.resolveImpact()
     life.shadows.update(player,quality)
     spray.update(t,player,step,quality)
     marks.update(t,player.driving&&!player.motor.rollover.tipped&&!panels.paused?player.body:undefined,player.motor,weather.wet)

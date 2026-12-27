@@ -26,13 +26,14 @@ function drive(users,speed,kind='car',wet=0){
   const player=new Motion(state),impacts=new StreetImpacts(users)
   player.traffic=users;player.rider.wetness=wet
   player.driveState.velocity=speed
-  player.afterStep=(dt,b)=>impacts.step(dt,wet,b)
+  player.afterStep=(dt,b,parked)=>impacts.step(dt,wet,b,parked)
   let time=0
   function tick(fps,gas=0,brake=false){
     const dt=1/fps
     time+=dt
     player.move(dt,time,0,gas,false,brake)
-    impacts.finish(dt,wet,state.position,player.body,player.ride)
+    impacts.finish(dt,wet,state.position,player.body,player.ride,player.exposed)
+    player.resolveImpact()
     if(player.body)for(const other of users)assert.ok(clearance(player.body,other)>=-1e-6)
   }
   return {state,player,tick}

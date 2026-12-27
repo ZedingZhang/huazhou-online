@@ -78,10 +78,11 @@ export class RoadMotion{
     const across=traffic?nx*Math.cos(angle)-nz*Math.sin(angle):0
     const ratio=traffic?mass/traffic.mass:person?mass/pedestrianMass:0
     const normal=this.lateral*nx+this.velocity*nz+this.yawRate*arm+turnRate*(arm-axle*nx)
-    const motor=traffic?.motor,armB=hit.otherArm??0
-    const side=motor?.detached?motor.lateral:0,speed=motor?.detached?motor.velocity:traffic?.speed??0
+    const motor=traffic?.motor,rider=traffic?.rider,armB=hit.otherArm??0
+    const moving=rider??(motor?.detached?motor:undefined)
+    const side=moving?.lateral??0,speed=moving?.velocity??traffic?.speed??0
     const closing=person?person.vx*hit.nx+person.vz*hit.nz-normal:
-      along*speed+across*side-armB*(motor?.yawRate??0)-normal
+      along*speed+across*side-armB*(moving?.yawRate??0)-normal
     if(closing<=0)return false
 
     // Solve the normal impulse at the bumper, including the moment of
@@ -107,17 +108,23 @@ export class RoadMotion{
       const out=Math.sign(Math.abs(nx)>.08?-nx:-arm*nz)||Math.sign(person.vx*c-person.vz*s)||1
       knock(person,-ratio*(hit.nx*impulse+hit.nz*drag),-ratio*(hit.nz*impulse-hit.nx*drag),
         {x:c*out,z:-s*out})
-    }else if(traffic&&other&&motor&&(motor.detached||traffic.parked||closing>.32)){
-      const inertiaB=(other.width**2+other.long**2)/12
-      const spinB=Math.max(0,1.75-Math.sign(armB)*motor.yawRate)
+    }else if(traffic&&other&&(rider||motor&&(motor.detached||traffic.parked||closing>.32))){
+      const inertiaB=rider?.34:(other.width**2+other.long**2)/12
+      const spinB=Math.max(0,1.75-Math.sign(armB)*(moving?.yawRate??0))
       impulse=normalImpulse(separation,1+ratio,turn,yawLimit,ratio*armB*armB/inertiaB,Math.abs(armB)*spinB)
-      const friction=impulse*(motor.fallen?.055:.21)*grip
+      const friction=impulse*(motor?.fallen?.055:.21)*grip
       drag=clamp(tangential/(1+ratio),-friction,friction)
-      if(motor.twoWheels&&!motor.fallen&&closing>1.2)this.emergency=clamp(.43+closing*.055,.58,1.64)
-      if(!motor.detached)motor.velocity=speed
-      motor.dislodge(speed+ratio*(drag*across-impulse*along),-ratio*(impulse*across+drag*along),
-        clamp(impulse*ratio*armB/inertiaB,-spinB,spinB),grip,impulse*ratio,traffic.parked,arm)
-      traffic.speed=motor.velocity
+      if((rider||motor?.twoWheels&&!motor.fallen)&&closing>1.2)this.emergency=clamp(.43+closing*.055,.58,1.64)
+      const dx=-ratio*(impulse*across+drag*along),dz=ratio*(drag*across-impulse*along)
+      const spin=clamp(impulse*ratio*armB/inertiaB,-spinB,spinB)
+      if(rider){
+        rider.receive(dx,dz,spin)
+        traffic.speed=rider.velocity
+      }else if(motor){
+        if(!motor.detached)motor.velocity=speed
+        motor.dislodge(speed+dz,dx,spin,grip,impulse*ratio,traffic.parked,arm)
+        traffic.speed=motor.velocity
+      }
       traffic.bump=undefined
       traffic.stopLight=1.24
     }else if(traffic){

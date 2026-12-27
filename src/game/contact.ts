@@ -1,4 +1,5 @@
 import type { Motorist } from './driving.ts'
+import type { Rider } from './riding.ts'
 import type { Dents } from './damage.ts'
 import type { Reaction } from './pedestrian.ts'
 import { clamp, type Point } from './math.ts'
@@ -10,6 +11,7 @@ export type TrafficMotion={
   bump?:{age:number,pitch:number,roll:number}
   dents?:Dents
   motor?:Motorist
+  rider?:Rider
   parked?:boolean
 }
 export type Footprint={center:Point,heading:number,width:number,long:number,height?:number,motion?:TrafficMotion}

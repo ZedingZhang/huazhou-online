@@ -165,21 +165,30 @@ test('the contact point on each end of the bumper gives equal and opposite yaw',
 })
 
 test('rolling back from a frontal impact never selects reverse or lights the reversing lamps',()=>{
-  for(const [kind,offset,speed] of [['car',1200,top],['scooter',1300,60/3.6]]){
+  for(const [kind,offset,speed,metres] of [['car',1200,top,7],['scooter',1300,60/3.6,7],['scooter',1400,3.8,1.11]]){
     const start=at(offset)
-    barrier(start,7)
-    const {run,r}=driver(start,60,speed,kind)
+    barrier(start,metres)
+    const {run,r,player}=driver(start,60,speed,kind)
     let rebound=false
     for(let i=0;i<90;i++){
       run(1/60,0)
-      if(r.velocity>=0)continue
-      assert.ok(r.braking&&!r.reversing)
+      const vehicle=player.loose?.motor??r
+      if(vehicle.velocity>=0)continue
+      assert.ok(vehicle.braking&&!vehicle.reversing)
       rebound=true
     }
     assert.ok(rebound)
     assert.equal(r.speed,0)
-    run(1,-1)
-    assert.ok(r.velocity< -1&&!r.braking)
+    if(kind==='scooter'&&speed>10){
+      assert.ok(player.recovering&&player.loose)
+      assert.equal(player.loose.motor.speed,0)
+      run(1,-1)
+      assert.equal(r.velocity,0)
+    }else{
+      assert.equal(player.transport,kind)
+      run(1,-1)
+      assert.ok(r.velocity< -1&&!r.braking)
+    }
   }
 })
 

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { fresh } from '../src/game/progress.ts'
 import { Motion } from '../src/game/motion.ts'
 import { Rider, tyreRadius } from '../src/game/riding.ts'
-import { overlap } from '../src/game/contact.ts'
-import { wall } from '../src/game/physics.ts'
+import { clearance, overlap } from '../src/game/contact.ts'
+import { isClear, roomFor, wall } from '../src/game/physics.ts'
 
 function fixture(fps,ride=true){
   const state=fresh()
@@ -114,8 +114,16 @@ test('fast and slow actors cannot cut through vehicles and can follow a detour',
     const {actor,p,move}=fixture(fps,ride)
     actor.traffic=[{center:{x:2000,z:-1212},heading:Math.PI/2,width:2,long:5}]
     move(4,0,1,true)
-    assert.ok(p.z> -1211+(ride?.924:.34)&&p.z< -1210)
+    assert.ok(p.z> -1211+.34&&p.z< -1210)
     assert.ok(actor.speed<.01)
+    if(ride){
+      assert.ok(actor.reaction?.ejected&&actor.reaction.forward)
+      assert.ok(actor.body.center.z> -1211+.924)
+      assert.ok(clearance(actor.body,actor.traffic[0])>=0)
+      assert.ok(!overlap(p,.341,actor.body))
+      move(2)
+      assert.equal(actor.byVehicle,'scooter')
+    }
     move(1,0,-1)
     assert.ok(p.z> -1210)
     assert.ok(actor.guide({x:2000,z:-1226}))
@@ -126,9 +134,16 @@ test('fast and slow actors cannot cut through vehicles and can follow a detour',
 test('a thin wall catches the front tyre even at top speed on a slow device',()=>{
   wall(2000,-1230,12,.09,2)
   const {actor,p,move}=fixture(12)
+  let contact
+  actor.onKnock=()=>{contact={...p}}
   move(5,0,1,true)
-  assert.ok(p.z>-1229.04&&p.z< -1228.9)
+  assert.ok(contact.z>-1229.04&&contact.z< -1228.9)
+  assert.ok(actor.recovering&&actor.parked?.fallen)
+  assert.ok(isClear(p,.341)&&roomFor(actor.body))
   assert.equal(actor.speed,0)
+  assert.equal(actor.toggleRide(),false)
+  move(2)
+  assert.equal(actor.recovering,false)
   move(1,0,-1)
   assert.ok(p.z> -1228.5)
 })

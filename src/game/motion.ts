@@ -1,5 +1,7 @@
 import { clamp, damp, distance, angleDiff, type Point } from './math.ts'
-import { overlap, sidestep, type Footprint } from './contact.ts'
+import { overlap, sidestep, type Footprint, type Pedestrian } from './contact.ts'
+import { advancePedestrian, pedestrian, type Reaction } from './pedestrian.ts'
+import { alignFall, LooseBike } from './spill.ts'
 import { Rider, constrainBike, cycle, frontHub, rearHub } from './riding.ts'
 import { axleGrade, carFits, doorSpace, Motorist, pickup, vehicleBody, type AfterStep, type VehicleBody, type VehicleKind } from './driving.ts'
 import { groundHeight } from './town.ts'
@@ -35,21 +37,64 @@ export class Motion {
   readonly directions=new Directions()
   readonly motor=new Motorist()
   get parked(){return this.state.parked}
-  private set parked(body:VehicleBody|undefined){this.state.parked=body}
+  private set parked(body:VehicleBody|undefined){
+    this.state.parked=body
+    this.loose=undefined
+  }
+  private walker:Pedestrian
+  private activeBike?:VehicleBody
+  private reacted?:Reaction
+  loose?:LooseBike
+  onKnock?:(r:Reaction)=>void
+  get reaction(){return this.walker.reaction}
+  get recovering(){return !!this.reaction}
+  // The controlled person and the vehicle left in the street are two
+  // different collision targets. Only an occupied car shields the driver.
+  get exposed():Footprint|undefined{
+    const {position,heading,transport}=this.state
+    if(transport==='car')return
+    if(transport==='foot'){
+      const w=this.walker
+      w.center=position
+      if(!w.reaction){
+        w.heading=heading;w.vx=this.vx;w.vz=this.vz
+      }
+      return w
+    }
+    if(!this.activeBike||this.activeBike.kind!==transport){
+      const v=this.activeBike=vehicleBody(transport,position,heading)
+      // Knees and feet project past the narrower bicycle frame.
+      v.width=Math.max(.708,v.width)
+      v.motion={mass:this.rider.mass,speed:0,stopLight:0,rider:this.rider}
+    }
+    const bike=this.activeBike
+    bike.center=position;bike.heading=heading
+    bike.motion!.speed=this.rider.velocity
+    return bike
+  }
   private car?:VehicleBody
   get transport(){return this.state.transport}
   get driving(){return this.transport==='car'}
   get ride(){return this.transport==='scooter'||this.transport==='bicycle'}
   get mounted(){return this.transport!=='foot'}
-  get body(){return this.car??this.parked}
+  get body(){return this.car??this.loose?.body??this.parked}
   get driveState(){return this.driving?this.motor:this.rider}
-  get byVehicle(){return this.parked&&distance(this.state.position,this.parked.center)<(this.parked.kind==='car'?3.65:2.4)?this.parked.kind:undefined}
+  get byVehicle(){return !this.recovering&&!this.loose?.moving&&this.parked&&distance(this.state.position,this.parked.center)<(this.parked.kind==='car'?3.65:2.4)?this.parked.kind:undefined}
   running=false
   speed=0
   constructor(state:Progress){
     this.state=state
+    this.walker=pedestrian(state.position,state.heading)
+    this.walker.width=this.walker.long=.682
     this.motor.dents=state.carDents
     this.rider.bicycle=state.transport==='bicycle'
+    if(this.parked?.fallen){
+      this.loose=new LooseBike(this.parked)
+      if(overlap(state.position,.341,this.parked)){
+        const side=doorSpace(this.parked,[])
+        if(side)Object.assign(state.position,side)
+      }
+    }
     if(this.parked&&(!carFits(this.parked,[])||overlap(state.position,.341,this.parked)))this.parked=undefined
     if(this.driving){
       const body=vehicleBody('car',state.position,state.heading)
@@ -68,6 +113,8 @@ export class Motion {
     }
   }
   resetTransport(){
+    this.walker.reaction=this.reacted=undefined
+    this.activeBike=undefined
     this.stop()
     this.cancel()
     this.motor.rollover.reset()
@@ -100,7 +147,7 @@ export class Motion {
   // One personal vehicle is on the street at a time. Leave it beside the
   // player on dismount, or call it back after walking away.
   toggleRide(kind:VehicleKind='scooter'){
-    if(this.y>.01||this.vy>0||this.driving&&this.motor.rollover.tipped)return false
+    if(this.recovering||this.loose?.moving||this.y>.01||this.vy>0||this.driving&&this.motor.rollover.tipped)return false
     const s=this.state,p=s.position
     if(s.transport===kind){
       const parked=vehicleBody(kind,{...p},s.heading)
@@ -131,11 +178,11 @@ export class Motion {
     return true
   }
   jump(){
-    if(this.mounted||this.y>.001)return false
+    if(this.recovering||this.mounted||this.y>.001)return false
     this.vy=5.46
     return true
   }
-  wave(){this.waving=1.32}
+  wave(){if(!this.recovering)this.waving=1.32}
   stop(){
     this.rider.stop()
     this.motor.stop()
@@ -148,6 +195,7 @@ export class Motion {
   get planning(){return this.destination!==undefined}
   get guiding(){return this.directions.active||this.planning||this.tour.length>0}
   guide(to:Point){
+    if(this.recovering||this.loose?.moving)return false
     if(this.driving)return this.directions.start(this.state.position,this.state.heading,to)
     this.parked=undefined
     this.cancel()
@@ -176,9 +224,57 @@ export class Motion {
     const {position,heading}=this.state
     return this.rider.bicycle?axleGrade(position,heading,cycle.front,cycle.rear):axleGrade(position,heading,frontHub,rearHub)
   }
+  // Called both after the player's own contact step and when the traffic
+  // advances into the player. A single impulse can only dismount once.
+  resolveImpact(){
+    const s=this.state,r=this.rider,w=this.walker
+    if(r.unseat&&this.ride){
+      const kind=r.bicycle?'bicycle':'scooter'
+      const saved=vehicleBody(kind,{...s.position},s.heading)
+      const bike=new LooseBike(saved)
+      w.center=s.position
+      if(bike.release(w,r,r.unseat,this.streetUsers??this.traffic)){
+        this.parked=saved
+        this.loose=bike
+      }
+      s.transport='foot'
+      this.activeBike=undefined
+      r.bicycle=false
+    }
+    const hit=w.reaction
+    if(!hit||hit===this.reacted)return
+    const first=!this.reacted||!this.reacted.fall&&hit.fall
+    this.reacted=hit
+    hit.lift=Math.max(this.y,hit.lift)
+    this.y=this.vy=this.waving=this.shake=this.sightseeing=0
+    this.stop()
+    this.cancel()
+    if(first)this.onKnock?.(hit)
+  }
+  private slide(dt:number){
+    const s=this.state,w=this.walker,traffic=this.streetUsers??this.traffic
+    const wet=this.rider.wetness
+    const n=Math.ceil(dt*240)
+    for(let i=0;i<n;i++){
+      const step=dt/n
+      this.loose?.advance(step,wet,traffic,w)
+      if(w.reaction){
+        advancePedestrian(w,step,wet,traffic,this.loose?this.loose.solid:this.parked)
+        this.loose?.separate(w,step,traffic)
+        alignFall(w,step,traffic,this.loose?this.loose.solid:this.parked)
+        s.heading=w.heading
+        if(!w.reaction){
+          this.reacted=undefined
+          if(this.loose&&!this.loose.solid&&overlap(s.position,.341,this.loose.body))this.parked=undefined
+        }
+      }
+      this.afterStep?.(step,w,this.body)
+      this.resolveImpact()
+    }
+  }
   private drive(dt:number,turn:number,throttle:number,brake:boolean){
     const s=this.state,p=s.position,r=this.rider
-    const bike=this.afterStep&&vehicleBody(r.bicycle?'bicycle':'scooter',p,s.heading)
+    const bike=this.afterStep&&this.exposed
     this.vx=this.vz=0
     const steps=Math.max(1,Math.ceil(dt*Math.max(90,r.speed/.15))),tick=dt/steps
     const grade=this.grade()
@@ -187,8 +283,17 @@ export class Motion {
       const delta=r.drive(tick,turn,throttle,brake,grade.slope)
       const x=p.x,z=p.z
       s.heading+=r.move(p,s.heading,delta,tick,this.traffic,throttle>.05)
-      if(bike){bike.heading=s.heading;this.afterStep!(tick,bike)}
       travelled+=Math.hypot(p.x-x,p.z-z)
+      if(bike){
+        bike.heading=s.heading;bike.motion!.speed=r.velocity
+        this.afterStep!(tick,bike)
+      }
+      if(r.unseat){
+        s.totalMeters+=travelled
+        this.resolveImpact()
+        this.slide(tick*(steps-i-1))
+        return
+      }
     }
     s.totalMeters+=travelled
     this.speed=r.speed
@@ -198,6 +303,17 @@ export class Motion {
   }
   move(dt:number,t:number,horizontal:number,forward:number,run:boolean,brake=false):'step'|'stuck'|'arrived'|'land'|'unreachable'|null {
     const s=this.state,p=s.position,az=s.yaw
+    this.resolveImpact()
+    const recovering=this.recovering
+    if(recovering||this.loose?.moving){
+      // Use the actual landing for the thud and wet-road splash, even
+      // when the ground is reached several frames after the impact.
+      const hit=this.reaction
+      const falling=hit?.fall&&(hit.age<.39||hit.lift>0)
+      this.slide(dt)
+      if(falling&&hit.age>=.39&&!hit.lift)return 'land'
+      if(recovering||this.recovering)return null
+    }
     let dx=Math.cos(az)*horizontal+Math.sin(az)*forward
     let dz=Math.sin(az)*horizontal-Math.cos(az)*forward
     let result:ReturnType<Motion['move']>=null

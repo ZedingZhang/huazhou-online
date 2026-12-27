@@ -19,6 +19,12 @@ function approach(value:number,target:number,step:number){
   return value+clamp(target-value,-step,step)
 }
 
+// Velocities immediately before and after loss of balance in the bike's
+// frame. A frontal stop and a rear impact have opposite relative motion.
+export type Unseat={
+  forward:number,side:number,after:number,drift:number,spin:number,load:number
+}
+
 export class Rider extends RoadMotion {
   private readonly hit:Contact={nx:0,nz:0,arm:0}
   steer=0
@@ -27,6 +33,38 @@ export class Rider extends RoadMotion {
   spin=0
   crank=0
   bicycle=false
+  unseat?:Unseat
+  get mass(){return this.bicycle?92:184}
+  private balance(forward:number,side:number){
+    if(this.unseat)return
+    const dx=this.lateral-side,dz=this.velocity-forward
+    const load=Math.hypot(dx,dz)
+    // A glancing scrape at speed can be ridden out if both tyres can
+    // track the rail. Locking the front or knocking a wheel sideways
+    // consumes the remaining balance more quickly in a wet, banked turn.
+    const brush=Math.abs(forward)>7&&Math.abs(dz)<Math.abs(forward)*.15&&Math.abs(dx)<Math.abs(forward)*.237
+    const support=(1-Math.abs(this.lean)*.31)*this.grip
+    // A rear impact accelerates the saddle out from under an unbraced
+    // rider. Backing into a wall at walking pace still stays rideable.
+    const rear=dz>0&&forward>=-.05
+    const longitudinal=(this.bicycle?3.54:4.46)*support*(rear?.78:1)
+    const sideLimit=(this.bicycle?2.58:3.07)*support*(brush?1.6:1)
+    if(Math.hypot(dx/sideLimit,dz/longitudinal)<1)return
+    this.unseat={forward,side,after:this.velocity,drift:this.lateral,spin:this.yawRate,load}
+  }
+  // A passing vehicle can strike the player even with the throttle closed.
+  receive(x:number,z:number,turn:number){
+    const side=this.lateral,forward=this.velocity
+    this.lateral+=x;this.velocity+=z;this.yawRate+=turn
+    this.balance(forward,side)
+    const load=Math.hypot(x,z)
+    if(load>.34){
+      this.impact=Math.max(this.impact,clamp((load-.42)/10))
+      this.kick(x,z)
+      this.emergency=clamp(.15+load*.067,.2,.83)
+      this.braking=true
+    }
+  }
   get radius(){return this.bicycle?cycle.radius:tyreRadius}
   get axle(){return this.bicycle?cycle.front-cycle.rear:wheelbase}
   roll(metres:number,pedalling:boolean){
@@ -40,6 +78,7 @@ export class Rider extends RoadMotion {
 
   stop(){
     this.resetMotion()
+    this.unseat=undefined
     this.steer=this.lean=this.hold=this.reverseDelay=0
     this.braking=false
   }
@@ -86,7 +125,9 @@ export class Rider extends RoadMotion {
     const twist=this.yawRate*dt
     this.rotateFrame(twist)
     if(constrainBike(p,heading+delta+twist,traffic,this.hit)){
-      this.collide(this.hit,heading+delta+twist,delta/dt,0,this.bicycle?92:184,.34,this.grip)
+      const forward=this.velocity,side=this.lateral
+      this.collide(this.hit,heading+delta+twist,delta/dt,0,this.mass,.34,this.grip)
+      this.balance(forward,side)
       if(this.impact||this.recoiling)this.braking=true
     }
     this.roll((p.x-x)*s+(p.z-z)*c,pedal)

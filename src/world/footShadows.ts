@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp } from '../game/math.ts'
 import { treadAt } from '../game/sites.ts'
+import { groundHeight } from '../game/town.ts'
 import { cycle, frontHub, rearHub } from '../game/riding.ts'
 import type { Player } from '../game/player.ts'
 import type { Person } from './people.ts'
@@ -75,7 +76,7 @@ export class FootShadows {
     if(ride)return this.bike(a.root,bicycle)
     const tread=treadAt(p)
     const spread=1+.39*a.lift
-    this.add(p.x,tread??floor,p.z,r.y,1.51*spread,1.328*spread,
+    this.add(p.x,tread??floor,p.z,r.y,(1.51-.17*a.prone)*spread,(1.328+1.16*a.prone)*spread,
       clamp((58-dist)/16)*(tread===undefined?.416:.24)/(spread*spread))
     const close=clamp(((q===1?17:10)-dist)/4)
     if(!close||a.lift>.295)return
@@ -97,7 +98,11 @@ export class FootShadows {
     const eye=player.camera.position
     if(player.view!=='boat'&&!player.driving)this.person(player.actor,eye,q,player.ride,player.transport==='bicycle')
     const parked=player.parkedBike
-    if(parked?.visible)this.bike(parked,player.parked?.kind==='bicycle')
+    if(parked?.visible){
+      const body=player.loose?.body
+      if(body)this.add(body.center.x,groundHeight(body.center),body.center.z,body.heading,body.width*1.68,body.long*1.53,.67,parked.rotation.x)
+      else this.bike(parked,player.parked?.kind==='bicycle')
+    }
     for(const a of this.actors)this.person(a,eye,q)
     this.mesh.visible=this.mesh.count>0
     if(!this.mesh.visible)return

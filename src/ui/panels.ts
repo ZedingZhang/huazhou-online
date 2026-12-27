@@ -53,6 +53,12 @@ export class Panels {
       else if(!this.mode||this.mode==='photo')p.distanceChange(delta)
     }
     c.onBlur=()=>{p.stop();if(this.started)save(s)}
+    p.onKnock=hit=>{
+      this.stopping=undefined
+      this.setSprint(false)
+      c.reset()
+      sound.effect('impact',hit.strength*(hit.ejected?.85:.5))
+    }
     el('ui').addEventListener('click',e=>{
       const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('button[data-action]')
       if(btn&&!btn.disabled){
@@ -157,6 +163,11 @@ export class Panels {
   }
   private vehicle(kind:VehicleKind){
     const p=this.player,s=this.s,label=vehicleNames[kind]
+    if(p.recovering||p.loose?.moving){
+      this.stopping=undefined
+      if(!p.recovering)this.hud.toast('请等车停稳',true)
+      return
+    }
     if(p.driving&&p.motor.rollover.tipped){
       this.stopping=undefined
       this.hud.toast('停稳后按 T 或点「扶正并修复」',true)
@@ -188,7 +199,7 @@ export class Panels {
     const s=this.s,p=this.player
     const near=nearby(s)
     if(p.driving){this.vehicle('car');return}
-    if(!near&&p.byVehicle){this.vehicle(p.byVehicle);return}
+    if(p.byVehicle&&(!near||p.loose)){this.vehicle(p.byVehicle);return}
     if(!near&&p.ride){this.vehicle(p.rider.bicycle?'bicycle':'scooter');return}
     if(!near){this.hud.toast('靠近街坊、店铺或地标后再互动');return}
     p.cancel()
@@ -296,6 +307,7 @@ export class Panels {
   }
   action(key:string){
     const p=this.player,s=this.s,g=goal(s)
+    if(p.recovering&&['jump','wave','sprint','repair','car','ride','bicycle','guide','interact','go'].includes(key))return
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
     if(key.startsWith('weather-')){

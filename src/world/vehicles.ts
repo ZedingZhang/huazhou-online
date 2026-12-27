@@ -3,6 +3,7 @@ import { axleGrade, Motorist, sedan } from '../game/driving.ts'
 import { suspension } from '../game/impact.ts'
 import { pedestrian, knock, riderLanding } from '../game/pedestrian.ts'
 import { StreetImpacts } from '../game/streetImpacts.ts'
+import { strikePlayer, yieldToPlayer } from '../game/trafficContact.ts'
 import { conditions } from './air.ts'
 import { clearance, crowds, crossingLimit, overlap, type Footprint, type Pedestrian, type TrafficMotion } from '../game/contact.ts'
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
@@ -166,7 +167,8 @@ export class Traffic {
   readonly nearby:Footprint[]=[]
   readonly streetUsers:Footprint[]=[]
   private impacts=new StreetImpacts(this.streetUsers)
-  readonly afterStep=(dt:number,body:Footprint)=>this.impacts.step(dt,conditions.value.z,body)
+  readonly afterStep=(dt:number,body:Footprint,parked?:Footprint)=>this.impacts.step(dt,conditions.value.z,body,parked)
+  exposed?:Footprint
   private parking:Parking
   private scene:T.Scene
   private actors:Pedestrian[]=[]
@@ -244,6 +246,7 @@ export class Traffic {
   private spill(c:Vehicle,m:Motorist){
     const others=[...this.streetUsers,...this.actors,...this.traffic.filter(v=>v.drive)]
     if(this.playerBody)others.push(this.playerBody)
+    if(this.exposed)others.push(this.exposed)
     const landing=riderLanding(c,m.fallAngle,others)
     if(!landing)return
     const {p:at,side}=landing
@@ -258,7 +261,31 @@ export class Traffic {
     const v=local({x:0,z:0},c.heading,m.lateral*.62+side*1.83,m.velocity*.82)
     knock(w,v.x,v.z,{x:Math.cos(c.heading)*side,z:-Math.sin(c.heading)*side},.46)
   }
-  private displaced(c:Vehicle,m:Motorist,t:number,dt:number,night:number,eye:T.Vector3,q:number){
+  // Apply the same camera clearance after a lane vehicle becomes a free
+  // body. In particular, a bus must not reveal its interior around the
+  // camera on the very frame it strikes a pedestrian from behind.
+  private blocksCamera(c:Vehicle,p:Point,eye:T.Vector3){
+    const pos=c.car.position
+    if(eye.y>=pos.y+4.66||distance(pos,p)>=19)return false
+    const dx=Math.sin(c.heading),dz=Math.cos(c.heading)
+    const ox=eye.x-p.x,oz=eye.z-p.z
+    const ex=eye.x-pos.x,ez=eye.z-pos.z
+    const near=(x:number,z:number,margin:number)=>
+      Math.abs(x*dz-z*dx)<c.width*.5+margin&&Math.abs(x*dx+z*dz)<c.long*.5+margin
+    if(c.motion.motor?.detached){
+      // Once the camera clears the vehicle, keep it in shot as long as
+      // the actual sightline to the player is free.
+      const height=c.bus?3.37:c.long>5?2.64:1.59
+      if(eye.y<pos.y+height+.21&&near(ex,ez,.24))return true
+      for(let i=1;i<=6;i++){
+        const f=i/7
+        if((eye.y-pos.y)*(1-f)+.56*f<height&&near(ex-ox*f,ez-oz*f,.047))return true
+      }
+      return false
+    }
+    return near(ex,ez,1.49)||near(ex-ox*.43,ez-oz*.43,.87)||near(ex-ox*.77,ez-oz*.77,.425)
+  }
+  private displaced(c:Vehicle,m:Motorist,p:Point,t:number,dt:number,night:number,eye:T.Vector3,q:number){
     const {car,shade,motion}=c
     // Keep the collision centre separate from the rotating model origin.
     if(c.center===car.position)c.center={x:car.position.x,z:car.position.z}
@@ -267,6 +294,7 @@ export class Traffic {
     const slope=-Math.atan(grade.slope)
     car.position.set(c.center.x,grade.height+.015,c.center.z)
     car.rotation.set(slope+m.dip,c.heading,m.sway,'YXZ')
+    if(!m.fallen&&this.blocksCamera(c,p,eye))car.visible=shade.visible=false
     shade.position.set(c.center.x,grade.height+.042,c.center.z)
     shade.rotation.set(slope-Math.PI/2,c.heading,0,'YXZ')
     c.steer=damp(c.steer,0,4,dt)
@@ -318,8 +346,8 @@ export class Traffic {
     if(distance(c.center,p)<c.long*.5+7)this.nearby.push(c)
   }
   update(p:Point,t:number,dt:number,night:number,view:string,eye:T.Vector3,q:number,riding:boolean,pedestrians:Pedestrian[]){
-    const player=this.playerBody
-    this.impacts.finish(dt,conditions.value.z,p,player,riding)
+    const player=this.playerBody,exposed=this.exposed,wet=conditions.value.z
+    this.impacts.finish(dt,wet,p,player,riding,exposed)
     this.parking.update(p,q,view==='tower'||view==='aerial')
     this.nearby.length=this.streetUsers.length=0
     for(const v of this.parking.cars)this.addNearby(v,p)
@@ -352,7 +380,7 @@ export class Traffic {
       if(motor?.detached&&!this.resume(c,motor,d)){
         if(distance(c.center,p)>152)this.retire(c)
         else {
-          this.displaced(c,motor,t,dt,night,eye,q)
+          this.displaced(c,motor,p,t,dt,night,eye,q)
           this.addNearby(c,p)
         }
         continue
@@ -368,7 +396,7 @@ export class Traffic {
         const gap=forward-halfLength-c.long*.5-.947-conditions.value.z*.635
         target=Math.min(target,Math.max(0,gap*1.233+velocity*.54))
       }
-      brake(p,safety,safety,0)
+      if(!exposed)brake(p,safety,safety,0)
       let near=range<c.long*.5+3,obstructed=false
       if(player){
         const along=Math.abs(Math.cos(from.a-player.heading)),cross=Math.abs(Math.sin(from.a-player.heading))
@@ -400,10 +428,13 @@ export class Traffic {
       // away the transferred momentum in a single low-rate frame.
       c.motion.speed=bump?Math.max(0,previous-dt*(8.5-2*conditions.value.z)):
         damp(previous,target,target<previous?8.5:1.43,dt)
-      // A player can step in from the side during a turn. Reject only an
-      // encroaching step, never push the player along with a moving bus.
+      // A sudden crossing may leave less than the braking distance.
+      // Integrate this frame with the mean of the two endpoint speeds.
+      const planned=c.motion.speed
+      if(exposed&&range<27)c.motion.speed=yieldToPlayer(c,exposed,planned,dt,wet,previous)
+      const brakingStart=c.motion.speed<planned?previous:c.motion.speed
       const old=near||bump||d.merge?{...d}:undefined
-      if(!advance(d,c.motion.speed*dt,this.rnd)){c.drive=undefined;a.visible=s.visible=false;continue}
+      if(!advance(d,(brakingStart+c.motion.speed)*.5*dt,this.rnd)){c.drive=undefined;a.visible=s.visible=false;continue}
       let pos=pose(d)
       const yaw=a.rotation.y
       let turn=angleDiff(yaw,pos.a)*clamp(17.4*dt)
@@ -413,7 +444,14 @@ export class Traffic {
         const blocks=(v:Footprint)=>v!==c&&clearance(candidate,v)<0&&clearance(candidate,v)<clearance(c,v)
         const queued=(bump||obstructed||old.merge)&&(this.traffic.some(v=>v.drive&&blocks(v))||
           this.streetUsers.some(v=>v.motion?.parked&&blocks(v))||old.merge&&!roomFor(candidate))
-        if(encroaches||queued||crowds(p,safety,c,candidate)||walkers.some(w=>crowds(w.center,.316,c,candidate))){
+        const blocked=encroaches||queued||walkers.some(w=>crowds(w.center,.316,c,candidate))
+        if(!blocked&&exposed&&motor&&strikePlayer(c,candidate,exposed,dt,wet,brakingStart)){
+          c.drive=old
+          this.displaced(c,motor,p,t,dt,night,eye,q)
+          this.addNearby(c,p)
+          continue
+        }
+        if(blocked||(exposed?blocks(exposed):crowds(p,safety,c,candidate))){
           c.drive=old;c.motion.speed=0;pos=from;turn=0
         }
       }
@@ -458,17 +496,7 @@ export class Traffic {
       }
       a.position.set(pos.x,h+.015,pos.z)
       s.position.set(pos.x,h+.042,pos.z)
-      // Omit only cars in the boom of the follow camera. The traffic
-      // simulation still advances so the driver can move out of the way.
-      let blocked=false
-      if(range<19&&eye.y<h+4.66){
-        const ox=eye.x-p.x,oz=eye.z-p.z
-        const ex=eye.x-pos.x,ez=eye.z-pos.z
-        const near=(x:number,z:number,margin:number)=>
-          Math.abs(x*dz-z*dx)<c.width*.5+margin&&Math.abs(x*dx+z*dz)<c.long*.5+margin
-        blocked=near(ex,ez,1.49)||near(ex-ox*.43,ez-oz*.43,.87)||near(ex-ox*.77,ez-oz*.77,.425)
-      }
-      a.visible=s.visible=!blocked&&(view!=='talk'||range>6)&&(view!=='photo'||range>3.5)
+      a.visible=s.visible=!this.blocksCamera(c,p,eye)&&(view!=='talk'||range>6)&&(view!=='photo'||range>3.5)
       c.detail.update(a.position.distanceTo(eye),q===1?29:19)
       c.rider?.setDetail(eye,q,a.position)
       const detailed=!!c.mount?.near.root.visible

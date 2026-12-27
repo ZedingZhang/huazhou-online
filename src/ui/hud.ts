@@ -55,6 +55,7 @@ export class Hud {
     <div id="direction">${icon('arrow',22)}</div>
     <div id="under">
       <div id="stamina" hidden><span></span></div>
+      <div id="recovery" role="status" hidden><i id="bike-direction">${icon('arrow',17)}</i><span id="recovery-label"></span></div>
       <button data-action="interact" id="prompt" hidden><kbd>E</kbd><b></b>${icon('enter',16)}</button>
       <button data-action="repair" id="repair" hidden><kbd>T</kbd><b id="repair-label">修复车身</b></button>
       <button data-action="cancelGuide" id="auto" hidden><i id="guide-icon">${icon('run',18)}</i><span id="guide-state">前往目的地</span> · 结束</button>
@@ -112,7 +113,10 @@ export class Hud {
     this.maps.tick(t,force,actor.path)
     this.goalEl.hidden=true
     this.pointer.hidden=true
-    if(g&&distance(p,g.point)>2.89) {
+    const hit=actor.reaction
+    const fallen=!!hit?.fall
+    el('hud').classList.toggle('fallen',fallen)
+    if(!fallen&&g&&distance(p,g.point)>2.89) {
       const cam=actor.camera
       const lift=g.key==='school'||g.key==='arch'?2.91:2.242
       const v=this.project.set(g.point.x,lift+groundHeight(g.point),g.point.z).project(cam)
@@ -163,8 +167,21 @@ export class Hud {
     const tipped=actor.driving&&actor.motor.rollover.tipped
     el('repair').hidden=!actor.canRepair
     if(actor.canRepair)text('repair-label',tipped?'扶正并修复':'修复车身')
-    el('prompt').hidden=tipped||(!spot&&!parked)||actor.guiding||actor.driving&&actor.speed>.5
-    if(spot||parked)el('prompt').querySelector('b')!.textContent=actor.driving?'下车 · '+spot?.name:spot?.name??(parked==='car'?'上车':'骑上'+vehicleNames[parked!])
+    const standing=hit?.fall&&hit.groundTime>.58+.65*hit.strength
+    const bike=actor.parked,loose=actor.loose
+    const find=loose&&bike&&!hit&&!parked&&!spot&&distance(p,bike.center)<15
+    el('recovery').hidden=!standing&&!find
+    const arrow=el('bike-direction')
+    arrow.hidden=!find
+    if(standing)text('recovery-label','正在起身')
+    else if(find){
+      const angle=Math.atan2(bike.center.x-p.x,p.z-bike.center.z)-s.yaw
+      arrow.style.transform='rotate('+angle+'rad)'
+      text('recovery-label',vehicleNames[bike.kind]+'在 '+Math.ceil(distance(p,bike.center))+' 米外 · 走近后扶车')
+    }
+    el('prompt').hidden=!!hit||tipped||(!spot&&!parked)||actor.guiding||actor.driving&&actor.speed>.5
+    if(spot||parked)el('prompt').querySelector('b')!.textContent=parked&&loose?'扶起并骑上'+vehicleNames[parked]:
+      actor.driving?'下车 · '+spot?.name:spot?.name??(parked==='car'?'上车':'骑上'+vehicleNames[parked!])
     el('auto').hidden=!actor.guiding
     if(actor.guiding)text('guide-state',actor.driving?actor.directions.instruction:actor.planning?'规划路线中':'前往目的地')
     const mode=actor.transport,mounted=actor.mounted
