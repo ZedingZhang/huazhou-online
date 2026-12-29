@@ -121,7 +121,7 @@ avenue_tube=868342846
 # Beside the ramps of the underpass the pavement runs behind the retaining
 # walls, so the lots there stand farther back.
 underpass={868342846,868342847,868342843,1227066809}
-ramps=g.box(-2200,1040,-2020,1200)
+ramps=g.box(-2200,1040,-2020,1305)
 streets=[]
 axes=[]
 widths=[]

@@ -30,6 +30,7 @@ test('the deck carries the railway and the street, with drivable ramps on both s
   const rail=streets.find(r=>r[0]===393505980)[6],road=streets.find(r=>r[0]===236360340)
   assert.ok(soffit+depth>=4.5)
   for(const t of tunnels){
+    assert.ok(Math.abs(t.close-t.open-160)<1e-6)
     for(let s=t.from;s<t.to;s+=.5)assert.ok(Math.abs(profile(t,s+.5)-profile(t,s))/.5<.066)
     for(const s of [t.open,t.close])for(const off of [-outer,0,outer]){
       const p=edge(t.at(s),off)

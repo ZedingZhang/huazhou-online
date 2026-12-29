@@ -36,9 +36,11 @@ export function underpassSurface(walk:Surface,road:Surface){
     // Leave the ballast of the railway uncovered on the deck.
     let track=t.open
     for(let d=t.open;d<t.close;d+=.25)if(railLocation(t.at(d)).distance<railLocation(t.at(track)).distance)track=d
-    const left=half(t.at(track))+.3
-    strip(walk,t,t.open,track-3.1,left,-10.2,-.017,0xe8eced,4.72)
-    strip(walk,t,track+3.1,t.close,left,-10.2,-.017,0xe8eced,4.72)
+    for(const [p,q] of pairs(t,t.open,t.close)){
+      const left=Math.max(half(p),half(q))+.1
+      strip(walk,t,p.s,Math.min(q.s,track-3.1),left,-10.2,-.017,0xe8eced,4.72)
+      strip(walk,t,Math.max(p.s,track+3.1),q.s,left,-10.2,-.017,0xe8eced,4.72)
+    }
   }
 }
 

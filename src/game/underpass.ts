@@ -13,8 +13,8 @@ type Vertex=Point&{s:number,a:number,len:number}
 // Mapped ways in driving order and the roofed stretch, in metres from the
 // start of the way that the map tags as a tunnel.
 const mapped=[
-  {ways:[521156920,868342846,868342847],roof:[14,70]},
-  {ways:[868342843,1227066809,521156921],roof:[78,130]},
+  {ways:[521156920,868342846,868342847],roof:[14,174]},
+  {ways:[868342843,1227066809,521156921],roof:[-30,130]},
 ]
 export type Tunnel=ReturnType<typeof build>
 const chainage=new Map<string,number>()
