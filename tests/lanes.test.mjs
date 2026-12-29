@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bounds, local, streets } from '../src/geo/city.ts'
+import { AreaIndex, bounds, buildings, inside, local, segments, streets } from '../src/geo/city.ts'
 import { carriageway, edgeLine, laneLayout, medianLine } from '../src/game/lanes.ts'
 import { approachDividers, approachLanes, arms, bridgeHead } from '../src/game/jucheng.ts'
 import { advance, pose, startDrive, startsAround } from '../src/game/traffic.ts'
@@ -29,7 +29,27 @@ test('lane counts match the class of road and its divided or undivided layout',(
   const count=name=>[...new Set(roads.filter(r=>r[1]===name).map(r=>laneLayout(r).centres.length))]
   for(const name of ['中山路','民主路','民主桥'])assert.deepEqual(count(name),[1],name)
   for(const name of ['橘城南路','梅石中路','下郭大桥','北岸大桥','橘城中路','北京西路','鼓楼环岛'])assert.deepEqual(count(name),[2],name)
-  for(const name of ['化州大桥','北京桥'])assert.deepEqual(count(name),[3],name)
+  for(const name of ['化州大桥','北京桥','机场大道'])assert.deepEqual(count(name),[3],name)
+})
+
+test('Jichang Avenue is six lanes throughout, underpass included, and clear of buildings',()=>{
+  const tubes=[868342846,1227066809]
+  const avenue=roads.filter(r=>r[1]==='机场大道'||tubes.includes(r[0]))
+  assert.equal(avenue.length,6)
+  const index=new AreaIndex(32)
+  for(const b of buildings)index.add(b,b.x1,b.z1,b.x2,b.z2)
+  for(const road of avenue){
+    const {centres,radius}=laneLayout(road)
+    assert.equal(centres.length,3)
+    // Both the carriageway and a usable footpath must stay unobstructed.
+    segments(road[6],(x,z,u,v,l)=>{
+      const a=Math.atan2(u-x,v-z)
+      for(let d=0;d<l;d+=2)for(const side of [-radius-1.2,-radius,0,radius]){
+        const p=local({x,z},a,side,d)
+        for(const b of index.at(p.x,p.z))assert.ok(!inside(p.x,p.z,b.p),`building ${b.id} on ${road[0]}`)
+      }
+    })
+  }
 })
 
 test('the bridgehead lanes line up with the three signal heads and the lane board',()=>{

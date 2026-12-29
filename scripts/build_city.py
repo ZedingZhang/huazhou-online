@@ -114,10 +114,15 @@ kinds={
     'trunk':(3,8.7),'secondary':(3,7.1),'primary':(3,8.6),
     'tertiary':(2,4.5),'pedestrian':(4,5.5),'residential':(1,2.6),
     'unclassified':(1,3.1),'service':(1,2.0),'rail':(5,2.4)}
+# Jichang Avenue has three lanes each way, as reported for the underpass at
+# the railway (2023). Its unnamed northbound tube belongs to the same road.
+avenue_width=5.25
+avenue_tube=868342846
 streets=[]
 axes=[]
 widths=[]
 cuts=[]
+widened=[]
 for i,(p,t) in ways.items():
     key=t.get('highway',t.get('railway','')).replace('_link','')
     if key not in kinds and key not in ('path','footway','steps','cycleway'): continue
@@ -141,7 +146,9 @@ for i,(p,t) in ways.items():
     for l in parts(axis,'LineString'):
         if l.length<.8:continue
         axes.append(l)
-        streets.append([i,name,rank,w,int(one),int(bridge),flat(l.coords)])
+        wide=avenue_width if name=='机场大道' or i==avenue_tube else w
+        if wide>w:widened.append(l.buffer(wide+1.95,quad_segs=3,join_style='round'))
+        streets.append([i,name,rank,wide,int(one),int(bridge),flat(l.coords)])
         widths.append(w)
         cuts.append(l.buffer(w+(.6 if rank<=1 else 1.95),quad_segs=3,join_style='round'))
 # Smaller water polygons. Preserve crossings where OSM roads span a stream.
@@ -152,11 +159,17 @@ ponds=[g.Polygon(p).buffer(0) for i,(p,t) in ways.items()
 small=unary_union(ponds).intersection(area).difference(river.buffer(2.2))
 small=small.difference(unary_union([c for c in cuts if small.intersects(c)])).simplify(.44)
 small=[p for p in parts(small) if p.area>445 and p.is_valid and not len(p.interiors)]
+# Lay out the city with the class widths, then trim just the lots and ponds
+# beside the widened avenue. The random sequence, the order of the rows and
+# with it the look of every other building stay as they are.
+avenue=unary_union(widened)
+sh.prepare(avenue)
+shores=[q for p in small for q in (parts(p.difference(avenue)) if avenue.intersects(p) else [p]) if q.area>445]
 print('Ponds and streams',len(small),flush=True)
 write('streets',streets)
 write('water',{
     'water':[outline(x) for x in parts(river)], 'decks':spans,
-    'ponds':[outline(x) for x in small], 'islands':[outline(islet)],
+    'ponds':[outline(x) for x in shores], 'islands':[outline(islet)],
     'blocked':[outline(x) for x in parts(wet)],
     'banks':[flat(x.coords) for x in parts(bank,'LineString') if x.length>1],
     'parks':[outline(x) for x in parks], 'pitches':[outline(x) for x in pitches],
@@ -250,8 +263,8 @@ def cells(p):
     for i in range(math.floor(x/48),math.floor(X/48)+1):
         for j in range(math.floor(z/48),math.floor(Z/48)+1):yield i,j
 for k in sorted(range(len(axes)),key=lambda k:-streets[k][2]):
-    i,name,rank,w,one,bridge,_=streets[k]
-    line=axes[k]
+    i,name,rank,_,one,bridge,_=streets[k]
+    line=axes[k];w=widths[k]
     if rank in [0,5] or bridge or i==1396734522:continue
     if rank==1 and (not name or '巷' in name):continue
     for side in (-1,1):
@@ -346,5 +359,24 @@ def fill_interior():
 fill_interior()
 data=[row for row in data if row[2]==0 or
       not open_ground.intersects(g.Polygon(list(zip(row[3::2],row[4::2]))))]
+def trim_avenue():
+    split=[];gone=[]
+    for k,row in enumerate(data):
+        p=g.Polygon(list(zip(row[3::2],row[4::2])))
+        if not avenue.intersects(p):continue
+        rest=[q.simplify(.43) for q in parts(p.difference(avenue))]
+        rest=[q for q in rest if q.area>=23 and q.length**2<=83*q.area and not q.buffer(-1.35).is_empty]
+        rest.sort(key=lambda q:-q.area)
+        if not rest:gone.append(k);continue
+        data[k]=[*row[:3],*outline(rest[0])]
+        split.extend([*row[:3],*outline(q)] for q in rest[1:])
+    data.extend(split)
+    # Move a row from the end into each gap rather than renumbering the rest.
+    for k in reversed(gone):
+        last=data.pop()
+        if k<len(data):data[k]=last
+    print('Lots beside the avenue: split',len(split),'removed',len(gone))
+
+trim_avenue()
 print('Heights with CNBH observations:',by_height)
 write('buildings',data)
