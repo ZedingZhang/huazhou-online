@@ -5,11 +5,12 @@ from pathlib import Path
 from random import Random
 
 import numpy as np
-from PIL import Image
 import shapely as sh
 from shapely import geometry as g
 from shapely.affinity import affine_transform
 from shapely.ops import unary_union
+
+from estates import estates
 
 INPUT = Path('.work/geo')
 OUT = Path('src/geo')
@@ -102,8 +103,6 @@ square=rectangle(339.4,-1436,165,81,.009)
 south_square=rectangle(339.4,-1310,164,126,.009)
 galaxy=polygon(1226965486)
 fountain=polygon(1294942920)
-east_estate=polygon(1408270058)
-station_estate=g.Polygon([(1367,-301),(1426,-440),(1536,-436),(1505,-346),(1442,-277)])
 # Avoid placing inferred shops on the civic forecourt or on the main lawns.
 public=[hall,square,south_square,*lawns]
 pitches=[polygon(i) for i,(p,t) in ways.items() if t.get('leisure')=='pitch' and
@@ -182,52 +181,81 @@ write('water',{
     'academy':outline(academy),'market':outline(polygon(984371176)),
     'bounds':bounds,'origin':origin,'scales':scales
 })
-# Sample a neighbourhood in the DSM. A DSM mixes terrain, roof and vegetation
-# at 30 m resolution. Treat this strictly as a hint for typical storey counts.
-dem=np.asarray(Image.open(INPUT/'dem.tif'),dtype=np.float32)
-# 2020 CNBH 10 m raster in UTM zone 49N. UTM origins and the two
-# basis vectors below come from the projection at our origin and at 1 km.
-cnbh=np.load(INPUT/'height.npy')
+# 3D-GloBFP gives each footprint its own height estimate. Unlike the CNBH
+# raster it follows the relief of the surface model and falls from the old
+# town towards the villages. Use it for the ordinary houses.
+survey=json.loads((INPUT/'globfp.json').read_text(encoding='utf-8'))
+houses=[g.Polygon([project(*q) for q in ring]).buffer(0) for _,ring in survey]
+tall=np.array([h for h,_ in survey])
+by_outline=sh.STRtree(houses)
+ordinary=np.array([p.area<500 for p in houses])
+around=sh.STRtree([p.centroid for p in houses])
+def neighbourhood(c):
+    for r in (45,90,180,400):
+        k=around.query(c,predicate='dwithin',distance=r)
+        k=k[ordinary[k]]
+        if len(k)>5:return float(np.median(tall[k]))
+    return 8.
+def measured(p):
+    best,overlap=None,.3*p.area
+    for k in by_outline.query(p,predicate='intersects'):
+        a=p.intersection(houses[k]).area
+        if a>overlap:best,overlap=float(tall[k]),a
+    return best
 by_height=0
 def floors(p,fill):
     global by_height
-    x,z=p.centroid.coords[0]
-    y=round((22-origin[1]+z/scales[1])*3600)
-    u=round((origin[0]-110+x/scales[0])*3600)
-    surface=.48*dem[y,u]+.52*dem[y-1:y+2,u-1:u+2].mean()
-    ground=max(11,min(25,float(dem[y-8:y+9,u-8:u+9].min())+3.7))
-    scale=1.16 if p.area<130 else 1.36
-    jitter=rng.uniform(-1.7,1.6)
-    floor_guess=2+(float(surface)-ground)*scale/3.3+jitter
+    c=p.centroid
+    if galaxy.contains(c) and p.area>4500:return 31
+    h=neighbourhood(c)
+    own=None if fill else measured(p)
+    if own is not None:
+        by_height+=1
+        # A single estimate is off by several metres. Lean on the street, and
+        # do not let the glow of a nearby tower lift a family house.
+        h=.5*min(own,24)+.5*min(h,21)
+    wide=p.area>650 and (own or h)<9.5
+    guess=min(h,21)/3.25+.3+rng.uniform(-.55,.55)*(1.6 if fill else 1)
+    top=3 if wide else 6 if p.area<60 else 9 if p.area>300 else 8
+    if (c.x+485)**2+(c.y+290)**2<235**2:top=min(top,6)
+    if -1100<c.x<-600 and 160<c.y<430:top=min(top,5)
+    return min(top,max(2,round(guess)))
+
+# CNBH marks where there were buildings in 2020 and shows the taller estates.
+cnbh=np.load(INPUT/'height.npy')
+cover=np.load(INPUT/'landcover.npy')
+def height_cell(x,z):
     e=461923.084+.9997573*x-.0023686*z
     n=2394575.534-.0023384*x-.9995661*z
-    i=int((e-395390)/10)-6144
-    j=int((2433170-n)/10)-3328
-    if 1<=i<cnbh.shape[1]-1 and 1<=j<cnbh.shape[0]-1:
-        clip=cnbh[j-1:j+2,i-1:i+2]
-        valid=clip[np.isfinite(clip)]
-        if valid.size:
-            by_height+=1
-            peak=float(valid.max())
-            central=cnbh[j,i]
-            ref=float(central) if np.isfinite(central) else float(np.median(valid))
-            if p.area>323:ref=.49*ref+.51*peak
-            ratio=.78 if np.isfinite(central) else .54
-            if ref>24:ratio=.924
-            floor_guess=(1-ratio)*floor_guess+ratio*((ref-1.03)/3.13+.39*jitter)
-    if galaxy.contains(p.centroid) and p.area>4500:return 31
-    # Background silhouettes visible in the public square and station photos.
-    # Retain each measured footprint. The floor counts are visual estimates.
-    if not fill and p.area>293 and east_estate.contains(p.centroid):
-        return 27+round(jitter*1.1)
-    if not fill and 420<p.area<1500 and station_estate.contains(p.centroid):
-        return 22+round(jitter*1.6)
-    highrise=16 if p.area>250 else 11
-    if fill:highrise=8
-    if (x+485)**2+(z+290)**2<235**2:highrise=6
-    if -1100<x<-600 and 160<z<430:highrise=5
-    return min(highrise,max(2,round(floor_guess)))
+    return ((2433170-n)/10).astype(int)-3328,((e-395390)/10).astype(int)-6144
+def built_corners(p):
+    c=np.array(p.exterior.coords[:4],float)
+    j,i=height_cell(c[:,0],c[:,1])
+    land=cover[((c[:,1]+3300)//10).astype(int),((c[:,0]+3300)//10).astype(int)]==50
+    return np.count_nonzero(np.isfinite(cnbh[j,i])&land)
 
+zones=[polygon(row[0]) if isinstance(row[0],int) else g.Polygon(row[0]) for row in estates]
+estate_index=sh.STRtree(zones)
+def estate(p):
+    k=estate_index.query(p.centroid,predicate='intersects')
+    return int(k[0]) if len(k) else -1
+def box(p):
+    """Length, width and heading of the long side of the tightest rectangle."""
+    r=p.minimum_rotated_rectangle.exterior.coords
+    a,b=math.dist(r[0],r[1]),math.dist(r[1],r[2])
+    u,v=(r[0],r[1]) if a>b else (r[1],r[2])
+    return max(a,b),min(a,b),math.atan2(v[0]-u[0],v[1]-u[1])
+def tower(p):
+    k=estate(p)
+    if k<0 or not 180<p.area<2600:return None
+    length,width,_=box(p)
+    if not 8<width<34:return None
+    c=p.centroid
+    j,i=height_cell(np.array([c.x]),np.array([c.y]))
+    near=cnbh[j[0]-1:j[0]+2,i[0]-1:i[0]+2]
+    near=near[np.isfinite(near)]
+    if near.size and near.max()<20 and (measured(p) or 0)<40:return None
+    return k
 forbidden=[river.buffer(6),*[lake.buffer(1.5) for lake in small],*reserved,*cuts]
 fixed=sh.STRtree(forbidden)
 source=[]
@@ -238,11 +266,22 @@ def clip(p):
     if len(hits):p=p.difference(unary_union([forbidden[k] for k in hits]))
     return p
 street_index=sh.STRtree(axes)
-def store(p,fill):
+def store(p,fill,high=0):
     p=p.simplify(.43)
     if len(p.interiors)>0:p=g.Polygon(p.exterior)
+    # Simplifying and rounding can fold a narrow courtyard over itself.
+    p=g.Polygon(np.round(p.exterior.coords,1))
+    if not p.is_valid:
+        p=max(parts(p.buffer(-.3).buffer(.3,join_style='mitre')),key=lambda q:q.area,default=g.Polygon())
+        p=g.Polygon(np.round(p.simplify(.43).exterior.coords,1))
+        if not p.is_valid:p=p.minimum_rotated_rectangle
     if p.area<23 or p.length**2>83*p.area or p.buffer(-1.35).is_empty:return
-    storeys=floors(p,fill)
+    if high:storeys=high
+    else:
+        storeys=floors(p,fill)
+        # Only the podium shops stand between the towers of an estate and
+        # the street. Anything taller there is a tower.
+        if fill and estate(p)>=0:storeys=min(storeys,3)
     near=False
     for k in street_index.query(p,predicate='dwithin',distance=15):
         rank=streets[k][2]
@@ -252,16 +291,69 @@ def store(p,fill):
     kind=2 if storeys>9 or p.area>920 else 0 if near else 1
     (infill if fill else source).append(p)
     data.append([int(storeys),kind,int(fill),*outline(p)])
+def terrace(p):
+    """Cut a long merged outline into the family houses that share its walls."""
+    length,width,a=box(p)
+    if not (15<length<130 and 6<width<20 and length>1.75*width and p.area>.78*length*width) or estate(p)>=0:
+        return [p]
+    if any(q.intersects(p) for q in schools):return [p]
+    n=round(length/9.6)
+    c=p.minimum_rotated_rectangle.centroid
+    out=[]
+    for k in range(n):
+        x,z=xy(c.x,c.y,0,((k+.5)/n-.5)*length,a)
+        out.extend(q for q in parts(p.intersection(rectangle(x,z,width+4,length/n,a))) if q.area>1)
+    return out if all(q.area>40 for q in out) else [p]
+schools=[polygon(i) for i,(p,t) in ways.items() if t.get('amenity') in ('school','college','hospital','townhall') and len(p)>3]
+standing=[[] for _ in estates]
 for _,geom,h,num,src in json.loads((INPUT/'overture-wide.json').read_text(encoding='utf-8')):
     shape=affine_transform(g.shape(geom), [scales[0],0,0,-scales[1],-origin[0]*scales[0],origin[1]*scales[1]])
     if not area.intersects(shape):continue
     if not shape.is_valid:shape=shape.buffer(0)
     for p in parts(clip(shape)):
-        store(p,False)
+        k=tower(p)
+        if k is not None:
+            standing[k].append(p)
+            store(p,False,estates[k][1]+rng.randint(-2,2))
+        else:
+            for unit in terrace(p):store(unit,False)
 print('source',len(source),flush=True)
+# Complete the estates that are only partly mapped. The plan has two wings
+# to the south around a recessed bay, the usual one for these flats.
+def slab(x,z,w,a):
+    d,r=8.,w/6
+    return g.Polygon([xy(x,z,u,v,a) for u,v in [(-w/2,-d),(w/2,-d),(w/2,d),(r,d),(r,d-3.4),(-r,d-3.4),(-r,d),(-w/2,d)]])
+def complete(k):
+    _,storeys,a,w,count=estates[k]
+    zone=zones[k].intersection(area)
+    if zone.is_empty:return 0
+    x1,z1,x2,z2=zone.bounds
+    c=zone.centroid;r=math.hypot(x2-x1,z2-z1)/2
+    best=[]
+    # Try a few offsets of the grid and keep the one that holds the most.
+    for su in range(3):
+        for sv in range(3):
+            got=[]
+            for j in range(-20,21):
+                for i in range(-20,21):
+                    u,v=(i+su/3)*(w+9),(j+sv/3)*43
+                    if abs(u)>r or abs(v)>r or len(standing[k])+len(got)>=count:continue
+                    p=slab(*xy(c.x,c.y,u,v,a),w,a)
+                    if not zone.contains(p) or fixed.query(p,predicate='dwithin',distance=3).size:continue
+                    if real.query(p,predicate='dwithin',distance=2.5).size:continue
+                    if any(q.distance(p)<15 for q in standing[k]):continue
+                    got.append(p)
+            if len(got)>len(best):best=got
+    for p in best:
+        standing[k].append(p)
+        store(p,2,storeys+rng.randint(-2,2))
+    return len(best)
+real=sh.STRtree(source)
+mapped=sum(map(len,standing))
+print('Estate towers mapped',mapped,'added',sum(complete(k) for k in range(len(estates))))
 # Extra frontages only where the extraction has gaps. These never override
 # the street plan or a measured footprint. Flag every such row for the map.
-real=sh.STRtree(source)
+real=sh.STRtree([*source,*infill])
 occupied={}
 def cells(p):
     x,z,X,Z=p.bounds
@@ -277,19 +369,22 @@ for k in sorted(range(len(axes)),key=lambda k:-streets[k][2]):
         d=rng.uniform(1,6)
         while d<line.length-4:
             rate=1 if rank>=2 else .52
-            width=rng.uniform(6.5,14) if rank!=3 else rng.uniform(10,24)
+            width=rng.uniform(8.2,13.4)
             start=line.interpolate(d)
             end=line.interpolate(min(d+width,line.length))
-            d+=width+rng.uniform(.15,1.8)
+            d+=width+(rng.uniform(1.4,3.6) if rng.random()<.12 else .04)
             if rng.random()>rate or start.distance(end)<5.3:continue
             theta=math.atan2(end.x-start.x,end.y-start.y)
             depth=rng.uniform(8,15)
             x,z=xy((start.x+end.x)/2,(start.y+end.y)/2,side*(w+3+depth/2),0,theta)
             p=rectangle(x,z,depth,start.distance(end),theta)
             if fixed.query(p,predicate='intersects').size:continue
+            # Many roads run past fields, hills and the lake. Build only where
+            # both rasters saw buildings, not along every kerb.
+            if built_corners(p)<3:continue
             if real.query(p,predicate='intersects').size:continue
-            if any(p.intersects(f) for c in cells(p) for f in occupied.get(c,[])):continue
-            store(p,True)
+            if any(p.intersection(f).area>.3 for c in cells(p) for f in occupied.get(c,[])):continue
+            store(p,1)
             for c in cells(p):occupied.setdefault(c,[]).append(p)
 print('added',len(infill),'floors median',np.median([row[0] for row in data]),'max',max(row[0] for row in data))
 # Closed pedestrian areas are plazas, not streets lined with shops.
@@ -303,18 +398,13 @@ sh.prepare(open_ground)
 # Infer a second, conservative set of residential blocks inside unmapped
 # courtyards. Only use high-density CNBH observations confirmed by WorldCover.
 # Missing outlines remain synthetic, even if the measured heights agree.
-cover=np.load(INPUT/'landcover.npy')
-def height_cell(x,z):
-    e=461923.084+.9997573*x-.0023686*z
-    n=2394575.534-.0023384*x-.9995661*z
-    return ((2433170-n)/10).astype(int)-3328,((e-395390)/10).astype(int)-6144
-
 def fill_interior():
     # Reserve generous no-build setbacks around public grounds and waterfronts.
-    secure=[galaxy.buffer(5),rectangle(-121,-632,98,71),forecourt.buffer(26),rectangle(1613,-153,180,48,.283),
+    secure=[galaxy.buffer(5),polygon(1398871043),rectangle(-121,-632,98,71),forecourt.buffer(26),rectangle(1613,-153,180,48,.283),
             rectangle(317,-1444,238,169),rectangle(-591,422,86,48,-.193),
             rectangle(-679,-304,57,45,.38),rectangle(-483,-262,82,116,.303),
             rectangle(-285,-205,54,63,.095),rectangle(92,-443,35,204,.025),
+            *[z.buffer(4) for z in zones],
             *[l.buffer(12) for l,s in zip(axes,streets) if s[2]==5]]
     occupied=sh.STRtree([*source,*infill,*forbidden,*secure])
     z,x=np.mgrid[-2985:2600:5,-2955:2780:5]
@@ -330,36 +420,47 @@ def fill_interior():
     usable[occupied.query(trial,predicate='dwithin',distance=5.38)[0]]=False
     points=trial[usable]
     roads=street_index.nearest(points)
-    # Try coherent districts first. The accepted outline must fit the open
-    # gap with a small lane to either side, without trimming any original row.
+    # Start in the densest districts. Grow each house into a terrace along
+    # the lane it faces, wall to wall, with a passage behind the row.
     order=np.argsort(-dense[candidate[usable]],kind='stable')
     extra={}
     added=0
     dice=Random(62024)
     for k in order:
         q=points[k];r=axes[roads[k]]
+        if r.distance(q)>131:continue
         dist=r.project(q)
         v=r.interpolate(min(r.length,dist+9));u=r.interpolate(max(0,dist-9))
         a=math.atan2(v.x-u.x,v.y-u.y)
-        w,d=dice.uniform(9.1,13.6),dice.uniform(15.2,22.7)
-        if r.distance(q)>131:continue
-        if any(f.distance(q)<5.14 for c in cells(q.buffer(5.14)) for f in extra.get(c,[])):continue
-        for width,depth in [(w,d),(w*.814,d*.717),(7.6,9.1)]:
-            p=rectangle(q.x,q.y,width,depth,a)
-            if occupied.query(p,predicate='dwithin',distance=1.601).size:continue
-            zone=list(cells(p.buffer(1.6)))
-            if any(f.distance(p)<1.601 for c in zone for f in extra.get(c,[])):continue
+        depth=dice.uniform(9.4,13)
+        row=[]
+        def place(at,length):
+            nonlocal added
+            x,z=xy(q.x,q.y,0,at,a)
+            p=rectangle(x,z,depth,length,a)
+            if occupied.query(p,predicate='dwithin',distance=.9).size:return False
+            zone=list(cells(p.buffer(2.2)))
+            if any(f.distance(p)<2.2 and not any(f is o for o in row) for c in zone for f in extra.get(c,[])):return False
             # Do not spill into a neighbouring field with no height signal.
-            corners=np.array(p.exterior.coords[:4],float)
-            cx,cz=corners[:,0],corners[:,1]
-            jj,ii=height_cell(cx,cz)
-            if np.count_nonzero(valid[jj,ii]&(cover[((cz+3300)//10).astype(int),((cx+3300)//10).astype(int)]==50))<3:continue
-            count=floors(p,True)
-            data.append([int(count),1,2,*outline(p)])
+            if built_corners(p)<3:return False
+            data.append([floors(p,True),1,2,*outline(p)])
+            row.append(p)
             for c in zone:extra.setdefault(c,[]).append(p)
             added+=1
-            break
-    print('Additional height-supported residential estimates',added)
+            return True
+        first=dice.uniform(8.4,11.6)
+        if not place(0,first):
+            depth=8.8;first=7.6
+            if not place(0,first):continue
+        for side in (-1,1):
+            end=first/2
+            while end<46:
+                length=dice.uniform(8.4,11.6)
+                if not place(side*(end+length/2+.02),length):
+                    length=6.2
+                    if not place(side*(end+length/2+.02),length):break
+                end+=length+.02
+    print('Terraced houses inferred inside the blocks',added)
 
 fill_interior()
 data=[row for row in data if row[2]==0 or
@@ -383,5 +484,27 @@ def trim_avenue():
     print('Lots beside the avenue: split',len(split),'removed',len(gone))
 
 trim_avenue()
-print('Heights with CNBH observations:',by_height)
+print('Houses with their own height estimate:',by_height)
 write('buildings',data)
+# WorldCover sees an estate as one built-up patch. The ground between its
+# towers is planted: lawns with groups of trees, paved only beside the walls.
+def landscape():
+    ground=cover.copy()
+    dice=Random(5310)
+    placed=sh.STRtree([g.Polygon(list(zip(r[3::2],r[4::2]))) for r in data])
+    for zone in zones:
+        sh.prepare(zone)
+        x1,z1,x2,z2=zone.bounds
+        for j in range(int(z1+3300)//10,int(z2+3300)//10+1):
+            for i in range(int(x1+3300)//10,int(x2+3300)//10+1):
+                p=g.Point(i*10-3295,j*10-3295)
+                if ground[j,i]!=50 or not zone.contains(p):continue
+                if placed.query(p,predicate='dwithin',distance=6).size or fixed.query(p,predicate='dwithin',distance=4).size:continue
+                ground[j,i]=10 if dice.random()<.42 else 30
+    runs=[]
+    prev=-1
+    for value in ground.flatten().tolist():
+        if value!=prev:runs.extend([value,1]);prev=value
+        else:runs[-1]+=1
+    write('cover',{'origin':[-3300,-3300],'step':10,'size':660,'rle':runs})
+landscape()

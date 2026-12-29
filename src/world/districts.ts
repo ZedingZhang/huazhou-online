@@ -1,6 +1,6 @@
 import { Mesh, type Object3D } from 'three'
 import { facadeSeed } from './facade.ts'
-import { blockGeometry, colors, concrete } from './blocks.ts'
+import { blockGeometry, colors, concrete, paintOf } from './blocks.ts'
 import { hotel } from '../game/town.ts'
 import { station } from '../game/sites.ts'
 import { buildings, blocks, inside, local, nearestRoad, segments, type Building } from '../geo/city.ts'
@@ -102,8 +102,8 @@ function shell(world:World,d:District){
   const w=new TownBuilder(world),roof=new Surface()
   for(const b of d.items){
     const {p,kind,id,height:h}=b
-    const c=colors[(id*17)%colors.length],ground=kind===0?3.87:3.32
-    const seed=facadeSeed(id)
+    const c=colors[paintOf(b)],ground=kind===0?3.87:3.32
+    const seed=facadeSeed(b.look)
     const flats=w.layer('block')
     rooftop(w,b,c)
     segments(p,(x,z,u,v,len,i)=>{
@@ -234,7 +234,7 @@ function details(world:World,d:District){
   for(const b of d.items){
     const {p,kind,id,height:h}=b
     const rnd=randomGenerator(9527+id)
-    const clr=colors[id*17%colors.length]
+    const clr=colors[paintOf(b)]
     segments(p,(x,z,u,v,len,edge)=>{
       if(len<2.3)return
       const a=Math.atan2(z-v,u-x)

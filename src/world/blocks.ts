@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { facadeSeed } from './facade.ts'
-import type { Building } from '../geo/city.ts'
+import { towerFloors, type Building } from '../geo/city.ts'
 
 export const colors=[
   0xfff7e8,0xe7e8e7,0xe5e2d8,0xdfd8cb,0xcad7d7,0xf4eadc,0xcec6bd,0xf7f2ef,0xcccac4,0xe3d4c0,
@@ -8,6 +8,9 @@ export const colors=[
 ]
 export const concrete=[0xdad4cb,0xe6e8e6,0xccc8bc,0x8f9ea3,0xc7c5c5,0xb1a39b,0xa8a6a3,0xefe7df,0xaeaeb3]
 
+// Estates keep to pale cream and white. The family houses use the whole range.
+const pale=[0,1,2,5,7,11,13,17]
+export const paintOf=(b:Building)=>b.floors>=towerFloors?pale[b.look*7%pale.length]:b.id*17%colors.length
 const paints=colors.map(c=>new T.Color(c))
 const caps=concrete.map(c=>new T.Color(c))
 
@@ -28,9 +31,9 @@ export function blockGeometry(items:Building[]){
   const tri=(a:number,b:number,c:number)=>{index[k++]=a;index[k++]=b;index[k++]=c}
   for(const b of items){
     const {height:h,id,p}=b
-    const c=paints[id*17%paints.length],roof=caps[(id*13+Math.floor(id/5))%caps.length]
+    const c=paints[paintOf(b)],roof=caps[(id*13+Math.floor(id/5))%caps.length]
     const n=p.length/2,base=i/stride
-    seed=facadeSeed(id)
+    seed=facadeSeed(b.look)
     const u0=.003,v1=b.floors*.25-.003
     for(let j=0;j<p.length;j+=2)point(p[j],h,p[j+1],0,1,0,roof,1,p[j]/6.55,-p[j+1]/6.55)
     // Winding is clockwise in the XZ plane. Use the inside diagonal on

@@ -46,8 +46,8 @@ test('published footprint totals distinguish both estimated layers from source p
     total[k]++
     if(x>=bounds.west&&x<=bounds.east&&z>=bounds.north&&z<=bounds.south)playable[k]++
   }
-  assert.deepEqual(total,[14982,7188,11929])
-  assert.deepEqual(playable,[12390,5727,10332])
+  assert.deepEqual(total,[20783,2455,16592])
+  assert.deepEqual(playable,[17218,2151,14246])
 })
 
 test('transferred and local grids produce the same walk and a blocked worker falls back',async()=>{

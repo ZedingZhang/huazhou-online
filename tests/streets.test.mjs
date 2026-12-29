@@ -106,8 +106,8 @@ test('aerial bridge choices use span centres and preserve the walkable viewpoint
 test('coordinate tools show the footprint class without snapping aerial targets to the road',()=>{
   for(const [input,kind] of [
     ['110.6282472,21.6551275','公开数据参考轮廓'],
-    ['110.6275404,21.6555831','临街补建轮廓'],
-    ['110.6280385,21.6565287','街区补建轮廓'],
+    ['110.6275535,21.6555348','临街补建轮廓'],
+    ['110.6282317,21.6558062','街区补建轮廓'],
     ['110.632,21.654','水域范围'],
   ]){
     const p=readLocation(input),at=landing(p)

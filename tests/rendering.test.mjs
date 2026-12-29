@@ -56,7 +56,7 @@ test('distant roofs preserve the winding, height and area of every footprint',()
     assert.equal(uv.count,p.count)
     let at=0
     for(const b of group){
-      const seed=facadeSeed(b.id)
+      const seed=facadeSeed(b.look)
       assert.ok(Number.isInteger(seed)&&seed>=0&&seed<=65535)
       const corners=b.p.length/2,end=at+corners*5
       for(let j=at;j<end;j++)assert.equal(building.getX(j),seed)

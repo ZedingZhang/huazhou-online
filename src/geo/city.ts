@@ -89,8 +89,18 @@ export const buildings=readFootprints(footprints,(id,floors,kind,inferred,p)=>{
     for(let j=p.length-2;j>=0;j-=2)rev.push(p[j],p[j+1])
     p=rev
   }
-  return {id,floors,kind,inferred,p,height,...extent(p)}
+  return {id,look:id,floors,kind,inferred,p,height,...extent(p)}
 })
+// The towers of one estate went up together. Let neighbours share the paint
+// and the windows of the first of them.
+export const towerFloors=12
+const towers=buildings.filter(b=>b.floors>=towerFloors)
+for(const [i,b] of towers.entries()){
+  if(b.look!==b.id)continue
+  const group=[b]
+  for(const a of group)for(const c of towers.slice(i+1))
+    if(c.look===c.id&&c!==b&&(c.x-a.x)**2+(c.z-a.z)**2<75**2&&!group.includes(c)){c.look=b.id;group.push(c)}
+}
 export type Building=typeof buildings[number]
 export function segments(p:Line,cb:(x:number,z:number,x2:number,z2:number,len:number,i:number)=>void,closed=false) {
   for(let j=0;j<p.length-(closed?0:2);j+=2) {

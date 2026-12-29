@@ -30,8 +30,7 @@ if not json.loads(osm.read_text(encoding='utf-8')).get('elements'):
 if not (cache / 'overture-wide.json').is_file():
     acquire('collections.parquet','https://stac.overturemaps.org/2026-12-16.0/collections.parquet')
     run('building_extract.py')
-tile = 'Copernicus_DSM_COG_10_N21_00_E110_00_DEM'
-acquire('dem.tif', f'https://copernicus-dem-30m.s3.amazonaws.com/{tile}/{tile}.tif')
 run('height_tiles.py')
+run('footprint_heights.py')
 run('landcover.py')
 run('build_city.py')
