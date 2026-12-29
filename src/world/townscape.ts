@@ -14,6 +14,7 @@ import { bakeHeights } from './skyline.ts'
 import { Props } from './assets.ts'
 import { Plants } from './plants.ts'
 import { ground, riverfront, streetFurniture } from './roads.ts'
+import { buildUnderpass } from './underpass.ts'
 import { ShopActivity } from './shopActivity.ts'
 import { zhongshan } from './street.ts'
 import { academy, gatehouse, wenguang } from './heritage.ts'
@@ -37,6 +38,7 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,ink:Promi
   const drains=new Drainage(scene)
   await stage('构建滨江街道',12)
   riverfront(world)
+  buildUnderpass(world)
   streetFurniture(world)
   await stage('开设中山路店铺',19)
   zhongshan(world)

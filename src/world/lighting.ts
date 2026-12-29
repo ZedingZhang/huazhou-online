@@ -225,7 +225,7 @@ export class Lights {
     ctx.lineJoin='round'
     const minX=at.x-range*.51,maxX=at.x+range*.51,minZ=at.y-range*.51,maxZ=at.y+range*.51
     for(const o of obstaclesNear(p,range*.54)){
-      if(o.kind==='water'||o.base>0||o.x2<minX||o.z2<minZ||o.x1>maxX||o.z1>maxZ)continue
+      if(o.kind==='water'||o.base>0||o.h<.1||o.x2<minX||o.z2<minZ||o.x1>maxX||o.z1>maxZ)continue
       const p=o.p
       ctx.beginPath();ctx.moveTo(p[0],p[1])
       for(let i=2;i<p.length;i+=2)ctx.lineTo(p[i],p[i+1])

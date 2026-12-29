@@ -1,4 +1,5 @@
 import { along, local, nearestRoad, streets } from '../geo/city.ts'
+import { tunnelFloor } from './underpass.ts'
 import { randomGenerator, type Point } from './math.ts'
 
 export type Fitting=Point & {a:number,y:number,grate:boolean}
@@ -14,6 +15,7 @@ export function drainage(add:(f:Fitting)=>void){
     let side=rnd()<.5?1:-1
     const place=(x:number,z:number,a:number,d:number,grate:boolean)=>{
       const p=local({x,z},a,d,0)
+      if(tunnelFloor(p)<0)return
       const {lane,distance}=nearestRoad(p,false,1,3)
       if(lane?.road!==road||Math.abs(distance-(Math.abs(d)-r))>.21)return
       add({...p,a:grate?a:a+rnd(-1.07,1.07),y:minor?.002:.009,grate})

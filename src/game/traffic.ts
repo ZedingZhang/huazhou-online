@@ -3,6 +3,7 @@ import { crossingOn, signalPhase, waitingBox } from './jucheng.ts'
 import { angleDiff, clamp, distance, type Point } from './math.ts'
 import type { Footprint } from './contact.ts'
 import { laneLayout } from './lanes.ts'
+import { throughTunnel, tunnelFloor } from './underpass.ts'
 
 type Junction=Point&{out:Lane[],incoming:Lane[],signal?:number}
 type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean,centres:number[],signalAt?:number,waitingBox?:boolean}
@@ -149,6 +150,7 @@ export function rejoin(d:Drive,car:Footprint){
 }
 export function pose(d:Drive):RoadPose{
   const p=lanePose(d),m=d.merge
+  if(throughTunnel(d.lane.id))p.y=tunnelFloor(p)
   if(!m)return p
   const t=m.metres/m.length,f=1-t*t*(3-2*t)
   const lateral=m.x*Math.cos(p.a)-m.z*Math.sin(p.a)

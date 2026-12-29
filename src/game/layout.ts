@@ -9,8 +9,9 @@ import { hill, monument, station, pavilions, eastSquare, platform, platformBoard
 import { borders } from './riverside.ts'
 import { arms } from './jucheng.ts'
 import { profiles } from './bridges.ts'
-import { local } from '../geo/city.ts'
+import { local, rectangle } from '../geo/city.ts'
 import type { Point } from './math.ts'
+import { inner, outer, outline, soffit, tunnels, depth } from './underpass.ts'
 import { overhang, polygon, prop, resetTown, wall } from './physics.ts'
 
 export const rowLeft=[27,11,0,12,17,6,7,28]
@@ -57,12 +58,31 @@ export const shopPeople={
   grove:{x:orchard.x+14.38,z:orchard.z},park:{x:pavilion.x-1.6,z:pavilion.z+.6},
 }
 
+// The retaining walls carry a parapet beside the open ramps and end at the
+// deck in between. A header closes off each portal above the traffic.
+function underpass(){
+  for(const t of tunnels){
+    const marks=t.stations.filter((p,i,row)=>i%2===0||p.s===t.open||p.s===t.close||i===row.length-1)
+    for(let i=1;i<marks.length;i++){
+      const a=marks[i-1].s,b=marks[i].s,roofed=a>=t.open&&b<=t.close
+      for(const s of [-1,1])
+        polygon(outline(t,a,b,s*outer,s*inner),roofed?soffit:1,'wall',-depth-1)
+      if(roofed)polygon(outline(t,a,b,outer,-outer),-.02,'ceiling',soffit)
+    }
+    for(const s of [t.open,t.close]){
+      const p=t.at(s)
+      polygon(rectangle(p,outer*2,.4,p.a),1,'wall',soffit)
+    }
+  }
+}
+
 function rotated(o:Point,a:number,dx:number,dz:number,w:number,d:number,h:number,kind:'wall'|'prop'|'plant'='wall'){
   const p=local(o,a,dx,dz)
   wall(p.x,p.z,w,d,h,kind,a)
 }
 export function layout(){
   resetTown()
+  underpass()
   for(const row of borders)for(const {x,z,a,hedge,lamp} of row){
     wall(x,z,.536,.536,lamp?6.82:4.11,lamp?'prop':'plant',a)
     if(hedge)wall(x,z,.768,7.991,.74,'prop',a)

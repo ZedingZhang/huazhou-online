@@ -27,7 +27,9 @@ float puddleNoise(vec2 p){
 
 export const wetAsphalt=`
   if(weather.z>.005&&farDistance<142.){
-    float wet=weather.z*rainSurface(streetPos.xz).g;
+    // The floor of the underpass stays dry below its roof.
+    vec3 cover=rainSurface(streetPos.xz);
+    float wet=weather.z*cover.g*smoothstep(-3.,-2.,streetPos.y-(cover.r*255.-72.)/12.);
     float fall=1.-smoothstep(35.,142.,farDistance);
     vec2 xz=streetPos.xz;
     float flow=puddleNoise(xz*vec2(.492,.317))*.61+

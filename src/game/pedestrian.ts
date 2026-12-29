@@ -64,7 +64,7 @@ export function separateFrame(w:Pedestrian,dt:number,frame:Footprint,traffic:rea
   overlap(edge,r,frame,true)
   const toward=(q:Point)=>{
     const u=Math.min(1,step/Math.max(.001,distance(p,q)))
-    return {x:p.x+(q.x-p.x)*u,z:p.z+(q.z-p.z)*u}
+    return {x:p.x+(q.x-p.x)*u,z:p.z+(q.z-p.z)*u,y:p.y}
   }
   // Separating along the shortest normal works in the open. If that
   // would push the rider into a bumper or wall, slide along it instead.
@@ -78,10 +78,10 @@ export function separateFrame(w:Pedestrian,dt:number,frame:Footprint,traffic:rea
   for(let i=0;i<16;i++){
     const angle=a+Math.PI/8*(i%2?-1:1)*Math.ceil(i/2)
     const dx=Math.sin(angle),dz=Math.cos(angle)
-    const q={x:p.x+dx*step,z:p.z+dz*step}
+    const q={x:p.x+dx*step,z:p.z+dz*step,y:p.y}
     if(!free(q))continue
     for(let d=.082;d<range;d+=.082){
-      const v={x:p.x+d*dx,z:p.z+d*dz}
+      const v={x:p.x+d*dx,z:p.z+d*dz,y:p.y}
       if(!free(v))break
       if(!overlap(v,r,frame)){best=q;range=d;break}
     }
@@ -99,7 +99,7 @@ function clearHelmet(w:Pedestrian,dt:number,others:readonly Footprint[],extra?:F
   const trapped=(v:Footprint)=>v.motion?.motor?.fallen&&overlap(head,radius,v)&&!overlap(p,r,v)
   const frame=extra&&trapped(extra)?extra:others.find(trapped)
   if(!frame)return
-  const q={x:head.x,z:head.z}
+  const q={x:head.x,z:head.z,y:p.y}
   overlap(q,radius,frame,true)
   const s=Math.min(1,dt*.62/Math.max(.001,distance(q,head)))
   q.x=p.x+(q.x-head.x)*s;q.z=p.z+(q.z-head.z)*s
@@ -178,7 +178,7 @@ export function advancePedestrian(w:Pedestrian,dt:number,wet:number,others:reado
 // shoes and backpack. Average the corrections from opposite faces so the
 // last vehicle in the list cannot push the body against the first one.
 function makeRoom(w:Pedestrian,fall:Ragdoll,time:number,dt:number,others:readonly Footprint[],player?:Footprint){
-  const p=w.center,q={x:p.x,z:p.z},r=.395
+  const p=w.center,q:Point={x:p.x,z:p.z,y:p.y},r=.395
   fall.contacts.clearMirrors(p,q)
   const mirror=q.x!==p.x||q.z!==p.z
   if(!mirror&&(fall.landed?time<=.12||time>=.57:fall.up.y<.64))return
@@ -232,7 +232,7 @@ function slide(w:Pedestrian,r:Reaction,dt:number,wet:number,others:readonly Foot
   }
   const p=w.center,rad=w.width*.5
   const x=p.x+w.vx*dt,z=p.z+w.vz*dt
-  const next={x,z}
+  const next:Point={x,z,y:p.y}
   const f=r.ragdoll
   if(f?.contacts.confined&&f.chest.p.y-f.chest.floor>.7&&f.pelvis.p.y-f.pelvis.floor<1.2)
     f.contacts.clearMirrors(next,next,p)
@@ -253,7 +253,7 @@ function slide(w:Pedestrian,r:Reaction,dt:number,wet:number,others:readonly Foot
     const n=r.blocked??={x:0,z:0}
     n.x=dx/d;n.z=dz/d
   }else if(r.blocked){
-    const probe={x:p.x-r.blocked.x*.008,z:p.z-r.blocked.z*.008}
+    const probe={x:p.x-r.blocked.x*.008,z:p.z-r.blocked.z*.008,y:p.y}
     if(speed>.05||free(w,probe,others,player))r.blocked=undefined
   }
   if(jam){

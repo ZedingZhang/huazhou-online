@@ -46,10 +46,14 @@ export function readLocation(input:string):Point|null{
   if(x<west||z<north||x>east||z>south)return null
   return {x,z}
 }
-export const local=(o:Point,yaw:number,dx:number,dz:number):Point=>({
-  x:o.x+dx*Math.cos(yaw)+dz*Math.sin(yaw),
-  z:o.z-dx*Math.sin(yaw)+dz*Math.cos(yaw),
-})
+export const local=(o:Point,yaw:number,dx:number,dz:number):Point=>{
+  const p:Point={
+    x:o.x+dx*Math.cos(yaw)+dz*Math.sin(yaw),
+    z:o.z-dx*Math.sin(yaw)+dz*Math.cos(yaw),
+  }
+  if(o.y!==undefined)p.y=o.y
+  return p
+}
 export const rectangle=(o:Point,w:number,d:number,a=0):Line=>{
   const points:Line=[]
   for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {

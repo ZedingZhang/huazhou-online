@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, randomGenerator, TAU, type Point } from '../game/math.ts'
 import { groundHeight } from '../game/town.ts'
+import { local } from '../geo/city.ts'
 import { treadAt } from '../game/sites.ts'
 import { sheltered } from '../game/physics.ts'
 import type { TrafficMotion } from '../game/contact.ts'
@@ -153,7 +154,7 @@ export class RoadSpray{
     if(player.driving&&!player.motor.rollover.tipped&&player.body&&!sheltered(p,p.y+1.52)){
       const {center,heading}=player.body,v=player.motor.velocity
       const axle=v<0?sedan.front:sedan.rear
-      const ground=groundHeight({x:center.x+Math.sin(heading)*axle,z:center.z+Math.cos(heading)*axle})
+      const ground=groundHeight(local(center,heading,0,axle))
       this.tracks(player.motor,center,ground,heading,v,axle,sedan.track/2)
     }else this.tyres.delete(player.motor)
     if(player.ride&&!sheltered(p,p.y+1.19)){

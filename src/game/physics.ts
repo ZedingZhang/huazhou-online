@@ -1,7 +1,7 @@
 import { AreaIndex, blockedWater, bounds, buildings, extent, inside, rectangle, type Line } from '../geo/city.ts'
 import { surface, type Contact, type Footprint } from './contact.ts'
 import { hill } from './sites.ts'
-import { clamp, type Point } from './math.ts'
+import { clamp, level, type Point } from './math.ts'
 
 export type Obstacle=ReturnType<typeof extent>&{
   p:Line, h:number, kind:'wall'|'plant'|'prop'|'water'|'ceiling',base:number,dynamic?:boolean
@@ -45,6 +45,9 @@ function closest(p:Point,o:Obstacle,r:number){
   const d=Math.sqrt(best)
   return inside(x,z,a)?-d:d
 }
+// Whether someone standing at height y walks into the obstacle. Only the
+// underpass has solid parts below street level.
+export const blocks=(o:Obstacle,y:number)=>!o.dynamic&&o.h>y+.04&&(y<-1?o.base<y+1.8:o.base<=0)
 // Share the collision bins with rain cover and the moving light texture.
 // Long obstacles span multiple bins and must only be painted once.
 export function obstaclesNear(p:Point,r:number){
@@ -56,7 +59,7 @@ export function propAt(p:Point){
   return index.at(p.x,p.z).find(o=>o.kind==='prop'&&
     Math.abs(o.x1+o.x2-p.x*2)<.002&&Math.abs(o.z1+o.z2-p.z*2)<.002)
 }
-export function sheltered(p:Point,y=1.68){
+export function sheltered(p:Point,y=1.68+level(p)){
   for(const o of index.at(p.x,p.z)){
     if((o.kind==='wall'||o.kind==='ceiling')&&o.h>y&&inside(p.x,p.z,o.p))return true
   }
@@ -64,16 +67,18 @@ export function sheltered(p:Point,y=1.68){
 }
 export function isClear(p:Point,r=.38) {
   if(p.x<bounds.west+r||p.x>bounds.east-r||p.z<bounds.north+r||p.z>bounds.south-r)return false
-  for(const o of index.at(p.x,p.z))if(!o.base&&!o.dynamic&&closest(p,o,r)<r)return false
+  const y=level(p)
+  for(const o of index.at(p.x,p.z))if(blocks(o,y)&&closest(p,o,r)<r)return false
   return true
 }
 export function constrain(p:Point,r=.34) {
+  const y=level(p)
   for(let i=0;i<3;i++){
     p.x=clamp(p.x,bounds.west+r,bounds.east-r)
     p.z=clamp(p.z,bounds.north+r,bounds.south-r)
     let moved=false
     for(const o of index.at(p.x,p.z)){
-      if(o.base||o.dynamic)continue
+      if(!blocks(o,y))continue
       let d=closest(p,o,r)
       if(d>=r)continue
       if(Math.abs(d)<1e-7) {
@@ -114,6 +119,7 @@ function edgeContact(hit:Contact,car:Footprint,a:number,b:number,c:number,d:numb
 // This also handles a thin fence crossing the body with both ends outside it.
 export function roomFor(car:Footprint,hit?:Contact){
   const {center,heading,width,long}=car
+  const y=level(center),top=y+(car.height??1.55)
   const {x,z}=center,dx=Math.sin(heading),dz=Math.cos(heading),w=width*.5,h=long*.5
   const rx=Math.abs(dx)*h+Math.abs(dz)*w,rz=Math.abs(dz)*h+Math.abs(dx)*w
   if(x-rx<bounds.west||x+rx>bounds.east||z-rz<bounds.north||z+rz>bounds.south){
@@ -129,14 +135,14 @@ export function roomFor(car:Footprint,hit?:Contact){
   const wide=long>5.74
   const bins=wide?new Set(index.within(x,z,h+w)):undefined
   for(let pass=0;pass<(bins||front===back?1:2);pass++)for(const o of bins??(pass?back:front)){
-    if(o.dynamic||o.base>=(car.height??1.55)||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
+    if(o.dynamic||o.base>=top||o.h<=y+.04||x+rx<o.x1||x-rx>o.x2||z+rz<o.z1||z-rz>o.z2)continue
     const p=o.p
     if(inside(x,z,p)){
       if(hit){
         const depth=closest(center,o,0)
         if(depth<0)surface(hit,car,edgeX/depth,edgeZ/depth)
         else surface(hit,car,-dx,-dz)
-        if(o.kind!=='water')hit.height=o.h
+        if(o.kind!=='water')hit.height=o.h-y
       }
       return false
     }
@@ -150,7 +156,7 @@ export function roomFor(car:Footprint,hit?:Contact){
         Math.abs(a*d-b*c)<=w*Math.abs(d-b)+h*Math.abs(c-a)){
         if(hit){
           edgeContact(hit,car,a,b,c,d,dx,dz)
-          if(o.kind!=='water')hit.height=o.h
+          if(o.kind!=='water')hit.height=o.h-y
         }
         return false
       }

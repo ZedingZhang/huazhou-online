@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, mix, TAU, type Point } from '../game/math.ts'
 import { clipAbove } from './clip.ts'
 import { riverLevel } from '../game/boating.ts'
+import { tunnels } from '../game/underpass.ts'
 import { hill } from '../game/sites.ts'
 import { distanceToBank } from '../geo/city.ts'
 import { conditions } from './air.ts'
@@ -103,6 +104,15 @@ void main(){
 const ca=new T.Color(),cb=new T.Color()
 function tint(t:T.Color,d:number,s:number,n:number,f:number,k:number){t.setHex(d).lerp(ca.setHex(s),f).lerp(cb.setHex(n),k)}
 export const level=riverLevel
+// One sheet lies below the whole city. The underpass is deeper than the
+// river, so leave an opening around its ramps.
+function waterPlane(){
+  const sheet=new T.Shape([[-3800,-3800],[3800,-3800],[3800,3800],[-3800,3800]].map(([x,y])=>new T.Vector2(x,y)))
+  const x1=Math.min(...tunnels.map(t=>t.x1)),x2=Math.max(...tunnels.map(t=>t.x2))
+  const z1=Math.min(...tunnels.map(t=>t.z1)),z2=Math.max(...tunnels.map(t=>t.z2))
+  sheet.holes.push(new T.Path([[x1,-z2],[x1,-z1],[x2,-z1],[x2,-z2]].map(([x,y])=>new T.Vector2(x,y))))
+  return new T.ShapeGeometry(sheet)
+}
 export class Sky {
   private hemi=new T.HemisphereLight()
   private key=new T.DirectionalLight()
@@ -112,7 +122,7 @@ export class Sky {
   private cam=new T.PerspectiveCamera()
   private look=new T.Vector3()
   private matrix=new T.Matrix4()
-  private river=new T.Mesh(new T.PlaneGeometry(7600,7600),new T.ShaderMaterial({
+  private river=new T.Mesh(waterPlane(),new T.ShaderMaterial({
     uniforms:{...this.u,reflection:{value:this.mirror.texture},mirrorMatrix:{value:this.matrix}},
     vertexShader:`
       varying vec3 point;varying vec4 lookup;uniform mat4 mirrorMatrix;

@@ -6,6 +6,7 @@ import { Rider, constrainBike, cycle, frontHub, rearHub } from './riding.ts'
 import { axleGrade, carFits, doorSpace, Motorist, pickup, vehicleBody, type AfterStep, type VehicleBody, type VehicleKind } from './driving.ts'
 import { groundHeight } from './town.ts'
 import { constrain, isClear } from './physics.ts'
+import { settle } from './underpass.ts'
 import { Directions } from './roadRoute.ts'
 import { previewRoute } from './navigation.ts'
 import type { Progress } from './progress.ts'
@@ -84,6 +85,8 @@ export class Motion {
   speed=0
   constructor(state:Progress){
     this.state=state
+    settle(state.position)
+    if(state.parked)settle(state.parked.center)
     this.walker=pedestrian(state.position,state.heading)
     this.walker.width=this.walker.long=.682
     this.motor.dents=state.carDents
@@ -302,7 +305,12 @@ export class Motion {
       s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*(1-Math.exp(-dt*4.9))
     }
   }
-  move(dt:number,t:number,horizontal:number,forward:number,run:boolean,brake=false):'step'|'stuck'|'arrived'|'land'|'unreachable'|null {
+  move(dt:number,t:number,horizontal:number,forward:number,run:boolean,brake=false){
+    const event=this.step(dt,t,horizontal,forward,run,brake)
+    settle(this.state.position)
+    return event
+  }
+  private step(dt:number,t:number,horizontal:number,forward:number,run:boolean,brake:boolean):'step'|'stuck'|'arrived'|'land'|'unreachable'|null {
     const s=this.state,p=s.position,az=s.yaw
     this.resolveImpact()
     const recovering=this.recovering
@@ -392,7 +400,7 @@ export class Motion {
       const h=groundHeight(p)
       if(h>.028){
         const scale=.58/input
-        const rise=groundHeight({x:p.x+dx*scale,z:p.z+dz*scale})-h
+        const rise=groundHeight({x:p.x+dx*scale,z:p.z+dz*scale,y:p.y})-h
         // Shorter climbing strides, with a smaller penalty on descents.
         top*=1-clamp(rise*(this.running?2.14:1.636),0,.39)-clamp(-rise*.955,0,.216)
       }

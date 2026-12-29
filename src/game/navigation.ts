@@ -3,6 +3,7 @@ import { distance, type Point } from './math.ts'
 import { hillPaths, eastPaths } from './sites.ts'
 import { currentShop, exitPath } from './interiors.ts'
 import { isClear, obstacles } from './physics.ts'
+import { cuts, rampExit } from './underpass.ts'
 import { rasterize, type GridPlan } from './raster.ts'
 
 // The static cost grid has one byte per square metre.
@@ -43,6 +44,7 @@ function gridPlan():GridPlan{
   let size=steps.length+2
   for(const r of streets)if(r[2]!==5)size+=r[6].length+2
   for(const p of paths)size+=p.length+2
+  for(const p of cuts)size+=p.length+2
   for(const o of obstacles)size+=o.p.length+2
   const lines=new Float64Array(size)
   let i=0
@@ -53,6 +55,8 @@ function gridPlan():GridPlan{
   for(const r of streets)if(r[2]!==5)add(r[6],r[3]+1.65)
   for(const p of paths)add(p,1.99)
   add(steps,3.5)
+  // A route on the street goes round the ramps of the underpass.
+  for(const p of cuts)add(p,0)
   for(const o of obstacles){
     if(o.base||o.x2<bounds.west-1||o.x1>bounds.east+1||o.z2<bounds.north-1||o.z1>bounds.south+1)continue
     add(o.p,0)
@@ -311,12 +315,13 @@ function* findPath(from:Point,to:Point):Generator<void,Point[]>{
 
 function* fullPath(from:Point,to:Point):Generator<void,Point[]>{
   const inside=currentShop(from),end=currentShop(to)
-  if(!inside&&!end)return yield* findPath(from,to)
-  const out=inside?exitPath(inside,from):[from]
-  const back=end?exitPath(end,to).reverse():[to]
+  const up=rampExit(from),down=rampExit(to)
+  if(!inside&&!end&&!up&&!down)return yield* findPath(from,to)
+  const out=inside?exitPath(inside,from):up??[from]
+  const back=end?exitPath(end,to).reverse():down?.reverse()??[to]
   const middle=inside&&inside===end?[]:yield* findPath(out[out.length-1],back[0])
   if(!middle.length&&end!==inside)return []
-  if(!end)return [...out,...middle.slice(1)]
+  if(!end&&!down)return [...out,...middle.slice(1)]
   return [...out,...middle.slice(1,-1),...back]
 }
 

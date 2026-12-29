@@ -3,7 +3,7 @@ import type { Rider } from './riding.ts'
 import type { Dents } from './damage.ts'
 import type { CapturePose } from './ragdoll.ts'
 import type { Reaction } from './pedestrian.ts'
-import { clamp, type Point } from './math.ts'
+import { apart, clamp, type Point } from './math.ts'
 
 // A vehicle carries its oriented footprint, separate from render visibility.
 // It stays solid when the follow camera has to hide its bodywork.
@@ -47,6 +47,7 @@ export function surface(hit:Contact,body:Footprint,nx:number,nz:number,lo=-Infin
 }
 
 export function overlap(p:Point,r:number,car:Footprint,resolve=false){
+  if(apart(p,car.center))return false
   const x=p.x-car.center.x,z=p.z-car.center.z
   if(isPedestrian(car)){
     const limit=r+car.width*.5,dd=x*x+z*z
@@ -80,6 +81,7 @@ export function overlap(p:Point,r:number,car:Footprint,resolve=false){
 // Separating axes of both vehicles. Negative values are penetration depths.
 // Rectangles include the front corners, which sweep out on a tight turn.
 export function clearance(a:Footprint,b:Footprint,hit?:Contact){
+  if(apart(a.center,b.center))return Infinity
   if(isPedestrian(b))return personGap(a,b,hit)
   const x=b.center.x-a.center.x,z=b.center.z-a.center.z
   const dx=Math.sin(a.heading),dz=Math.cos(a.heading),ux=Math.sin(b.heading),uz=Math.cos(b.heading)
@@ -135,7 +137,7 @@ function personGap(car:Footprint,w:Pedestrian,hit?:Contact,p=w.center,r=w.width*
 // arrive. Someone walking along the pavement should not hold up traffic.
 export function crossingLimit(car:Footprint,speed:number,actor:Pedestrian,wet:number){
   const x=actor.center.x-car.center.x,z=actor.center.z-car.center.z
-  if(x*x+z*z>24*24)return Infinity
+  if(x*x+z*z>24*24||apart(actor.center,car.center))return Infinity
   const dx=Math.sin(car.heading),dz=Math.cos(car.heading)
   const depth=x*dx+z*dz
   if(depth<=0)return Infinity
@@ -175,7 +177,7 @@ export function crowds(p:Point,r:number,before:Footprint,after:Footprint){
 export function crowdsLimbs(actor:Footprint,before:Footprint,after:Footprint,hit?:Contact){
   if(!isPedestrian(actor))return false
   const fall=actor.reaction?.ragdoll
-  if(!fall)return false
+  if(!fall||apart(actor.center,after.center))return false
   const reach=after.long*.5+after.width*.5+1.9
   if(Math.abs(actor.center.x-after.center.x)>reach||Math.abs(actor.center.z-after.center.z)>reach)return false
   // Reserve the space needed for the trunk to turn through a crouch.
@@ -200,7 +202,7 @@ export function crowdsLimbs(actor:Footprint,before:Footprint,after:Footprint,hit
 // route so the next waypoint takes over again once the side clears.
 export function sidestep(p:Point,dx:number,dz:number,r:number,car:Footprint){
   const x=p.x-car.center.x,z=p.z-car.center.z
-  if(x*x+z*z>(car.long*.5+4)**2)return
+  if(x*x+z*z>(car.long*.5+4)**2||apart(p,car.center))return
   if(Math.abs(dx)+Math.abs(dz)<.001)return
   const s=Math.sin(car.heading),c=Math.cos(car.heading)
   const a=x*c-z*s,b=x*s+z*c,da=dx*c-dz*s,db=dx*s+dz*c

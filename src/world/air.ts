@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { groundHeight } from '../game/town.ts'
+import type { Point } from '../game/math.ts'
 import { obstaclesNear } from '../game/physics.ts'
 import type { Weather } from '../game/weather.ts'
-import type { Point } from '../game/math.ts'
 
 export const conditions={value:new T.Vector4()}
 export const seconds={value:0}
@@ -16,7 +16,8 @@ rainCover.value.flipY=false
 rainCover.value.generateMipmaps=false
 rainCover.value.minFilter=T.LinearFilter
 
-// Local rain map. Red is the height at which a drop stops (8 cm units),
+// Local rain map. Red is the height at which a drop stops (8 cm units,
+// starting below the floor of the underpass),
 // green is sky exposure. The blue channel distinguishes open water.
 // A single map is shared by falling drops, splashes and reflective asphalt.
 function cover(p:Point){
@@ -25,14 +26,14 @@ function cover(p:Point){
   at.set(Math.round(p.x),Math.round(p.z))
   const scale=size/span,c=canvas
   c.setTransform(scale,0,0,scale,size*.5-at.x*scale,size*.5-at.y*scale)
-  c.fillStyle='rgb(40,255,0)'
+  c.fillStyle='rgb(72,255,0)'
   c.fillRect(at.x-32,at.y-32,span,span)
   const ground={x:0,z:0}
   for(let j=-32;j<32;j+=2)for(let i=-32;i<32;i+=2){
     ground.x=at.x+i+1;ground.z=at.y+j+1
     const h=groundHeight(ground)
-    if(h>.074){
-      c.fillStyle='rgb('+Math.round(40+12*h)+',255,0)'
+    if(Math.abs(h)>.074){
+      c.fillStyle='rgb('+Math.round(72+12*h)+',255,0)'
       c.fillRect(ground.x-1,ground.z-1,2,2)
     }
   }
@@ -43,8 +44,8 @@ function cover(p:Point){
     c.beginPath();c.moveTo(line[0],line[1])
     for(let i=2;i<line.length;i+=2)c.lineTo(line[i],line[i+1])
     c.closePath()
-    const h=Math.min(255,Math.round(40+12*o.h))
-    c.fillStyle=o.kind==='water'?'rgb(8,255,255)':o.kind==='plant'?'rgb(40,203,0)':'rgb('+h+',0,0)'
+    const h=Math.min(255,Math.round(72+12*o.h))
+    c.fillStyle=o.kind==='water'?'rgb(40,255,255)':o.kind==='plant'?'rgb(72,203,0)':'rgb('+h+',0,0)'
     c.fill()
   }
   rainCover.value.needsUpdate=true
@@ -64,7 +65,7 @@ uniform sampler2D rainCover;
 vec3 rainSurface(vec2 at){
   vec2 uv=(at-coverOrigin)/64.+.5;
   float margin=max(abs(uv.x-.5),abs(uv.y-.5));
-  if(margin>.499)return vec3(40./255.,1.,0.);
+  if(margin>.499)return vec3(72./255.,1.,0.);
   return texture2D(rainCover,uv).rgb;
 }
 `

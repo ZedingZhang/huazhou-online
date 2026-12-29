@@ -1,8 +1,8 @@
 import { Vector3 } from 'three'
 import { bikeSupport } from './bikeSupport.ts'
 import { isPedestrian, type Footprint } from './contact.ts'
-import { clamp, type Point } from './math.ts'
-import { constrain, isClear, obstaclesNear } from './physics.ts'
+import { clamp, level, type Point } from './math.ts'
+import { blocks, constrain, isClear, obstaclesNear } from './physics.ts'
 import { groundHeight } from './town.ts'
 
 // Boxes in vehicle coordinates, specified as half width and vertical /
@@ -199,7 +199,7 @@ export class FallContacts{
     this.edgeCount=0
     if(!this.walls)return
     for(const o of obstaclesNear(p,0)){
-      if(o.base||o.dynamic)continue
+      if(!blocks(o,level(p)))continue
       const line=o.p
       for(let i=0,j=line.length-2;i<line.length;j=i,i+=2){
         const x=line[j],z=line[j+1],u=line[i]-x,v=line[i+1]-z

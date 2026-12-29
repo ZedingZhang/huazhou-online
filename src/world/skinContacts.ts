@@ -125,8 +125,9 @@ function skinVertex(mesh:SkinnedMesh,index:number){
 
 // A kerb can rise between support vertices. Give each low sample a
 // small footprint, limiting the extra lift at taller steps and walls.
-const probe={x:0,z:0}
+const probe={x:0,z:0,y:0}
 function supportHeight(p:Vector3){
+  probe.y=p.y
   const y=groundHeight(p)
   if(p.y>y+.054)return y
   const r=.046

@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { clamp, distance, type Point } from '../game/math.ts'
 import { nearestRoad } from '../geo/city.ts'
-import { bridgeHeight } from '../game/bridges.ts'
+import { roadHeight } from '../game/underpass.ts'
 
 // One street-level probe shared by the traffic. Capture one face on a frame,
 // into a separate target so the cars never sample a target being rendered.
@@ -79,7 +79,7 @@ export class StreetProbe {
       if(!l||d>43){this.next=t+1.3;return}
       const u=clamp(((p.x-l.x)*l.dx+(p.z-l.z)*l.dz)*l.q)
       const x=l.x+u*l.dx,z=l.z+u*l.dz
-      this.cam.position.set(x,bridgeHeight({x,z})+1.514,z)
+      this.cam.position.set(x,roadHeight({x,z,y:p.y})+1.514,z)
       this.start=t
     }
     const {cam,face}=this,axis=this.directions[face]

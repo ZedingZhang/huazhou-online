@@ -2,6 +2,7 @@ import * as T from 'three'
 import { profiles } from './bridges.ts'
 import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
+import { settle } from './underpass.ts'
 import { clamp, damp, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
 import { Bicycle } from '../world/bicycle.ts'
@@ -112,6 +113,7 @@ export class Player extends Motion {
     this.resetTransport()
     this.y=this.vy=this.shake=this.waving=this.speedFov=this.gradeAngle=this.groundView=this.fallOrbit=0
     const destination=key?approach(key):{x:point.x,z:point.z}
+    settle(destination)
     constrain(destination,.41)
     this.state.position=destination
     const bridge=!key&&profiles.find(b=>Math.abs((point.x-b.centre.x)*b.dz-(point.z-b.centre.z)*b.dx)<b.width/2&&

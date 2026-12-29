@@ -1,7 +1,7 @@
 import { inside, local, nearestRoad, parks, schoolLot, schoolSquare, marketLot } from '../geo/city.ts'
 import { minzhu } from './minzhu.ts'
 import { courtyardLevel, pondZ, pools } from './academy.ts'
-import { bridgeHeight } from './bridges.ts'
+import { roadHeight } from './underpass.ts'
 import { forecourt, hill, platformHeight, stationHeight, street, onStreet, market } from './sites.ts'
 import { distance, type Point } from './math.ts'
 export { bounds } from '../geo/city.ts'
@@ -69,7 +69,7 @@ export const groundHeight=(p:Point)=>{
     const z=dx*Math.sin(temple.a)+dz*Math.cos(temple.a)
     return courtyardLevel(x,z)
   }
-  return bridgeHeight(p)
+  return roadHeight(p)
 }
 export const approach=(k:Place,meters=1.96):Point=>{
   const p=places[k],a=bearings[k]

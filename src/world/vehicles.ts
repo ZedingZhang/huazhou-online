@@ -10,10 +10,10 @@ import { clearance, crowds, crowdsLimbs, crossingLimit, overlap, type Footprint,
 import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
 import { groundHeight } from '../game/town.ts'
-import { bridgeHeight } from '../game/bridges.ts'
+import { roadHeight } from '../game/underpass.ts'
 import { arms, bridgeHead, signalPhase } from '../game/jucheng.ts'
 import { advance, crossroads, pose, rejoin, safeSpeed, signalColor, startDrive, startsAround, type Drive } from '../game/traffic.ts'
-import { type Point, angleDiff, clamp, damp, distance, randomGenerator } from '../game/math.ts'
+import { type Point, angleDiff, apart, clamp, damp, distance, randomGenerator } from '../game/math.ts'
 import { local } from '../geo/city.ts'
 import { isClear, roomFor } from '../game/physics.ts'
 import { roadFinish } from './reflections.ts'
@@ -238,7 +238,7 @@ export class Traffic {
         c.motion.bump=undefined
         c.motion.dents=undefined
         c.car.rotation.z=c.steer=c.motion.stopLight=0
-        c.car.position.set(s.x,.018,s.z)
+        c.car.position.set(s.x,(s.y??0)+.018,s.z)
         break
       }
     }
@@ -282,10 +282,11 @@ export class Traffic {
   private displaced(c:Vehicle,m:Motorist,p:Point,t:number,dt:number,night:number,eye:T.Vector3,q:number){
     const {car,shade,motion}=c
     // Keep the collision centre separate from the rotating model origin.
-    if(c.center===car.position)c.center={x:car.position.x,z:car.position.z}
+    if(c.center===car.position)c.center={x:car.position.x,z:car.position.z,y:car.position.y}
     motion.stopLight=Math.max(0,motion.stopLight-dt)
     const grade=axleGrade(c.center,c.heading,sedan.front,sedan.rear)
     const slope=-Math.atan(grade.slope)
+    c.center.y=Math.min(0,grade.height)
     car.position.set(c.center.x,grade.height+.015,c.center.z)
     car.rotation.set(slope+m.dip,c.heading,m.sway,'YXZ')
     if(!m.fallen&&this.blocksCamera(c,p,eye))car.visible=shade.visible=false
@@ -377,6 +378,7 @@ export class Traffic {
       const dx=Math.sin(from.a),dz=Math.cos(from.a)
       let target=safeSpeed(d,t,c.target*(1-conditions.value.z*.17),c.long)
       const brake=(other:Point,halfWidth:number,halfLength:number,velocity:number)=>{
+        if(apart(other,from))return
         const x=other.x-from.x,z=other.z-from.z
         const forward=x*dx+z*dz
         if(forward<=0||forward>17||Math.abs(x*dz-z*dx)>c.width*.5+halfWidth+.295)return
@@ -467,9 +469,9 @@ export class Traffic {
           c.rider.animate(t,dt,{speed:c.motion.speed,ride:true,braking:c.motion.stopLight>0,steer:c.steer})
         }
       }
-      const h=bridgeHeight(pos)
-      if(h>.001||a.rotation.x!==0){
-        const slope=h>.001?Math.atan((bridgeHeight(local(pos,pos.a,0,1.1))-bridgeHeight(local(pos,pos.a,0,-1.1)))/2.2):0
+      const h=roadHeight(pos),raised=Math.abs(h)>.001
+      if(raised||a.rotation.x!==0){
+        const slope=raised?Math.atan((roadHeight(local(pos,pos.a,0,1.1))-roadHeight(local(pos,pos.a,0,-1.1)))/2.2):0
         a.rotation.order='YXZ';a.rotation.x=-slope
         s.rotation.x=-Math.PI/2-slope
       }

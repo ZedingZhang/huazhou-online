@@ -1,7 +1,7 @@
 import { segments, streets,local } from '../geo/city.ts'
 import type { Footprint } from './contact.ts'
 import { platform } from './sites.ts'
-import { clamp, type Point } from './math.ts'
+import { clamp, level, type Point } from './math.ts'
 
 const line=[393505980,48997560,48997557].flatMap(id=>streets.find(r=>r[0]===id)![6])
 const chain:{x:number,z:number,start:number,a:number,len:number}[]=[]
@@ -48,8 +48,9 @@ export class RailTrip {
       const ahead=at-this.at-10.2-h
       return d<2.16+w&&ahead>=-1-h*2&&ahead<45?Math.max(0,ahead-2.37)*.662:Infinity
     }
-    let limit=gap(at,distance,0,0)
-    if(vehicle){
+    // Nobody in the underpass is on the track above it.
+    let limit=level(p)<-2.5?Infinity:gap(at,distance,0,0)
+    if(vehicle&&level(vehicle.center)>-2.5){
       const v=vehicle.center===p?{at,distance}:railLocation(vehicle.center)
       const angle=vehicle.heading-alongRail(v.at).a
       const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle))
@@ -71,7 +72,7 @@ export class RailTrip {
   }
   // Retain the side of the rails from which the player approached.
   keepClear(p:Point){
-    if(Math.abs(p.x-alongRail(this.at).x)>160)return
+    if(level(p)<-2.5||Math.abs(p.x-alongRail(this.at).x)>160)return
     const {at,distance,side}=railLocation(p)
     if(at<this.at-trainLength-.62||at>this.at+10.63||distance>2.081)return
     const rail=alongRail(at)

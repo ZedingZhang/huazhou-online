@@ -1,11 +1,12 @@
 import { clearance, crossingLimit, crowdsLimbs, isPedestrian, type Contact, type Footprint } from './contact.ts'
-import { angleDiff, clamp, distance } from './math.ts'
+import { angleDiff, apart, clamp, distance } from './math.ts'
 
 // A driver can plan to stop for a pedestrian or follow a slower rider.
 // A late arrival in the lane cannot remove more speed than the tyres allow.
 export function yieldToPlayer(car:Footprint,actor:Footprint,speed:number,dt:number,wet:number,current=car.motion?.speed??speed){
   const decel=7.65-2.08*wet
   let limit=Infinity
+  if(apart(car.center,actor.center))return speed
   if(isPedestrian(actor))limit=crossingLimit(car,current,actor,wet)
   else{
     const x=actor.center.x-car.center.x,z=actor.center.z-car.center.z
@@ -37,7 +38,7 @@ export function strikePlayer(car:Footprint,candidate:Footprint,actor:Footprint,d
   const sweep=distance(start,end)+Math.abs(turn)*Math.hypot(car.width,car.long)*.5
   const limbs=car.long>2.1&&isPedestrian(actor)&&actor.reaction?.ragdoll
   if(!sweep||clearance(car,actor)>sweep+(limbs?1.6:0))return false
-  const pose={center:{x:0,z:0},heading:0,width:car.width,long:car.long,height:car.height}
+  const pose={center:{...end},heading:0,width:car.width,long:car.long,height:car.height}
   const at=(u:number,hit?:Contact)=>{
     pose.center.x=start.x+(end.x-start.x)*u
     pose.center.z=start.z+(end.z-start.z)*u

@@ -145,10 +145,11 @@ export class Rider extends RoadMotion {
 
 // Three overlapping discs keep both ends out of walls, while the centre
 // stays narrow enough for the footpaths that admit a scooter.
-const wheel={x:0,z:0}
+const wheel:Point={x:0,z:0,y:0}
 export function constrainBike(p:Point,heading:number,traffic:readonly Footprint[],hit?:Contact){
   const dx=Math.sin(heading),dz=Math.cos(heading)
   let strongest=0
+  wheel.y=p.y
   // The correction of each disc supplies the surface normal, including
   // rounded wall ends. The front and rear wheels turn in opposite senses.
   for(const u of [0,.571,-.568]){

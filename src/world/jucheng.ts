@@ -1,12 +1,13 @@
 import { local, segments } from '../geo/city.ts'
 import { approachDividers, approachLanes, arms, avenueAxis, bridgeHead, centralStrip, waitingBox } from '../game/jucheng.ts'
 import { type Surface, TownBuilder, type World } from './builder.ts'
+import { deckHeight } from '../game/bridges.ts'
 
 const white=0xc7c5b8
 // The bridge, with a raised median, leads to a flush divided avenue.
 // Paint the centre and the waiting box once across the paired road paths.
 export function avenueSurface(road:Surface,paint:Surface){
-  road.elevated=paint.elevated=false
+  road.height=paint.height=undefined
   road.polygon(centralStrip,-.002,0xf5f6fc,5.9)
   const exit=local(bridgeHead,bridgeHead.a,0,arms[0].stop)
   segments([exit.x,exit.z,...avenueAxis],(x,z,u,v,l)=>{
@@ -47,7 +48,7 @@ export function avenueSurface(road:Surface,paint:Surface){
     stripe(x+.129,z-.46,x+.526,z+.546)
     stripe(x+.31,z+.546,x+.691,z+.546)
     // One arrow per lane, as on the board: through/left, through, through.
-    paint.elevated=true
+    paint.height=deckHeight
     for(const [i,x] of approachLanes.entries()){
       const y=-stop-38.15
       const arrow=[[-.183,0],[-.183,3.154],[-.606,2.951],[0,4.716],[.606,2.951],[.183,3.154]]
@@ -58,7 +59,7 @@ export function avenueSurface(road:Surface,paint:Surface){
         return [p.x,p.z]
       }),.034,0xbdbcb1,1)
     }
-    paint.elevated=false
+    paint.height=undefined
   }
 }
 

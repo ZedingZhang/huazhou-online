@@ -9,19 +9,24 @@ import { crossingOn, pairedWay, waitingBox } from '../game/jucheng.ts'
 import { edgeLine, laneLayout, medianLine } from '../game/lanes.ts'
 import { avenueSignals, avenueSurface } from './jucheng.ts'
 import { buildBridges } from './bridges.ts'
+import { deckHeight } from '../game/bridges.ts'
+import { cuts, streetParts, throughTunnel, tunnelFloor } from '../game/underpass.ts'
+import { underpassSurface } from './underpass.ts'
 import { randomGenerator } from '../game/math.ts'
 import { streetSigns } from './streetSigns.ts'
 import { Surface, TownBuilder, type World } from './builder.ts'
 
 export function ground(world:World){
   const land=new Surface(),walk=new Surface(),asphalt=new Surface(),aged=new Surface(),paint=new Surface(),park=new Surface(),track=new Surface()
-  land.polygon([-3800,-3800,3800,-3800,3800,3800,-3800,3800],-.068,0xf1f9ff,6.35,[...water,...ponds])
+  land.polygon([-3800,-3800,3800,-3800,3800,3800,-3800,3800],-.068,0xf1f9ff,6.35,[...water,...ponds,...cuts])
   for(const island of islands)park.polygon(island,-.141,0x9fc484,5.47)
   for(const p of [...parks,...lawns])park.polygon(p,squareLawns.includes(p)?-.009:-.052,0xb6ebad,5.76)
   for(const p of pitches)park.polygon(p,-.046,0x8cdaaf,7.5)
   for(const way of streets){
     const [id,name,type,r,one,bridge,line]=way
-    asphalt.elevated=aged.elevated=walk.elevated=paint.elevated=!!bridge
+    const tunnel=throughTunnel(id)
+    asphalt.height=aged.height=walk.height=bridge?deckHeight:undefined
+    paint.height=tunnel?tunnelFloor:asphalt.height
     const foot=type===0||type===4
     const rail=type===5
     const wide=type>=2
@@ -48,19 +53,30 @@ export function ground(world:World){
         for(let k=.5;k<len;k+=.72)paint.quad(x+k*dx-1.26*dz,z+k*dz+1.26*dx,x+k*dx+1.26*dz,z+k*dz-1.26*dx,.117,-.004,0x615a4a,1)
         return
       }
-      walk.quad(x,z,u,v,r+side,-.017,pathCol,4.72)
-      walk.disc(x,z,r+side,-.017,pathCol,4.72)
-      if(j===line.length-4)walk.disc(u,v,r+side,-.017,pathCol,4.72)
+      if(tunnel){
+        // The ramps and the roofed stretch are laid along with the walls.
+        for(const [s,t] of streetParts(id,j,len)){
+          const a=x+dx*s,b=z+dz*s,c=x+dx*t,d=z+dz*t
+          walk.quad(a,b,c,d,r+side,-.017,pathCol,4.72)
+          asphalt.quad(a,b,c,d,radius,0,0xf5f6fc,5.9)
+          if(!s)walk.disc(a,b,r+side,-.017,pathCol,4.72)
+          if(!s)asphalt.disc(a,b,radius,0,0xf5f6fc,5.9)
+        }
+      }else walk.quad(x,z,u,v,r+side,-.017,pathCol,4.72)
+      if(!tunnel)walk.disc(x,z,r+side,-.017,pathCol,4.72)
+      if(!tunnel&&j===line.length-4)walk.disc(u,v,r+side,-.017,pathCol,4.72)
       if(foot)return
       const minor=type===1
       const road=minor?aged:asphalt,y=minor?-.006:0
-      road.quad(x,z,u,v,radius,y,0xf5f6fc,5.9)
-      road.disc(x,z,radius,y,0xf5f6fc,5.9)
-      if(j===line.length-4)road.disc(u,v,radius,y,0xf5f6fc,5.9)
+      if(!tunnel){
+        road.quad(x,z,u,v,radius,y,0xf5f6fc,5.9)
+        road.disc(x,z,radius,y,0xf5f6fc,5.9)
+        if(j===line.length-4)road.disc(u,v,radius,y,0xf5f6fc,5.9)
+      }
       if(!major)return
       const isRound=id===1396734522
-      const start=j===0&&!bridge?Math.min(.41*len,7):0
-      const end=len-(j===line.length-4&&!bridge?Math.min(.41*len,7):0)
+      const start=j===0&&!bridge&&!tunnel?.start?Math.min(.41*len,7):0
+      const end=len-(j===line.length-4&&!bridge&&!tunnel?.end?Math.min(.41*len,7):0)
       if(!one&&!isRound){
         if(main){
           crossing(start,end,-medianLine,.067,.023,0xeac45c)
@@ -103,12 +119,13 @@ export function ground(world:World){
         paint.polygon(diamond(.786,1.773),.026,white,1,[diamond(.595,1.374)])
         zebra(15.41);zebra(len-8)
       }
-      else if(len>31&&!bridge&&!gap&&!paired&&j===0&&main)zebra(8.56)
+      else if(len>31&&!bridge&&!gap&&!paired&&!tunnel?.start&&j===0&&main)zebra(8.56)
       acc+=len
     })
   }
   avenueSurface(asphalt,paint)
-  walk.elevated=false
+  walk.height=undefined
+  underpassSurface(walk,asphalt)
   // Larger stone-paved plazas and riverside footpaths.
   for(const path of byWater)segments(path,(x,z,u,v)=>{
     walk.quad(x,z,u,v,1.897,-.008,0xe1e1db,4.72)

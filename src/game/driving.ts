@@ -117,7 +117,7 @@ export function doorSpace(body:Footprint,traffic:readonly Footprint[]){
     const point=local(center,heading,x,z)
     if(!isClear(point,.385)||traffic.some(v=>overlap(point,.414,v)))return
     const side=local(center,heading,clamp(x,-width/2,width/2),clamp(z,-long/2,long/2))
-    if(!isClear(side,.08)||!isClear({x:(side.x+point.x)/2,z:(side.z+point.z)/2},.195))return
+    if(!isClear(side,.08)||!isClear({x:(side.x+point.x)/2,z:(side.z+point.z)/2,y:center.y},.195))return
     return point
   }
   for(const z of [.18,-.61,.65])for(const side of [1,-1]){

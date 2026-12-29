@@ -118,6 +118,10 @@ kinds={
 # the railway (2023). Its unnamed northbound tube belongs to the same road.
 avenue_width=5.25
 avenue_tube=868342846
+# Beside the ramps of the underpass the pavement runs behind the retaining
+# walls, so the lots there stand farther back.
+underpass={868342846,868342847,868342843,1227066809}
+ramps=g.box(-2200,1040,-2020,1200)
 streets=[]
 axes=[]
 widths=[]
@@ -148,6 +152,7 @@ for i,(p,t) in ways.items():
         axes.append(l)
         wide=avenue_width if name=='机场大道' or i==avenue_tube else w
         if wide>w:widened.append(l.buffer(wide+1.95,quad_segs=3,join_style='round'))
+        if i in underpass:widened.append(l.intersection(ramps).buffer(10.25,quad_segs=3,join_style='round'))
         streets.append([i,name,rank,wide,int(one),int(bridge),flat(l.coords)])
         widths.append(w)
         cuts.append(l.buffer(w+(.6 if rank<=1 else 1.95),quad_segs=3,join_style='round'))

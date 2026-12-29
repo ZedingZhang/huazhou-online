@@ -6,7 +6,6 @@ import { revetment } from './embankment.ts'
 import { roadFinish } from './reflections.ts'
 import { type Line } from '../geo/city.ts'
 import { canvasTexture, Batch, paint, solid, shadowTexture, type Paint } from './geometry.ts'
-import { bridgeHeight } from '../game/bridges.ts'
 import { Lights, townLight } from './lighting.ts'
 import { pavementAndFields } from './terrain.ts'
 import { type Props,texture } from './assets.ts'
@@ -170,18 +169,22 @@ export class TownBuilder{
   }
 }
 
+const tint=new T.Color()
 // One indexed batch per surface type, with UVs in world metres. Adjacent
 // street segments therefore meet without a seam in the asphalt aggregate.
 export class Surface{
-  elevated=false
+  // Follow a bridge deck or a ramp. The tint can vary along it.
+  height?:(p:Point)=>number
+  shade?:(p:Point)=>number
   private data=new MeshBuffer(true)
   private add(x:number,z:number,y:number,c:T.Color,s:number) {
-    this.data.vertex(x,this.elevated?y+bridgeHeight({x,z},3.31):y,z,0,1,0,c,x/s,-z/s)
+    if(this.shade)c=tint.copy(c).multiplyScalar(this.shade({x,z}))
+    this.data.vertex(x,this.height?y+this.height({x,z}):y,z,0,1,0,c,x/s,-z/s)
   }
   quad(x:number,z:number,u:number,v:number,r:number,y:number,color:Paint,s:number,extend=.02){
     const len=Math.hypot(u-x,v-z)
     if(!len)return
-    if(this.elevated&&len>4.4){
+    if(this.height&&len>4.4){
       const a=(x+u)*.5,b=(z+v)*.5
       this.quad(x,z,a,b,r,y,color,s,extend)
       this.quad(a,b,u,v,r,y,color,s,extend)

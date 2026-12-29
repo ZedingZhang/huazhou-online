@@ -5,6 +5,7 @@ import { bikeProjection, carFits, Motorist, tipLimit, vehicleBody, type VehicleB
 import { clamp, damp, type Point } from './math.ts'
 import { pedestrianMass, riderLanding, separateFrame, startFall } from './pedestrian.ts'
 import { isClear } from './physics.ts'
+import { settle } from './underpass.ts'
 import type { Rider, Unseat } from './riding.ts'
 
 // Riding uses three round tyre contacts. As the handlebars go down, use
@@ -132,6 +133,7 @@ export class LooseBike{
   }
   advance(dt:number,wet:number,traffic:readonly Footprint[],w:Pedestrian){
     const {body,motor}=this
+    settle(body.center)
     if(this.moving||motor.speed||motor.yawRate){
       // While the rider is still falling, let a widening frame nudge
       // the hips aside. Grounded contacts then act on both bodies.
@@ -159,7 +161,7 @@ export class LooseBike{
       const depth=-clearance(body,w,hit)
       if(depth>0){
         const d=Math.min(depth,dt*5.2*pedestrianMass/(pedestrianMass+motor.mass))
-        const center={x:body.center.x+d*hit.nx,z:body.center.z+d*hit.nz}
+        const center={...body.center,x:body.center.x+d*hit.nx,z:body.center.z+d*hit.nz}
         if(carFits({...body,center},traffic,0,body))Object.assign(body.center,center)
       }
     }

@@ -87,12 +87,14 @@ function decodeState(raw:string|null,partial=false){
     const numbers=[s.minutes,s.heading,s.yaw,s.energy,s.boost,s.position.x,s.position.z,s.totalMeters]
     if(!numbers.every(Number.isFinite)||s.minutes<0||s.minutes>=1440)return undefined
     if(s.position.x<bounds.west||s.position.x>bounds.east||s.position.z<bounds.north||s.position.z>bounds.south)s.position={...home}
+    if(s.position.y!==undefined&&!Number.isFinite(s.position.y))delete s.position.y
     if(!['bicycle','scooter','car'].includes(s.transport))s.transport='foot'
     const car=s.parked
     if(car&&s.transport==='foot'&&['bicycle','scooter','car'].includes(car.kind)&&
       Number.isFinite(car.heading)&&Number.isFinite(car.center?.x)&&Number.isFinite(car.center?.z)&&
       distance(s.position,car.center)<=42){
-      s.parked=vehicleBody(car.kind,{x:car.center.x,z:car.center.z},car.heading)
+      if(car.center.y!==undefined&&!Number.isFinite(car.center.y))delete car.center.y
+      s.parked=vehicleBody(car.kind,{...car.center},car.heading)
       if(car.kind!=='car'&&(car.fallen===1||car.fallen===-1))s.parked.fallen=car.fallen
     }else delete s.parked
     const dents=readDents(s.carDents)

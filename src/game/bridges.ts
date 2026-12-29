@@ -22,6 +22,8 @@ export const profiles=decks.map(([x,z,u,v,width,name])=>{
   return {name,angle,centre,dx,dz,length,width,median,span,height,amplitude,viewpoint,piers,
     minX:Math.min(x,u)-width,maxX:Math.max(x,u)+width,minZ:Math.min(z,v)-width,maxZ:Math.max(z,v)+width}
 })
+// The road surface also covers the kerbs and the edge of the deck.
+export const deckHeight=(p:Point)=>bridgeHeight(p,3.31)
 export function bridgeHeight(p:Point,extra=.17){
   for(const b of profiles){
     if(!b.amplitude||p.x<b.minX||p.x>b.maxX||p.z<b.minZ||p.z>b.maxZ)continue
