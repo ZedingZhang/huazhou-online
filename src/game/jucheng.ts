@@ -1,5 +1,6 @@
 import { extent, inside, local, streets } from '../geo/city.ts'
 import { profiles } from './bridges.ts'
+import { laneLayout } from './lanes.ts'
 import type { Point } from './math.ts'
 
 const bridge=profiles.find(b=>b.name==='化州大桥')!
@@ -7,6 +8,8 @@ const bridge=profiles.find(b=>b.name==='化州大桥')!
 // and the four crossings fall inside segments, not at shared nodes.
 export const bridgeHead={...local(bridge.centre,bridge.angle,0,130.55),a:bridge.angle}
 export const signalPhase=7.62
+// Depth of the two-wheel area between the car stop line and the crossing.
+export const waitingBox=4.51
 export const arms=[983668224,924359071,236360323,1294945858].map((id,i)=>{
   const eastWest=i%2===0,a=bridgeHead.a+i*Math.PI/2
   const stop=eastWest?14.05:21.21,reach=eastWest?11.37:16.821
@@ -16,6 +19,17 @@ export const arms=[983668224,924359071,236360323,1294945858].map((id,i)=>{
   return {id,a,mast,reach,width,stop,heads,bikeBox:i===0}
 })
 export type SignalArm=typeof arms[number]
+
+// The board and the three signal heads above the eastbound deck each show
+// three lanes. Give their positions across the approach, from the median.
+const deck=streets.find(s=>s[0]===arms[0].id)!
+const deckAxis=(()=>{
+  const [x,z]=deck[6]
+  return (x-bridgeHead.x)*Math.cos(bridgeHead.a)-(z-bridgeHead.z)*Math.sin(bridgeHead.a)
+})()
+const deckLanes=laneLayout(deck)
+export const approachLanes=deckLanes.centres.map(d=>deckAxis-d)
+export const approachDividers=deckLanes.dividers.map(d=>deckAxis-d)
 
 export function crossingOn(id:number,p:Point,dx:number,dz:number,length:number){
   const arm=arms.find(a=>a.id===id)

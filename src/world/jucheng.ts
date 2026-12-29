@@ -1,5 +1,5 @@
 import { local, segments } from '../geo/city.ts'
-import { arms, avenueAxis, bridgeHead, centralStrip } from '../game/jucheng.ts'
+import { approachDividers, approachLanes, arms, avenueAxis, bridgeHead, centralStrip, waitingBox } from '../game/jucheng.ts'
 import { type Surface, TownBuilder, type World } from './builder.ts'
 
 const white=0xc7c5b8
@@ -26,10 +26,12 @@ export function avenueSurface(road:Surface,paint:Surface){
       continue
     }
     // A cycle stencil and dashed entrance to the two-wheel waiting area.
-    const x=-11.045,z=-stop-2.168
-    for(let t=-edge;t< -8.4;t+=.771)stripe(t,-stop-4.51,t+.416,-stop-4.51,.103)
-    stripe(-8.13,-stop,-8.13,-stop-4.51)
-    stripe(-8.13,-stop-4.51,-2.14,-stop-4.51,.114)
+    // It opens from the kerb lane, where the two-wheelers ride.
+    const x=approachLanes[approachLanes.length-1],z=-stop-2.168
+    const entry=approachDividers[approachDividers.length-1],back=-stop-waitingBox
+    for(let t=-edge;t<entry-.27;t+=.771)stripe(t,back,Math.min(entry,t+.416),back,.103)
+    stripe(entry,-stop,entry,back)
+    stripe(entry,back,-2.14,back,.114)
     for(const off of [-.779,.779])for(let i=0;i<16;i++){
       const t=i*Math.PI/8,u=t+Math.PI/8
       stripe(x+off+.47*Math.sin(t),z-.46+.47*Math.cos(t),
@@ -44,12 +46,12 @@ export function avenueSurface(road:Surface,paint:Surface){
     stripe(x+.037,z+.77,x+.315,z+.77)
     stripe(x+.129,z-.46,x+.526,z+.546)
     stripe(x+.31,z+.546,x+.691,z+.546)
-    // A forked through/left arrow and a through arrow on the rising span.
+    // One arrow per lane, as on the board: through/left, through, through.
     paint.elevated=true
-    for(const x of [-5.143,-10.93]){
+    for(const [i,x] of approachLanes.entries()){
       const y=-stop-38.15
       const arrow=[[-.183,0],[-.183,3.154],[-.606,2.951],[0,4.716],[.606,2.951],[.183,3.154]]
-      if(x> -8)arrow.push([.183,1.425],[1.009,2.091],[.552,2.291],[1.58,2.289],[1.421,.984],[1.213,1.694],[.183,.827])
+      if(i===0)arrow.push([.183,1.425],[1.009,2.091],[.552,2.291],[1.58,2.289],[1.421,.984],[1.213,1.694],[.183,.827])
       arrow.push([.183,0])
       paint.polygon(arrow.flatMap(([u,v])=>{
         const p=at(x+u,y+v)

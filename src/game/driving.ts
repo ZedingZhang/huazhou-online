@@ -6,6 +6,7 @@ import { RoadMotion } from './impact.ts'
 import { Rollover, sedan } from './rollover.ts'
 import { addDent, crush, type Dents } from './damage.ts'
 import { groundHeight } from './town.ts'
+import { laneLayout } from './lanes.ts'
 
 export type Transport='foot'|'bicycle'|'scooter'|'car'
 export type VehicleKind=Exclude<Transport,'foot'>
@@ -88,13 +89,16 @@ export function pickup(p:Point,heading:number,traffic:readonly Footprint[]){
       const bearing=Math.atan2(l.dx,l.dz),one=l.road[4]
       const flip=!one&&Math.cos(bearing-heading)<0
       const a=flip?bearing+Math.PI:bearing
-      const offset=one?(l.w>5?l.w*.43:0):l.w*(l.rank===3?.39:.47)
+      // Alleys have no painted lanes. Elsewhere, try the kerb lane first.
+      const lanes=l.rank===1?[l.w*(one?0:.47)]:laneLayout(l.road).centres
+      const offset=lanes[lanes.length-1]
+      const sides=lanes.length>1?lanes:offset?[offset,0]:[0]
       const score=Math.abs(angleDiff(heading,a))*1.7+(l.w<2.5?4:0)
       for(const shift of [0,3.45,-3.45,6.9,-6.9,10.35,-10.35]){
         const u=t+shift*Math.sqrt(l.q)*(flip?-1:1)
         if(u<0||u>1)continue
         if(l.w<=2.6&&!roomFor(vehicleBody('car',local(line,a,0,shift),a)))continue
-        for(const side of offset?[offset,0]:[0]){
+        for(const side of sides){
           const center=local(line,a,-side,shift)
           candidates.push({car:vehicleBody('car',center,a),score:score+distance(center,p)+(side===offset?0:3)})
         }

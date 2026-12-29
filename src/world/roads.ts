@@ -5,7 +5,8 @@ import { furnishings } from '../game/furnishings.ts'
 import { riverWall, stoneParapet, riversideBeds } from './embankment.ts'
 import { byWater, westPromenade } from '../game/riverside.ts'
 import { dockSize } from '../game/boating.ts'
-import { crossingOn, pairedWay } from '../game/jucheng.ts'
+import { crossingOn, pairedWay, waitingBox } from '../game/jucheng.ts'
+import { edgeLine, laneLayout, medianLine } from '../game/lanes.ts'
 import { avenueSignals, avenueSurface } from './jucheng.ts'
 import { buildBridges } from './bridges.ts'
 import { randomGenerator } from '../game/math.ts'
@@ -18,13 +19,14 @@ export function ground(world:World){
   for(const island of islands)park.polygon(island,-.141,0x9fc484,5.47)
   for(const p of [...parks,...lawns])park.polygon(p,squareLawns.includes(p)?-.009:-.052,0xb6ebad,5.76)
   for(const p of pitches)park.polygon(p,-.046,0x8cdaaf,7.5)
-  for(const [id,name,type,r,one,bridge,line] of streets){
+  for(const way of streets){
+    const [id,name,type,r,one,bridge,line]=way
     asphalt.elevated=aged.elevated=walk.elevated=paint.elevated=!!bridge
     const foot=type===0||type===4
     const rail=type===5
     const wide=type>=2
     const major=wide&&!foot&&!rail
-    const radius=name==='下郭大桥'?6.34:name==='民主桥'?4.18:name==='化州大桥'?5.978:r
+    const {radius,dividers}=laneLayout(way)
     const side=bridge?1.53:wide?2.41:.81
     const main=type===3
     const pathCol=0xe8eced
@@ -61,8 +63,8 @@ export function ground(world:World){
       const end=len-(j===line.length-4&&!bridge?Math.min(.41*len,7):0)
       if(!one&&!isRound){
         if(main){
-          crossing(start,end,-.19,.067,.023,0xeac45c)
-          crossing(start,end,.19,.067,.023,0xeac45c)
+          crossing(start,end,-medianLine,.067,.023,0xeac45c)
+          crossing(start,end,medianLine,.067,.023,0xeac45c)
         }else if(name==='中山路'&&!(id===934685649&&j===0))crossing(start,end,0,.084,.021,0xdab45b)
         else for(let s=-(acc%7.2);s<end;s+=7.2)crossing(Math.max(start,s),Math.min(end,s+3.38),0,.069,.021,0xd4b360)
       }
@@ -70,17 +72,20 @@ export function ground(world:World){
         for(let s=-(acc%6.64);s<len;s+=6.64)crossing(Math.max(0,s),Math.min(len,s+2.72),0,.062,.025,white)
       }
       if(main){
-        if(one){
-          const col=name==='化州大桥'?0xb5b3ab:white
-          for(let s=-(acc%7.48);s<end;s+=7.48)crossing(Math.max(start,s),Math.min(end,s+3.33),0,.069,.022,col)
-        }else if(r>=6.9){
-          for(const side of [-1,1])for(let s=-(acc%7.48);s<end;s+=7.48)crossing(Math.max(start,s),Math.min(end,s+3.33),side*.5*r,.069,.022,white)
+        const col=name==='化州大桥'?0xb5b3ab:white
+        // The dashes end where the two-wheel waiting box begins.
+        const box=gap&&gap.from-(gap.arm.bikeBox?waitingBox:0)
+        const dash=(s:number,t:number,o:number)=>{
+          mark(s,Math.min(t,box??t),o,.069,.022,col)
+          if(gap)mark(Math.max(s,gap.to),t,o,.069,.022,col)
         }
+        for(const d of dividers)for(const off of one?[-d]:[-d,d])
+          for(let s=-(acc%7.48);s<end;s+=7.48)dash(Math.max(start,s),Math.min(end,s+3.33),off)
       }
       const paired=pairedWay(id,j)
       for(const s of [-1,1]){
         if(paired&&s>0)continue
-        if(name!=='化州大桥'||s<0)crossing(start,end,s*(radius-.379),.061,.019,one&&s===1&&!isRound?0xd4ad54:0xb5b6b0)
+        if(name!=='化州大桥'||s<0)crossing(start,end,s*(radius-edgeLine),.061,.019,one&&s===1&&!isRound?0xd4ad54:0xb5b6b0)
         crossing(start,end,s*(radius-.111),.103,.012,0x43454b)
       }
       const zebra=(d:number)=>{

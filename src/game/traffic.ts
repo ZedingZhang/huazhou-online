@@ -1,13 +1,14 @@
 import { AreaIndex, local, segments, streets } from '../geo/city.ts'
-import { crossingOn, signalPhase } from './jucheng.ts'
+import { crossingOn, signalPhase, waitingBox } from './jucheng.ts'
 import { angleDiff, clamp, distance, type Point } from './math.ts'
 import type { Footprint } from './contact.ts'
+import { laneLayout } from './lanes.ts'
 
 type Junction=Point&{out:Lane[],incoming:Lane[],signal?:number}
-type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean,signalAt?:number,waitingBox?:boolean}
+type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean,centres:number[],signalAt?:number,waitingBox?:boolean}
 type Entry=Point&{lane:Lane,at:number}
 type Merge=Point&{yaw:number,metres:number,length:number}
-export type Drive={prev?:Lane,lane:Lane,next?:Lane,at:number,bike:boolean,merge?:Merge}
+export type Drive={prev?:Lane,lane:Lane,next?:Lane,at:number,bike:boolean,slot:number,merge?:Merge}
 export type RoadPose=Point&{a:number}
 const points=new AreaIndex<Junction>(8)
 const entries=new AreaIndex<Entry>(42)
@@ -24,13 +25,15 @@ function node(x:number,z:number){
   }
   return p
 }
-for(const [id,,rank,r,one,,line] of streets){
+for(const road of streets){
+  const [id,,rank,,one,,line]=road
   if(rank!==2&&rank!==3)continue
+  const {radius:r,centres}=laneLayout(road)
   function connect(start:Junction,end:Junction){
     if(start===end)return
     const len=distance(start,end)
     const a=Math.atan2(end.x-start.x,end.z-start.z)
-    const lane:Lane={start,end,id,a,r,one:!!one,rank,len}
+    const lane:Lane={start,end,id,a,r,one:!!one,rank,len,centres}
     const crossing=one&&crossingOn(id,start,(end.x-start.x)/len,(end.z-start.z)/len,len)
     if(crossing){
       lane.signalAt=crossing.from
@@ -59,12 +62,26 @@ export function signalColor(t:number,phase:number,a:number){
   const time=(t+phase+(Math.abs(Math.sin(a))>.707?15:0))%30
   return time>14.24?'red':time>11.76?'amber':'green'
 }
-function turn(lane:Lane,rnd:()=>number){
+// A driver keeps to one side of the road. The slot is a fraction from the
+// innermost lane to the kerb, so it carries over as the lane count changes.
+const laneIndex=(l:Lane,slot:number)=>Math.min(l.centres.length-1,Math.floor(slot*l.centres.length))
+function turn(lane:Lane,rnd:()=>number,{bike,slot}:Pick<Drive,'bike'|'slot'>){
   const out=lane.end.out
   if(!out.length)return
   if(out.length===1)return out[0]
-  const choices=out.filter(next=>next.end!==lane.start)
+  let choices=out.filter(next=>next.end!==lane.start)
   if(!choices.length)return out[0]
+  const last=lane.centres.length-1
+  if(!bike&&last>0&&lane.id!==ring){
+    // Turn left only from the inner lane and right only from the kerb lane.
+    // A road that offers nothing else still has to be followed.
+    const index=laneIndex(lane,slot)
+    const allowed=choices.filter(next=>{
+      const angle=angleDiff(lane.a,next.a)
+      return !(angle>.64&&index>0||angle<-.64&&index<last)
+    })
+    if(allowed.length)choices=allowed
+  }
   if(lane.id===ring&&rnd()<.64)return choices.find(n=>n.id!==ring)??choices[0]
   let best=choices[0],score=-Infinity
   for(const next of choices){
@@ -86,17 +103,17 @@ export function startsAround(p:Point,initial:boolean){
 export function startDrive(entry:Entry,bike:boolean,rnd:()=>number):Drive{
   const {lane,at}=entry
   const prev=lane.start.incoming.find(e=>e.id===lane.id&&e.start!==lane.end)
-  return {lane,prev,at,bike,next:turn(lane,rnd)}
+  const slot=bike?.99:rnd()
+  return {lane,prev,at,bike,slot,next:turn(lane,rnd,{bike,slot})}
 }
-function straight(l:Lane,d:number,bike:boolean){
+function straight(l:Lane,d:number,{bike,slot}:Drive){
   // Positive local X points to the driver's left in this south-positive grid.
-  const right=l.one?(l.r>5?.43*l.r:0):l.r*(l.rank===3?.39:.47)
-  return local(l.start,l.a,bike?1.1-l.r:-right,d)
+  return local(l.start,l.a,bike?1.1-l.r:-l.centres[laneIndex(l,slot)],d)
 }
 function ramp(l:Lane){return Math.min(l.len*.45,l.rank===3?9.55:6.32,l.r*1.34)}
-function corner(a:Lane,b:Lane,d:number,bike:boolean):RoadPose{
+function corner(a:Lane,b:Lane,d:number,drive:Drive):RoadPose{
   const span=ramp(a)+ramp(b),t=clamp((d+ramp(a))/span),s=1-t
-  const p=straight(a,a.len-ramp(a),bike),q=straight(b,ramp(b),bike)
+  const p=straight(a,a.len-ramp(a),drive),q=straight(b,ramp(b),drive)
   const radius=a.start===b.end?Math.max(2.36,a.r*.686):distance(p,q)*.384
   const x1=p.x+Math.sin(a.a)*radius,z1=p.z+Math.cos(a.a)*radius
   const x2=q.x-Math.sin(b.a)*radius,z2=q.z-Math.cos(b.a)*radius
@@ -106,10 +123,11 @@ function corner(a:Lane,b:Lane,d:number,bike:boolean):RoadPose{
   const dz=s*s*(z1-p.z)+2*s*t*(z2-z1)+t*t*(q.z-z2)
   return {x,z,a:Math.atan2(dx,dz)}
 }
-function lanePose({lane,prev,next,at,bike}:Drive):RoadPose{
-  if(prev&&at<ramp(lane))return corner(prev,lane,at,bike)
-  if(next&&at>lane.len-ramp(lane))return corner(lane,next,at-lane.len,bike)
-  return {...straight(lane,at,bike),a:lane.a}
+function lanePose(d:Drive):RoadPose{
+  const {lane,prev,next,at}=d
+  if(prev&&at<ramp(lane))return corner(prev,lane,at,d)
+  if(next&&at>lane.len-ramp(lane))return corner(lane,next,at-lane.len,d)
+  return {...straight(lane,at,d),a:lane.a}
 }
 
 // Reacquire the lane near the end of a minor skid. Preserve position and
@@ -141,11 +159,11 @@ export function pose(d:Drive):RoadPose{
 export function advance(d:Drive,meters:number,rnd:()=>number){
   // An outside lane covers more ground on a bend than its center line.
   // Limit the step in arc length on tight turns and short slip roads.
-  const {lane,at,next,prev,bike}=d
+  const {lane,at,next,prev}=d
   if(meters>0&&(next&&at+meters>=lane.len-ramp(lane)||prev&&at<ramp(lane))){
     const from=pose(d)
     const to=at+meters>lane.len&&next
-      ?corner(lane,next,at+meters-lane.len,bike)
+      ?corner(lane,next,at+meters-lane.len,d)
       :pose({...d,at:at+meters})
     const ratio=distance(from,to)/meters
     if(ratio>1.04)meters/=ratio
@@ -159,7 +177,7 @@ export function advance(d:Drive,meters:number,rnd:()=>number){
   while(d.at>=d.lane.len){
     if(!d.next)return false
     d.at-=d.lane.len
-    d.prev=d.lane;d.lane=d.next;d.next=turn(d.lane,rnd)
+    d.prev=d.lane;d.lane=d.next;d.next=turn(d.lane,rnd,d)
   }
   return true
 }
@@ -172,7 +190,7 @@ export function safeSpeed(d:Drive,t:number,target:number,length:number) {
   const light=approach.signalAt===undefined?lane.end.signal:signalPhase
   if(light!==undefined){
     const line=approach.signalAt??lane.len-9
-    const stop=line+(ahead?remain:-d.at)-length*.5-(approach.waitingBox&&!d.bike?4.51:0)
+    const stop=line+(ahead?remain:-d.at)-length*.5-(approach.waitingBox&&!d.bike?waitingBox:0)
     if(stop>-.12&&stop<23&&signalColor(t,light,approach.a)!=='green')return Math.min(target,Math.max(0,stop)*1.47)
   }
   if(lane.id===ring)return Math.min(target,5.32)
