@@ -11,9 +11,12 @@ import {marketWalk,marketApron,pitches,sellerSites} from '../src/game/marketplac
 import {parterres,squareLawns} from '../src/game/civicGarden.ts'
 import {lawnPatch,patchSize} from '../src/game/turf.ts'
 import {byWater} from '../src/game/riverside.ts'
-import {nearPaths,onRailway,station,stationParking,platform,platformBoards,platformView} from '../src/game/sites.ts'
+import {nearPaths,onRailway,station,stationParking,platform,platformBoards,platformView,
+  hillTop,monument,terrace,flights,treadAt} from '../src/game/sites.ts'
+import {memorialWall,shadeTrees,stoneRails} from '../src/game/baoshan.ts'
+import {arena,arenaPromenade,arenaWalks,concourse,dividers,inArena,deckEdge,southStair,squareBeds,squareLights} from '../src/game/kangjing.ts'
 import {route} from '../src/game/navigation.ts'
-import {viewpoints} from '../src/game/viewpoints.ts'
+import {photoStop,placeMatch,viewpoints} from '../src/game/viewpoints.ts'
 
 layout()
 const trees=[]
@@ -39,11 +42,89 @@ test('closed pedestrian squares stay open and the school gate connects to the fo
 
 test('every camera stop has a walkable route and space behind the player',()=>{
   for(const {name,point:p,yaw} of viewpoints){
+    assert.equal(photoStop(p)?.name,name)
     assert.ok(isClear(p,.62),name)
     const path=route(home,p),q=path.at(-1)
     assert.ok(q&&Math.hypot(q.x-p.x,q.z-p.z)<1.2,name)
-    assert.equal(cameraClearance(p,1.63,-Math.sin(yaw)*5,.32,Math.cos(yaw)*5),1,name)
-    assert.equal(cameraClearance(p,1.63,Math.sin(yaw)*7,0,-Math.cos(yaw)*7),1,name)
+    const eye=groundHeight(p)+1.63
+    assert.equal(cameraClearance(p,eye,-Math.sin(yaw)*5,.32,Math.cos(yaw)*5),1,name)
+    assert.equal(cameraClearance(p,eye,Math.sin(yaw)*7,0,-Math.cos(yaw)*7),1,name)
+  }
+})
+
+test('local landmark names resolve to one stop, with exact names before partial matches and aliases',()=>{
+  for(const [query,name] of [['民主街',places.arch.name],['鉴江夜游',places.show.name],['画舫',places.show.name],
+    ['北京大桥水幕','北京桥水幕'],['宝山烈士陵园','宝山革命烈士纪念碑']]){
+    assert.ok(placeMatch(name,query))
+  }
+  assert.ok(placeMatch('北京桥','北京桥')>placeMatch('北京桥水幕','北京桥'))
+  assert.ok(placeMatch('北京桥水幕','北京桥')>placeMatch(places.show.name,'北京桥'))
+  assert.equal(placeMatch(places.show.name,'宝山'),0)
+  assert.equal(photoStop(home),undefined)
+})
+
+function checkFlight(f,p){
+  for(let i=0;i<f.count;i++){
+    const sample={...p,[f.axis]:f.start-f.sign*(i+.5)*f.run}
+    assert.ok(isClear(sample,.56),JSON.stringify(sample))
+    assert.ok(Math.abs(groundHeight(sample)-f.base-(i+.5)*f.rise)<1e-7)
+    assert.ok(Math.abs(treadAt(sample)-f.base-(i+.74)*f.rise-.004)<1e-7)
+  }
+}
+
+test('Baoshan has three usable flights and a continuous walk around the plinth',()=>{
+  assert.equal(flights.length,3)
+  for(const f of flights){
+    checkFlight(f,monument)
+    const p={...monument,[f.axis]:f.start+f.sign}
+    assert.ok(Math.abs(groundHeight(p)-hillTop)<1e-6)
+    assert.ok(isClear(p,.6))
+  }
+  for(const side of [-3.26,3.26])for(let i=-3.26;i<=3.26;i+=.23){
+    for(const [x,z] of [[side,i],[i,side]]){
+      const p={x:monument.x+x,z:monument.z+z}
+      assert.equal(groundHeight(p),hillTop+terrace.rise)
+      assert.ok(isClear(p,.64))
+    }
+  }
+  for(const p of [monument,memorialWall,...stoneRails,...shadeTrees])assert.ok(!isClear(p,.08))
+})
+
+test('the stadium keeps the survey intact, with three south stair aisles and a sheltered promenade',()=>{
+  assert.ok(buildings.some(inArena))
+  assert.equal(streetName(arena),'康景体育馆')
+  for(const x of [-10.65,0,10.65]){
+    checkFlight(southStair,{x:arena.x+x})
+    aisle({...arena,a:0},x,37,99,.74)
+  }
+  for(const p of [arena,...squareLights,...squareBeds,...deckEdge])assert.ok(!isClear(p,.09))
+  for(const x of dividers)assert.ok(!isClear({x:arena.x+x,z:southStair.start-6}))
+  for(let i=0;i<360;i++){
+    const a=i*Math.PI/180,p={x:arena.x+39.2*Math.sin(a),z:arena.z+39.2*Math.cos(a)}
+    assert.ok(isClear(p,.64),JSON.stringify(p))
+    assert.equal(groundHeight(p),concourse)
+    assert.ok(sheltered(p,concourse+1.7))
+  }
+  const approach={x:arena.x,z:southStair.start+1}
+  assert.ok(!sheltered(approach))
+  assert.ok(cameraClearance(approach,1.65,0,0,-7)<1)
+  const gate={x:arena.x,z:arena.z+38}
+  assert.ok(cameraClearance(gate,concourse+1.63,0,.4,5)===1)
+  const last=route(approach,gate).at(-1)
+  assert.ok(last&&Math.hypot(last.x-gate.x,last.z-gate.z)<1)
+})
+
+test('walkers can pass one another on the stadium stairs and around the upper concourse',()=>{
+  for(const path of [...arenaWalks,arenaPromenade]){
+    // Follow both outermost starting offsets and a full sidestep.
+    const reach=(path===arenaPromenade?1.43:1.73)-.66+1.35
+    along(path,.17,0,(x,z,a)=>{
+      for(const side of [-reach,0,reach]){
+        const p=local({x,z},a,side,0)
+        assert.ok(isClear(p,.46),JSON.stringify(p))
+        if(path===arenaPromenade)assert.equal(groundHeight(p),concourse)
+      }
+    })
   }
 })
 

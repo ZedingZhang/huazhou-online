@@ -13,7 +13,7 @@ import { atlasBudget, smallAtlases } from './world/textureBudget.ts'
 import { preload, refineTextures } from './world/assets.ts'
 import { AssetError } from './world/delivery.ts'
 import { buildTown } from './world/townscape.ts'
-import { bridgeTime } from './world/bridges.ts'
+import { bridgeTraffic } from './world/bridges.ts'
 import { Fountain } from './world/fountain.ts'
 import { Sky } from './world/sky.ts'
 import { prepareHeads } from './world/portraits.ts'
@@ -143,7 +143,7 @@ async function start(){
     panels.tick(t,weather.wind)
     weather.update(s,dt)
     player.rider.wetness=weather.wet&&player.mounted&&sheltered(s.position)?0:weather.wet
-    const boating=player.view==='boat'
+    const boating=player.view==='boat',cruising=player.view==='cruise'
     let step:'step'|'land'|null=null
     if(panels.started&&(!panels.paused||boating))passTime(s,dt*.76)
     if(!panels.paused){
@@ -174,12 +174,15 @@ async function start(){
     }
     lastLight=minutes
     const airborne=player.view==='aerial'
-    const around=airborne?player.aerial.target:boating?player.boat.position:s.position
+    const cruise=player.boat.cruise
+    cruise.advance(dt,minutes,boating?player.boat.position:undefined)
+    const vessel=boating?player.boat:cruising?cruise:undefined
+    const around=airborne?player.aerial.target:vessel?.position??s.position
     const high=airborne||player.view==='tower'
     air(t,around,weather)
     sky.update(t,minutes/60,around,high,fountain.update(around,t,minutes),airborne)
     sound.update(t,dt,sky.night,life.train.trip.proximity,weather,player.mounted&&!player.motor.rollover.tipped?player.speed:0,player.driveState.braking,
-      boating?player.boat:undefined,player.mounted&&!panels.paused?player.driveState.scrape:0)
+      vessel,player.mounted&&!panels.paused?player.driveState.scrape:0)
     town.update(around,sky.night,quality,s.picked,high,t,minutes)
     player.updateBody(t,dt)
     player.rearView=!panels.paused&&player.mounted&&controls.rearView
@@ -199,10 +202,10 @@ async function start(){
     marks.update(t,player.driving&&!player.motor.rollover.tipped&&!panels.paused?player.body:undefined,player.motor,weather.wet)
     if(!panels.paused)hud.render(t)
     hud.notify(t)
-    bridgeTime.value=t
-    if(!panels.covered&&!high&&!boating)probe.update(renderer,scene,s.position,t,sky.night,quality)
-    if(!panels.covered)sky.reflect(renderer,scene,camera,t,quality,boating)
-    roadMirror.update(renderer,scene,camera,t,quality===1&&!high&&!boating&&!panels.covered)
+    bridgeTraffic(player.boat)
+    if(!panels.covered&&!high&&!vessel)probe.update(renderer,scene,s.position,t,sky.night,quality)
+    if(!panels.covered)sky.reflect(renderer,scene,camera,t,quality,!!vessel)
+    roadMirror.update(renderer,scene,camera,t,quality===1&&!high&&!vessel&&!panels.covered)
     sky.shadows(renderer,t,quality,high)
     film.render(renderer,scene,camera,sky.night,quality===1,graphics.softenEdges)
     panels.afterRender()

@@ -3,6 +3,7 @@ import { facadeSeed } from './facade.ts'
 import { blockGeometry, colors, concrete, paintOf } from './blocks.ts'
 import { hotel } from '../game/town.ts'
 import { station } from '../game/sites.ts'
+import { inArena } from '../game/kangjing.ts'
 import { buildings, blocks, inside, local, nearestRoad, segments, type Building } from '../geo/city.ts'
 import { randomGenerator, type Point } from '../game/math.ts'
 import { shade } from './geometry.ts'
@@ -296,7 +297,7 @@ export class Districts {
     this.city=world
     const map=new Map<number,District>()
     for(const b of buildings){
-      if(inside(station.x,station.z,b.p)||inside(hotel.x,hotel.z,b.p))continue // model the passenger hall separately
+      if(inArena(b)||inside(station.x,station.z,b.p)||inside(hotel.x,hotel.z,b.p))continue
       const key=blocks(b.x,b.z,cell)
       if(!map.has(key))map.set(key,{x:(Math.floor(b.x/cell)+.5)*cell,z:(Math.floor(b.z/cell)+.5)*cell,items:[],distance:Infinity})
       map.get(key)!.items.push(b)

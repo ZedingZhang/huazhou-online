@@ -1,8 +1,9 @@
 import { blocks, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,local,rectangle,streets,water,schoolLot,marketLot,plazas,type Line } from '../geo/city.ts'
-import { eastPaths, hillPaths, station, monument, platform } from '../game/sites.ts'
+import { eastPaths, hillPaths, station, monument, platform, terrace } from '../game/sites.ts'
 import { byWater } from '../game/riverside.ts'
 import { marketWalk, pitches as stalls } from '../game/marketplaces.ts'
 import { dacheng, lingxing } from '../game/academy.ts'
+import { apron, arena, arenaPlot, deckEdge, dividers, southStair, stairDepth } from '../game/kangjing.ts'
 import { academyPools, drum, drumIsland, pagoda, pavilion, street, temple, onStreet } from '../game/town.ts'
 import type { Point } from '../game/math.ts'
 
@@ -11,7 +12,10 @@ const schoolBlock=(x:number,z:number,w:number,d:number)=>rectangle(local(temple,
 const courtyard=[schoolBlock(0,0,69,122)]
 const bridgePath=[schoolBlock(0,47.92,4.2,12.4)]
 const parkWalk=[pavilion.x,pavilion.z,pagoda.x,pagoda.z]
+const stadiumWalk=[deckEdge.flatMap(p=>[p.x,p.z]),rectangle(apron,apron.width,apron.depth)]
+const stadiumBeds=dividers.map(x=>rectangle({x:x+arena.x,z:southStair.start-stairDepth/2},.94,stairDepth))
 const plots=[
+  arenaPlot,
   rectangle(pagoda,28,28),
   schoolBlock(0,-20,25,14),schoolBlock(0,-46,21,13),
   ...[-1,1].flatMap(s=>[
@@ -26,7 +30,7 @@ const plots=[
   rectangle({x:339.4,z:-1495},114,26,.009),
   rectangle(station,49,22,station.a),
   rectangle({x:platform.x+2.35,z:platform.z+8.08},174,10.4,platform.a),
-  rectangle({x:platform.x-2.35,z:platform.z-8.08},174,10.4,platform.a),rectangle(monument,5.6,5.6),
+  rectangle({x:platform.x-2.35,z:platform.z-8.08},174,10.4,platform.a),rectangle(monument,terrace.radius*2,terrace.radius*2),
   rectangle({x:-676,z:-309},26,13,.38),
 ]
 export function onLandmark({x,z}:Point){return plots.some(p=>inside(x,z,p))}
@@ -110,6 +114,8 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
     c.lineWidth=5.96
     c.beginPath();shape(c,parkWalk,false);c.stroke()
     fill(courtyard,color.infill)
+    fill(stadiumWalk,color.alley)
+    fill(stadiumBeds,color.park)
     fill(academyPools,color.water)
     fill(bridgePath,color.road)
     fill(plots,color.heritage)
@@ -156,6 +162,7 @@ export const labels=[
   ['东堤路',143,-224,1.291],['东堤南路',1297,1283,-1.52],['鼓楼路',-388,-319,-.17],['文仙路',-576,-172,-.326],
   ['市府广场',339,-1424,0],['尖沙咀',-125,-604,0],['鉴江水秀',-42,-493,-.383],['府前路',571,-1392,-.002],['北岸市场',-646,-691,0],['孔子文化广场',-598,424,.16],
   ['罗江大桥',-2189,-785,-.353],['鉴江大桥',-458,-2095,-.571],
+  ['康景体育馆',arena.x,arena.z,0],
 ] as const
 
 // Pick the clearest visible segment of each street. Reserve space before

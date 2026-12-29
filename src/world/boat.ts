@@ -6,17 +6,21 @@ import { afterDark } from './lighting.ts'
 import type { Person } from './people.ts'
 import { skiff } from './skiff.ts'
 import { Wake } from './wake.ts'
+import { PaintedBoat } from './cruise.ts'
 
 export class Boat extends Launch{
+  readonly painted:PaintedBoat
   private hull=skiff()
   private wake=new Wake()
   private arm=10
   private last=false
   constructor(scene:T.Scene){
     super()
+    this.painted=new PaintedBoat(scene)
     scene.add(this.hull.root,this.wake.mesh)
   }
   update(t:number,p:Point,hero:Person,active:boolean){
+    this.painted.update(t,this.cruise,active?this.position:p)
     const {root,motor,wheel,jacket,lights}=this.hull
     if(this.last!==active){
       this.last=active
@@ -47,7 +51,7 @@ export class Boat extends Launch{
   frameCamera(cam:T.PerspectiveCamera,dt:number){
     const p=this.position,tilt=this.elevation,d=this.zoom*(cam.aspect<1?1.17:1)
     const dx=-Math.sin(this.yaw)*Math.cos(tilt),dz=Math.cos(this.yaw)*Math.cos(tilt)
-    const reach=cameraReach(p,dx*d,dz*d)*d
+    const reach=cameraReach(p,dx*d,dz*d,this.cruise)*d
     this.arm=Math.min(reach,damp(this.arm,d,4.65,dt))
     const arm=Math.max(.61,this.arm)
     const room=bridgeRoom(p)

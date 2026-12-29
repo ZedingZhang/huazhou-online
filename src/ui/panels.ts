@@ -17,7 +17,8 @@ import { Hud, el } from './hud.ts'
 import { icon, button } from './icons.ts'
 import { dialogue, kitchen, journal, settings, clothes, catchResult, fishing, helpPage } from './pages.ts'
 import { sources, exportMap, fullLicenses } from './sources.ts'
-import { boatPanel, updatePanel } from './boating.ts'
+import { boatPanel, cruisePanel, updatePanel } from './boating.ts'
+import { cruiseMinutes } from '../game/cruise.ts'
 import { TravelCamera } from './photography.ts'
 
 export class Panels {
@@ -68,10 +69,10 @@ export class Panels {
       if(e.target===this.wrap&&!this.canLook)this.close()
     })
   }
-  get sceneMinutes(){return this.photo.minutes}
+  get sceneMinutes(){return this.mode==='cruise'?cruiseMinutes:this.photo.minutes}
   get paused(){return !!this.mode}
   get covered(){return this.paused&&!this.canLook&&this.mode!=='dialogue'&&this.mode!=='fish'}
-  get canLook(){return ['photo','tower','aerial','boat'].includes(this.mode)}
+  get canLook(){return ['photo','tower','aerial','boat','cruise'].includes(this.mode)}
   key(key:string){
     if(key==='Escape') {
       if(this.mode)this.close()
@@ -80,10 +81,15 @@ export class Panels {
       else this.action('menu')
       return
     }
-    if(this.mode==='boat'){
+    if(this.mode==='boat'||this.mode==='cruise'){
       if(key==='KeyE'||key==='Enter')this.close()
-      if(key==='KeyZ')this.player.boat.center()
+      if(key==='KeyZ')this.action('helm')
       if(key==='KeyC')this.photo.requested=true
+      if(this.mode==='cruise'){
+        if(key==='KeyN')this.action('next-view')
+        if(key==='KeyV')this.action('follow')
+        if(key==='Space')this.photo.requested=true
+      }
       return
     }
     if(this.mode){
@@ -235,11 +241,12 @@ export class Panels {
   }
   afterRender() {
     if(!this.photo.requested)return
-    const atSea=this.mode==='boat'
-    const school=this.photo.take(this.mode==='aerial'?this.player.aerial:undefined,atSea?this.player.boat.location:undefined)
+    const cruising=this.mode==='cruise',boat=this.player.boat
+    const water=cruising?boat.cruise.location:this.mode==='boat'?boat.location:undefined
+    const school=this.photo.take(this.mode==='aerial'?this.player.aerial:undefined,water,cruising)
     this.sound.effect('camera')
     el('flash').animate([{opacity:1},{opacity:0}],{duration:334})
-    if(atSea){this.hud.toast('江上留影已收进手账');this.persist();return}
+    if(water){this.hud.toast('江上留影已收进手账');this.persist();return}
     this.open('preview',school?'学宫留影完成':'已收进手账',this.photo.preview())
     this.persist()
   }
@@ -494,7 +501,20 @@ export class Panels {
         p.view='boat'
         this.open('boat','开船游江',boatPanel())
         break
-      case 'helm':p.boat.center();break
+      case 'cruise':
+        p.view='cruise'
+        p.boat.cruise.board()
+        this.open('cruise','鉴江夜游',cruisePanel())
+        break
+      case 'follow':{
+        const c=p.boat.cruise
+        c.cycleView()
+        this.wrap.querySelector('button[data-action="follow"]')!.textContent=
+          c.view==='bow'?'跟船视角':c.view==='follow'?'舱内视角':'船头视角'
+        break
+      }
+      case 'next-view':p.boat.cruise.next();break
+      case 'helm':(this.mode==='cruise'?p.boat.cruise:p.boat).center();break
       case 'anchor':{
         const button=el('anchor')
         button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'))
@@ -578,6 +598,10 @@ export class Panels {
       const stop=c.brake||button.getAttribute('aria-pressed')==='true'
       boat.advance(dt,c.horizontal,c.forward,stop,wind)
       updatePanel(boat,t,stop)
+    }
+    if(this.mode==='cruise'){
+      const place=this.player.boat.cruise.location
+      if(el('reach').textContent!==place)el('reach').textContent=place
     }
     if(this.mode==='aerial'){
       const c=this.controls,air=this.player.aerial

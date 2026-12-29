@@ -1,6 +1,8 @@
 import { clockText, nearby, storyStep, type Photo, type Progress } from '../game/progress.ts'
 import { places, streetName } from '../game/town.ts'
 import type { Aerial } from '../game/aerial.ts'
+import { cruiseMinutes } from '../game/cruise.ts'
+import { photoStop } from '../game/viewpoints.ts'
 import { button, icon } from './icons.ts'
 
 // The camera can relight a scene, including windows, reflections and the
@@ -11,7 +13,7 @@ const daylight=[
   {name:'正午',minutes:12*60},
   {name:'日落',minutes:17*60+54},
   {name:'蓝调',minutes:18*60+35},
-  {name:'夜景',minutes:19*60+50},
+  {name:'夜景',minutes:cruiseMinutes},
 ]
 const tones=[
   {name:'原色',value:'none'},
@@ -35,7 +37,8 @@ export class TravelCamera{
   }
   private get name() {
     const spot=nearby(this.state)
-    return spot?.kind==='place'?places[spot.key].name:streetName(this.state.position)
+    const p=this.state.position
+    return spot?.kind==='place'?places[spot.key].name:photoStop(p)?.name??streetName(p)
   }
   overlay(tower:boolean,showHero:boolean,air?:Aerial) {
     const cycle=button('filter',icon('sun',18)+tones[this.filter].name,'view-option')
@@ -72,9 +75,9 @@ export class TravelCamera{
     this.requested=false;this.filter=0;this.time=0
     this.canvas.style.filter=''
   }
-  take(air?:Aerial,river?:string){
+  take(air?:Aerial,river?:string,cruising=false){
     this.requested=false
-    const s=this.state,name=river?river+'游船':air?air.title+'航拍':this.name
+    const s=this.state,name=river?river+(cruising?'夜游':'游船'):air?air.title+'航拍':this.name
     const pic=document.createElement('canvas')
     // Read the WebGL color buffer immediately after rendering, before the swap.
     const factor=Math.min(1,2000/Math.max(this.canvas.width,this.canvas.height))
@@ -91,8 +94,8 @@ export class TravelCamera{
     c.fillText(`化州 · ${name}`,19*unit,h-17*unit)
     c.textAlign='right'
     c.font=`${12*unit}px system-ui,sans-serif`
-    const time=clockText(this.minutes)
-    const label=this.time?daylight[this.time].name+'  '+time:'第 '+s.day+' 天   '+time
+    const time=clockText(cruising?cruiseMinutes:this.minutes)
+    const label=cruising?'夜景  '+time:this.time?daylight[this.time].name+'  '+time:'第 '+s.day+' 天   '+time
     c.fillText(label,w-19*unit,h-17*unit)
     this.original=pic.toDataURL('image/jpeg',.95)
     const thumb=document.createElement('canvas')

@@ -116,7 +116,7 @@ export class FootShadows {
   update(player:Player,q:number){
     this.mesh.count=0
     const eye=player.camera.position
-    if(player.view!=='boat'&&!player.driving)this.person(player.actor,eye,q,player.ride,player.transport==='bicycle')
+    if(player.view!=='boat'&&player.view!=='cruise'&&!player.driving)this.person(player.actor,eye,q,player.ride,player.transport==='bicycle')
     const parked=player.parkedBike
     if(parked?.visible){
       const body=player.loose?.body

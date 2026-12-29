@@ -2,7 +2,8 @@ import { inside, local, nearestRoad, parks, schoolLot, schoolSquare, marketLot }
 import { minzhu } from './minzhu.ts'
 import { courtyardLevel, pondZ, pools } from './academy.ts'
 import { roadHeight } from './underpass.ts'
-import { forecourt, hill, platformHeight, stationHeight, street, onStreet, market } from './sites.ts'
+import { arena, arenaGround, nearArena, southStair } from './kangjing.ts'
+import { forecourt, parkGround, platformHeight, stationHeight, street, onStreet, market } from './sites.ts'
 import { distance, type Point } from './math.ts'
 export { bounds } from '../geo/city.ts'
 export { cameraClearance, constrain, isClear, obstacles, overhang, prop, resetTown, wall } from './physics.ts'
@@ -37,7 +38,7 @@ export const places = {
   pier: {name:'鉴江钓台', x:93, z:-492, icon:'fish', desc:'鉴江东堤，隔江就是两江交汇处。找梁叔借鱼竿，或开小艇看江景。'},
   tower: {name:'文光塔', x:1215.5, z:1377.5, icon:'tower', desc:'鉴江东岸的八角九层石塔，登高可见江水南流。'},
   park: {name:'文光公园', x:1229, z:1263.1, icon:'leaf', desc:'凉亭往南，沿江走过糖水摊，就能看到文光塔。'},
-  show: {name:'鉴江水秀观景点', ...promenade,icon:'camera',desc:'站在东堤望向两江交汇处。傍晚可以在这里等候水秀，观看灯光和水柱倒映在江面。'},
+  show: {name:'鉴江水秀观景点', ...promenade,icon:'camera',desc:'站在东堤望向两江交汇处。可等候灯光水秀，或乘「鉴江一号」画舫夜游北京桥。'},
   hotel: {name:'星河国际假日酒店',x:-121,z:-600,icon:'tower',desc:'北岸尖沙咀的弧形高楼，楼下的广场可以看到罗江流入鉴江。'},
   square: {name:'市府广场',x:339.4,z:-1414,icon:'gate',desc:'走过府前路就是市府广场。向南沿广场南路走，能回到北京桥。'},
   station: {name:'化州站', ...forecourt, icon:'train', desc:'站前路南面是河茂线上的化州站。屋顶有站名和菱形架。看火车可按 E，也可以搜「化州站老站牌」。'},
@@ -57,7 +58,8 @@ export const bearings:Record<Place,number>={
   pier:-1.54,tower:-.39,park:0,market:-.38,
 }
 export const groundHeight=(p:Point)=>{
-  if(p.x< -483&&p.x> -673&&p.z>26&&p.z<219)return hill(p.x,p.z)
+  if(nearArena(p))return arenaGround(p)
+  if(p.x< -483&&p.x> -673&&p.z>26&&p.z<219)return parkGround(p.x,p.z)
   if(p.x>1510&&p.x<1713&&p.z< -108&&p.z> -238)return stationHeight(p.x,p.z)
   if(distance(p,orchard)<30)return -.028
   if(distance(p,drum)<13.6)return .027
@@ -78,6 +80,7 @@ export const approach=(k:Place,meters=1.96):Point=>{
 }
 const parkNames=['宝山公园','东山公园','文光公园','化橘红体验园']
 export function streetName(p:Point){
+  if(distance(p,arena)<58||Math.abs(p.x-arena.x)<32&&p.z>=southStair.start&&p.z< -1398)return '康景体育馆'
   if(platformHeight(p.x,p.z)>.001)return '化州站站台'
   if(Math.hypot(p.x-1596,p.z+200)<36)return '化州站'
   if(Math.abs(p.x-civicSquare.x)<83&&p.z< -1398&&p.z> -1526)return '市府广场'

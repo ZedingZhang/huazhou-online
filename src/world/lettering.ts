@@ -6,7 +6,7 @@ import type { TownBuilder } from './builder.ts'
 /** Raised lettering on the actual elevation rather than a floating HUD label. */
 export function inscription(w:TownBuilder,label:string,x:number,y:number,z:number,width:number,height:number,
                             fill:string,yaw=0,vertical=false,face='Microsoft YaHei'){
-  const n=vertical?192:1024,m=vertical?1024:Math.round(Math.max(128,1024*height/width))
+  const n=vertical?192:label.length===1?256:1024,m=vertical?1024:Math.round(Math.max(128,n*height/width))
   const texture=canvasTexture(n,m,c=>{
     const chars=Array.from(label)
     const size=vertical?Math.min(m/chars.length,n*.91):Math.min(n/chars.length,m*.92)

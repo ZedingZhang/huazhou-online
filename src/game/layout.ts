@@ -5,10 +5,12 @@ import { marketWalk, pitches, sellerSites } from './marketplaces.ts'
 import { parterres } from './civicGarden.ts'
 import { furnish } from './furnishings.ts'
 import { academyPools, civicSquare, drum, drumIsland, jetty, market, onStreet, orchard, pagoda, pavilion, street, temple, trees } from './town.ts'
-import { hill, monument, station, pavilions, eastSquare, platform, platformBoards, platformWall, stationTrees, stationTreesZ, stationParking } from './sites.ts'
+import { hill, hillTop, monument, terrace, stairZ, stairStart, stairEnd, stairSlope, station, pavilions, eastSquare, platform, platformBoards, platformWall, stationTrees, stationTreesZ, stationParking } from './sites.ts'
+import { memorialWall, shadeTrees, stairLights, stoneRails } from './baoshan.ts'
 import { borders } from './riverside.ts'
 import { arms } from './jucheng.ts'
 import { profiles } from './bridges.ts'
+import { arena, arenaPlot, canopyPlot, concourse, deckEdge, dividers, squareBeds, squareLights, southStair, stairDepth } from './kangjing.ts'
 import { local, rectangle } from '../geo/city.ts'
 import type { Point } from './math.ts'
 import { inner, outer, outline, soffit, tunnels, depth } from './underpass.ts'
@@ -111,7 +113,7 @@ export function layout(){
   }
   // Exclude the railway bridge from routing even on its dry approaches.
   // Bridge rails also keep the player inside the carriageway at abutments.
-  for(const {centre,angle,width,length,span,median,name,height} of profiles){
+  for(const {centre,angle,width,length,span,median,name,height,arches} of profiles){
     if(name==='河茂铁路桥'){
       prop(centre.x,centre.z,width,length*.66,4.9,angle)
       continue
@@ -121,7 +123,32 @@ export function layout(){
       const rim=local(centre,angle,s*(width/2-(steel?.664:.16)),0)
       prop(rim.x,rim.z,steel?1.29:.235,span,steel?3.6:1.18,angle)
     }
-    if(median){
+    if(arches){
+      // Each side walk is outside the arch. Keep the centre and outer
+      // kerbs solid even in the gaps between the vertical hangers.
+      for(const x of arches.ribs){
+        const w=x?arches.kerb:median
+        const step=arches.half/5
+        for(let i=-20;i<20;i++){
+          const z=(i+.5)*step
+          rotated(centre,angle,x,z,w,step+.01,height(z)+.78,'prop')
+        }
+        // Cameras can look between the uprights. Use short overhead
+        // pieces along the curved rib instead of filling the whole bay.
+        for(const {mid,arch,posts} of arches.bays){
+          for(const {z,top} of posts)rotated(centre,angle,x,z,.5,.46,top,'prop')
+          for(let i=-10;i<10;i++){
+            const z=mid+(i+.5)*step/2,p=local(centre,angle,x,z)
+            const a=arch(z-step/4),b=arch(z+step/4)
+            overhang(p.x,p.z,.7,step/2,Math.min(a,b)-.4,Math.max(a,b)+.4,angle)
+          }
+        }
+      }
+      for(const {posts} of arches.bays)for(const {z,top,tie} of posts)if(tie){
+        const p=local(centre,angle,0,z)
+        overhang(p.x,p.z,arches.outer*2,.46,top-.36,top+.25,angle)
+      }
+    }else if(median){
       // Separate short sections keep camera occlusion near the rising deck.
       const n=Math.ceil(span/16),step=span/n
       for(let i=0;i<n;i++){
@@ -216,7 +243,23 @@ export function layout(){
   overhang(awning.x,awning.z,24.98,3.243,2.579,3.018,market.a)
   for(const i of [-1,1])rotated(market,market.a,i*11,3,2.6,6,3.05)
   // Keep the square and hillside navigable, including underneath the pavilion roofs.
-  prop(monument.x,monument.z,5.6,5.6,30)
+  prop(monument.x,monument.z,terrace.plinth,terrace.plinth,hillTop+14)
+  prop(memorialWall.x,memorialWall.z,.64,memorialWall.length,hillTop+2.47)
+  for(const r of stoneRails)prop(r.x,r.z,r.length+.24,.32,hillTop+terrace.rise+1.16,r.a)
+  for(const {x,z} of shadeTrees)wall(x,z,.546,.546,hill(x,z)+4.82,'plant')
+  for(const {x,z} of stairLights)prop(x,z,.144,.144,hill(x,z)+4.78)
+  polygon(arenaPlot,31)
+  polygon(canopyPlot,30.6,'ceiling',15.11)
+  for(let i=1;i<deckEdge.length;i++){
+    const a=deckEdge[i-1],b=deckEdge[i]
+    prop((a.x+b.x)*.5,(a.z+b.z)*.5,.25,Math.hypot(a.x-b.x,a.z-b.z)+.09,concourse+1.116,Math.atan2(b.x-a.x,b.z-a.z))
+  }
+  for(const x of dividers)for(let j=0;j<4;j++){
+    prop(arena.x+x,southStair.start-(j+.5)*stairDepth/4,.92,stairDepth/4+.01,concourse*(j+1)/4+1.1)
+  }
+  for(const {x,z} of squareLights)prop(x,z,.92,.92,26.2)
+  for(const {x,z,length} of squareBeds)prop(x,z,.96,length,.84)
+  for(const s of [-1,1])prop(arena.x+s*42,arena.z,1.56,4.48,17.3)
   for(const g of pavilions){
     const y=hill(g.x,g.z)
     overhang(g.x,g.z,8.5,8.5,y+3.3,y+5.1)
@@ -227,8 +270,8 @@ export function layout(){
     rotated(station,station.a,10.53*side,14.04,.1,2.54,1.58,'prop')
     rotated(station,station.a,18.67*side,14.15,2.04,.68,1.1,'prop')
     rotated(station,station.a,14*side,-12.26,2.63,.864,.89,'plant')
-    prop(-521,183.53+side*3.89,63,.27,19)
-    prop(-489,183.53+side*5.6,1.03,1.03,5)
+    for(let x=stairEnd;x<stairStart;x+=5)prop(x+2.5,stairZ+side*3.89,5,.297,stairSlope(x)+1.17)
+    prop(-489,stairZ+side*5.6,1.03,1.03,5)
     prop(eastSquare.x-8.72,eastSquare.z+side*5.25,3.13,2,2.4)
   }
   const canopy=local(station,station.a,0,12.84)

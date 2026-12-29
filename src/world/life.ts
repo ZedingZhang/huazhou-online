@@ -3,6 +3,9 @@ import { type Point, angleDiff, clamp, distance, randomGenerator } from '../game
 import { streets, segments, local, extent } from '../geo/city.ts'
 import { cats, groundHeight, isClear, pavilion, places, type Place } from '../game/town.ts'
 import { byWater } from '../game/riverside.ts'
+import { profiles } from '../game/bridges.ts'
+import { arenaPromenade, arenaWalks } from '../game/kangjing.ts'
+import { flightAt, stairEnd, stairStart, stairZ } from '../game/sites.ts'
 import { marketWalk, sellerSites } from '../game/marketplaces.ts'
 import { shopPeople } from '../game/layout.ts'
 import { model } from './assets.ts'
@@ -34,7 +37,7 @@ function track(id:number,rank:number,r:number,one:number,line:number[]){
   if(len>25)tracks.push({route,len,r,rank,one:!!one,id,box:extent(line)})
 }
 for(const [id,name,rank,r,one,,line] of streets){
-  if(rank===0||rank===1&&(!name||r<2.4)||rank===5||id===1396734522)continue
+  if(rank===0||rank===1&&(!name||r<2.4)||rank===5||id===1396734522||name==='北京桥')continue
   track(id,rank,r,one,line)
 }
 // Pedestrian promenades through civic spaces and beside the water.
@@ -45,9 +48,19 @@ for(const [id,path] of [
   [3,[-159,-619,-78,-619]],
   [4,[1192,1371,1209,1371,1224,1364,1229,1344,1287,1341]],
 ] as const)track(-id-1,4,3,0,[...path])
-byWater.forEach((path,i)=>track(-7-i,4,1.73,0,path))
 const walkEnd=local(marketWalk,marketWalk.a,0,74)
 track(-6,4,1.69,0,[pavilion.x,pavilion.z,walkEnd.x,walkEnd.z])
+let walkway=-7
+for(const path of [...byWater,...arenaWalks])track(walkway--,4,1.73,0,path)
+track(walkway--,4,1.43,0,arenaPromenade)
+track(walkway--,4,2.48,0,[stairStart+6,stairZ,stairEnd-5,stairZ])
+// On Beijing Bridge the one-way street centrelines stop short of the outer
+// kerbs. Use the actual strip between each arch and the river parapet.
+for(const b of profiles)if(b.arches)for(const s of [-1,1]){
+  const x=s*b.arches.walk,d=b.span/2+3
+  const a=local(b.centre,b.angle,x,-d),c=local(b.centre,b.angle,x,d)
+  track(walkway--,4,.95,0,[a.x,a.z,c.x,c.z])
+}
 function sample(t:Track,d:number,side:number,forward:number):Sample {
   const s=t.route.find(p=>p.start+p.len>=d)??t.route[t.route.length-1]
   const at=clamp(d-s.start,0,s.len),a=s.a
@@ -203,12 +216,15 @@ export class Life {
       if(w.track||q<1&&i>=8)continue
       for(let j=0;j<18;j++){
         const {track,at}=market&&i<6&&j<9?market:next(i+j)
-        const side=(track.one||rnd()<.5?-1:1)*(track.rank===4?rnd(.27,track.r-.66):track.rank===1?track.r-rnd(.394,.89):track.r+(rnd()<.55?.262:1.88))
+        const narrow=track.rank===4&&track.r<1
+        const sign=track.one||rnd()<.5?-1:1
+        const offset=track.rank===4?rnd(.27,track.r-.66):track.rank===1?track.r-rnd(.394,.89):track.r+(rnd()<.55?.262:1.88)
         const f=rnd()>.5?1:-1
+        const side=narrow?-f*.29:sign*offset
         const start=at+(initial&&i<4?rnd(-29,23):rnd(-69,69))
         if(start<2||start>track.len-2)continue
         const s=sample(track,start,side,f),d=distance(p,s.pos)
-        if(d>81||d<(initial?6.8:42)||!isClear(s.pos,.46)||this.traffic.occupies(s.pos,.546))continue
+        if(d>81||d<(initial?6.8:42)||!isClear(s.pos,narrow?.38:.46)||this.traffic.occupies(s.pos,.546))continue
         if(this.walkers.some(u=>u.track&&distance(s.pos,u.person.root.position)<3.61))continue
         w.track=track;w.at=start;w.side=side;w.forward=f;w.turn=t
         w.body.reaction=undefined;w.returning=false
@@ -322,7 +338,7 @@ export class Life {
       const heading=s.heading+Math.asin(clamp(offset/(dt*w.v),-.87,.87))*w.forward
       a.root.rotation.y+=angleDiff(a.root.rotation.y,heading)*clamp(dt*5.41)
       body.heading=a.root.rotation.y
-      a.animate(t,dt,{speed:blocked?0:w.v,umbrella:true})
+      a.animate(t,dt,{speed:blocked?0:w.v,umbrella:true,plant:d<24&&!!flightAt(a.root.position)})
     }
     for(const guest of this.guests){
       const {person,body,home,bearing}=guest
@@ -335,7 +351,7 @@ export class Life {
     this.traffic.update(p,t,dt,night,view,eye,q,riding,this.pedestrians)
     for(const person of this.upright)person.clearTraffic(this.traffic.streetUsers,this.traffic.playerBody)
     this.headlights.update(eye,this.traffic.fleet,this.walkers,hero,night,
-      q===1&&view!=='tower'&&view!=='aerial'&&view!=='boat')
+      q===1&&view!=='tower'&&view!=='aerial'&&view!=='boat'&&view!=='cruise')
     this.train.update(p,dt,night,this.traffic.playerBody)
     for(const coach of this.train.bodies){
       this.traffic.streetUsers.push(coach)

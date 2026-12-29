@@ -6,6 +6,8 @@ import { arms, avenueAxis, bridgeHead, signalPhase } from '../src/game/jucheng.t
 import { advance, startsAround, startDrive, pose, safeSpeed, signalColor } from '../src/game/traffic.ts'
 import { groundHeight, streetName, drum, home, isClear } from '../src/game/town.ts'
 import { profiles, bridgeHeight } from '../src/game/bridges.ts'
+import { cameraClearance, roomFor, sheltered } from '../src/game/physics.ts'
+import { laneLayout } from '../src/game/lanes.ts'
 import { alongRail, railLocation, stopAt, RailTrip } from '../src/game/rail.ts'
 import { platformView, platform } from '../src/game/sites.ts'
 import { along, readLocation, coords, ponds, islands, local, bounds, segments, streets } from '../src/geo/city.ts'
@@ -50,6 +52,45 @@ test('the divided east approach joins Jucheng Road without a false raised median
   assert.ok(isClear(bridgeHead,.84))
   along(avenueAxis,1,0,(x,z)=>assert.ok(isClear({x,z},.69)))
   assert.ok(arms.every(arm=>!isClear(arm.mast,.16)))
+})
+
+test('Beijing Bridge separates both walks, clears six traffic lanes and supports each arch at a pier',()=>{
+  const b=profiles.find(b=>b.name==='北京桥'),a=b.arches
+  assert.equal(a.bays.length,3)
+  for(const [i,{mid,posts}] of a.bays.entries()){
+    assert.ok(Math.abs(mid-a.half-b.piers[i])<1e-6&&Math.abs(mid+a.half-b.piers[i+1])<1e-6)
+    for(const z of [mid,mid+a.half/10]){
+      const eye=local(b.centre,b.angle,a.walk,z),view=local(b.centre,b.angle,a.walk-4,z)
+      const clear=cameraClearance(eye,b.height(z)+1.61,view.x-eye.x,0,view.z-eye.z)
+      assert.ok(z===mid?clear<.4:clear===1)
+    }
+    for(const {z,top,base,tie} of posts){
+      for(const x of a.ribs)assert.ok(!isClear(local(b.centre,b.angle,x,z),.3))
+      if(tie){
+        assert.ok(top-base>6)
+        assert.ok(sheltered(local(b.centre,b.angle,7,z),base+4.5))
+      }
+    }
+  }
+  for(const s of [-1,1])for(let z=-b.span/2-3;z<=b.span/2+3;z+=.25){
+    assert.ok(isClear(local(b.centre,b.angle,s*a.walk,z),.58),'footway '+s+' at '+z)
+    for(const d of [-.29,.29])assert.ok(isClear(local(b.centre,b.angle,s*a.walk+d,z),.38))
+  }
+  const roads=streets.filter(r=>r[1]===b.name)
+  assert.equal(roads.length,2)
+  for(const road of roads){
+    const {radius,centres}=laneLayout(road)
+    assert.equal(centres.length,3)
+    along(road[6],1,41,(x,z,heading,at)=>{
+      if(at>b.length-41)return
+      for(const offset of centres){
+        const center=local({x,z},heading,-offset,0)
+        assert.ok(roomFor({center,heading,width:2.55,long:11.8,height:4.3}),JSON.stringify(center))
+      }
+      const center=local({x,z},heading,1.1-radius,0)
+      assert.ok(roomFor({center,heading,width:.86,long:2.2}),JSON.stringify(center))
+    })
+  }
 })
 
 test('four bridgehead approaches obey opposing lights, the waiting box and advance braking',()=>{

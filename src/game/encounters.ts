@@ -64,7 +64,7 @@ export function conversation(s:Progress,near:Nearby):Speech {
     case 'home':
       return say('放下背包，给自己一点空闲。睡到明早会恢复体力，果园也会重新挂果。',['睡到明早 08:30','sleep'],['歇到傍晚','evening'],['换衣服','wardrobe'])
     case 'show':
-      return say('鉴江和罗江在这里相汇。天黑以后，江心的水柱会随着灯光起落。游戏中的水秀从晚上七点持续到十点。',['观看夜间水秀','water-show'],['现在拍照','photo'])
+      return say('鉴江和罗江在这里相汇。游戏里每晚七点到十点有水秀。想近看北京桥的水幕？随时可以乘画舫夜游，回来还是现在的时间。',['观看夜间水秀','water-show'],['乘画舫夜游','cruise'],['现在拍照','photo'])
     case 'hotel':
       return say('两江相交的尖沙咀就在这儿。站在广场上，往上能看到星河酒店楼顶的圆拱。',['拍张江畔照','photo'],['去东堤看水秀','to-show'])
     case 'square':

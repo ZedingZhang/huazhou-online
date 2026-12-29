@@ -42,6 +42,10 @@ export function materials(){
   roadFinish(glass,true)
   const glazing=new T.MeshStandardMaterial({map:texture('civic'),roughness:.254,metalness:.27,vertexColors:true,side:T.DoubleSide})
   roadFinish(glazing,true)
+  // The arena curtain wall is one hall, without the office room lights.
+  const curtainWall=glazing.clone()
+  curtainWall.metalness=.119
+  roadFinish(curtainWall,true)
   const steel=new T.MeshStandardMaterial({vertexColors:true,metalness:.46,roughness:.29})
   roadFinish(steel,false)
   townLight(steel,'interior')
@@ -50,10 +54,10 @@ export function materials(){
     base:solid,detail:solid,stone,aged,bulbs,riverWall:revetment(),
     block:townLight(new T.MeshLambertMaterial({map:texture('flats'),vertexColors:true}),'block'),
     cuisine:flat('cuisine'),
-    leaves:gardenLeaves(),
+    leaves:townLight(gardenLeaves()),
     flowers:new T.MeshLambertMaterial({map:texture('flowers'),vertexColors:true,alphaTest:.41,side:T.DoubleSide}),
     trim:new T.MeshLambertMaterial({vertexColors:true,emissive:0xffbd75,emissiveIntensity:0}),
-    glazing:townLight(glazing,'glass'),
+    glazing:townLight(glazing,'glass'),curtainWall:townLight(curtainWall),
     tiles:townLight(new T.MeshLambertMaterial({map:roofTiles(),vertexColors:true}),'historic'),
     historic:townLight(new T.MeshLambertMaterial({vertexColors:true}),'historic'),
     pond:solid,signs,plates,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),

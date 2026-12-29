@@ -1,4 +1,5 @@
-#overlay.boat{--bottom:max(env(safe-area-inset-bottom),var(--pad));display:block;background:none;backdrop-filter:none;pointer-events:none;color:white}
+#overlay.boat,#overlay.cruise{--bottom:max(env(safe-area-inset-bottom),var(--pad));display:block;background:none;backdrop-filter:none;pointer-events:none;color:white}
+.cruise .photo-top>div span{white-space:nowrap;color:#ffda91}
 .boat #speed{font-variant-numeric:tabular-nums;color:var(--gold,#ffda91)}
 #channel{position:absolute;bottom:var(--bottom);left:var(--pad);width:185px;height:133px;border:2px solid #ffffff8a;border-radius:8px;background:#153842}
 #boat-buttons{position:absolute;bottom:var(--bottom);right:var(--pad);display:flex;gap:8px}
@@ -26,6 +27,7 @@
   .boat .photo-top>div{gap:6px;font-size:13px}
 }
 @media(max-width:430px){
+  .cruise .photo-top>div span{display:none}
   .boat .photo-top>div>svg{display:none}
   #boat-buttons{bottom:calc(var(--bottom) + 24px)}
   .boat #speed{font-size:11px}

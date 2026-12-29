@@ -1,6 +1,7 @@
 import { AreaIndex, blockedWater, bounds, buildings, extent, inside, rectangle, type Line } from '../geo/city.ts'
 import { surface, type Contact, type Footprint } from './contact.ts'
-import { hill } from './sites.ts'
+import { parkGround } from './sites.ts'
+import { arenaGround, concourse, inArena, nearArena } from './kangjing.ts'
 import { clamp, level, type Point } from './math.ts'
 
 export type Obstacle=ReturnType<typeof extent>&{
@@ -23,8 +24,11 @@ export const overhang=(x:number,z:number,w:number,d:number,low:number,high:numbe
 export function resetTown(){
   obstacles.length=0;index.clear()
   for(const p of blockedWater)polygon(p,1,'water')
-  for(const {p,height,x,z,x1,z1,x2,z2} of buildings)
+  for(const b of buildings){
+    if(inArena(b))continue
+    const {p,height,x,z,x1,z1,x2,z2}=b
     register({p,h:height,kind:'wall',base:0,x,z,x1,z1,x2,z2})
+  }
 }
 
 // Closest edge in the local bin. Signed interior checks handle river bends,
@@ -172,7 +176,11 @@ export function cameraClearance(p:Point,y:number,dx:number,dy:number,dz:number){
   for(let j=1;j<=n;j++){
     const t=j/n,cy=y+t*dy
     probe.x=p.x+dx*t;probe.z=p.z+dz*t
-    if(probe.x< -489&&probe.z>28&&probe.z<216&&cy<hill(probe.x,probe.z)+.32)return (j-1)/n
+    if(probe.x< -489&&probe.z>28&&probe.z<216&&cy<parkGround(probe.x,probe.z)+.32)return (j-1)/n
+    if(cy<concourse+.32&&nearArena(probe)){
+      const floor=arenaGround(probe)
+      if(floor>0&&cy<floor+.32)return (j-1)/n
+    }
     if(Math.abs(bx-probe.x)>1.4||Math.abs(bz-probe.z)>1.4){
       bin=index.at(probe.x,probe.z);bx=probe.x;bz=probe.z
     }

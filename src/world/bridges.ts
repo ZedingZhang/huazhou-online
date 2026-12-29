@@ -1,48 +1,85 @@
 import * as T from 'three'
 import { profiles } from '../game/bridges.ts'
+import { riverLevel, type Launch } from '../game/boating.ts'
 import { randomGenerator } from '../game/math.ts'
 import { TownBuilder, type World } from './builder.ts'
+import { Batch, type XYZ } from './geometry.ts'
 import { hedge } from './subtropical.ts'
 import { afterDark } from './lighting.ts'
+import { seconds } from './air.ts'
 
-export const bridgeTime={value:0}
+const vessels={value:new T.Vector4(1e4,1e4,1e4,1e4)}
+export function bridgeTraffic(boat:Launch){
+  const p=boat.position,c=boat.cruise
+  vessels.value.set(p.x,p.z,c.active?c.position.x:1e4,c.active?c.position.z:1e4)
+}
 type Bridge=typeof profiles[number]
 
-// The lit curtain follows the underside of the girder rather than floating
-// parallel to the horizon. Fade the stream into mist at the water line.
+// One folded strip per side. Above the water the jets stretch as they fall.
+// Below the fold, their colours spread into the spray and broken highlights.
 function curtain(world:World,b:Bridge,side:number) {
   const {span,angle,centre,width,height}=b
-  const g=new T.PlaneGeometry(span-4,1,72,1)
+  const length=span-4
+  const g=new T.PlaneGeometry(length,1,72,2)
   const {position:p,uv}=g.attributes
   for(let i=0;i<p.count;i++){
-    const z=p.getX(i),top=uv.getY(i)>.5
-    p.setXYZ(i,side*(width*.5+(top?.06:.68)),top?height(z)-.891:-2.635,z)
+    const z=p.getX(i),v=uv.getY(i)
+    const off=v===1?.12:v===0?47:.76
+    p.setXYZ(i,side*(width*.5+off),v===1?height(z)-.694:riverLevel+.014,z)
   }
   const material=new T.ShaderMaterial({
-    transparent:true,side:T.DoubleSide,depthWrite:false,
-    uniforms:{clock:bridgeTime,night:afterDark,len:{value:span}},
-    vertexShader:`varying vec2 vUv;
-      void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader:`uniform float clock,night,len;
-      varying vec2 vUv;
-      float hash(float x){return fract(sin(mod(x,317.0)*26.744)*2689.124);}
+    transparent:true,side:T.DoubleSide,depthWrite:false,forceSinglePass:true,
+    uniforms:{clock:seconds,night:afterDark,len:{value:length},vessels,rail:{value:side*(width*.5+.76)}},
+    vertexShader:`varying vec2 vUv,nozzle; varying float range;
+      uniform float rail;
       void main(){
-        if(night<0.08)discard;
-        float m=vUv.x*len,h=vUv.y;
-        float x=m*9.4+.091*sin(32.*h+clock*3.3);
-        float f=hash(floor(x));
-        float pulse=sin(13.6*h+3.5*clock+f*3.1);
-        float spray=smoothstep(.76,1.,1.-h);
-        float hue=.5+.5*sin(.106*m-.455*clock);
-        vec3 c=mix(vec3(.098,.59,.88),vec3(.78,.28,.45),hue);
-        c=mix(c,vec3(.8,.92,1.),spray*.37+.16*h);
-        float strength=(.38+.49*f+.13*pulse)*(.46+.45*h+spray);
-        gl_FragColor=vec4(c*1.45,night*strength*min(1.,m*.29)*min(1.,(len-m)*.29));
+        vUv=uv;
+        nozzle=(modelMatrix*vec4(rail,0.,position.z,1.)).xz;
+        vec4 view=modelViewMatrix*vec4(position,1.);
+        range=length(view.xyz);
+        gl_Position=projectionMatrix*view;
+      }`,
+    fragmentShader:`uniform float clock,night,len;
+      uniform vec4 vessels;
+      varying vec2 vUv,nozzle; varying float range;
+      float hash(float x){x=fract(x*.1031);x*=x+33.33;return fract(x*(x+x));}
+      void main(){
+        if(night<.02)discard;
+        float m=vUv.x*len,h=vUv.y*2.-1.;
+        float fade=smoothstep(.02,.96,night)*(1.-smoothstep(330.,590.,range));
+        fade*=smoothstep(0.,3.,min(m,len-m));
+        fade*=smoothstep(4.,8.,distance(nozzle,vessels.xy))*smoothstep(10.,16.,distance(nozzle,vessels.zw));
+        vec3 hue=.5+.5*cos(.047*m-.31*clock+vec3(.3,2.3,4.5));
+        vec3 c=hue*hue*hue+vec3(.004,.011,.015);
+        // Blend unresolved individual streams to their average intensity.
+        float blur=smoothstep(.235,.984,fwidth(m*5.85));
+        float power;
+        if(h>0.){
+          float fall=sqrt(1.015-h);
+          float u=m*5.85+.13*fall*sin(3.6*clock-19.*fall+m);
+          float f=hash(floor(u));
+          float stream=1.-smoothstep(.105,.427,abs(fract(u)-.5));
+          float pulse=.61+.39*sin(37.*fall-clock*36.4+f*7.);
+          float sheet=mix(stream*(.28+.65*f+.26*pulse),.2+.125*f,max(blur,smoothstep(61.,179.,range)));
+          float spray=exp(-14.*h)*(1.+.22*pulse);
+          float source=smoothstep(.874,1.,h);
+          power=sheet*(.155+.266*h)+spray*.735+source;
+          c+=vec3(.15,.19,.24)*(sheet*.21+spray+source*1.6);
+        }else{
+          float d=-h*46.24;
+          float ripple=sin(d*12.+m*.7-clock*4.)*sin(m*4.-d*4.6+clock*1.7);
+          float sparkle=hash(floor(m*3.7+ripple)+floor(d*11.+ripple)*67.1);
+          float fleck=smoothstep(.16,.82,sparkle+.38*ripple);
+          power=.766*exp(-d*1.67)+(.158+.69*fleck)*exp(-d*.062)*(1.+.36*ripple);
+          power*=1.-smoothstep(31.,46.,d);
+        }
+        gl_FragColor=vec4(c*1.46,fade*clamp(power,0.,1.));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })
   const m=new T.Mesh(g,material)
+  m.userData.noCast=true
   m.position.set(centre.x,0,centre.z)
   m.rotation.y=angle
   world.add(m,centre.x,centre.z,501)
@@ -88,6 +125,99 @@ function arches(w:TownBuilder,b:Bridge,s:number){
       q.rod([c.x,c.y,z],[a.x,a.y,z],.047,0x778089,6)
     }
   }
+}
+
+// The three pale-yellow ribs share a thin transverse beam at each of the
+// higher hangers. On the banks the outer rib separates walkers from traffic.
+function beijing(w:TownBuilder,b:Bridge,n:number){
+  const a=b.arches!,q=w.base,d=w.detail,lights=new Batch()
+  lights.transform=q.transform
+  const ochre=0xe5d193,sun=0xf1e5af,shadow=0xb8a26b,edge=0xffa955
+  const tones=[0x1fb46c,0x4966ef,0x7452dc,0xea3531]
+  for(const x of a.ribs){
+    const width=x?a.kerb:b.median
+    const step=b.span/n
+    for(let i=0;i<n;i++){
+      const z=(i+.5)*step-b.span/2,y=b.height(z)
+      const rise=b.height(z+step/2)-b.height(z-step/2)
+      const tilt=-Math.atan2(rise,step),length=Math.hypot(step,rise)
+      q.box(x,y+.316,z,width,.68,length+.024,0xb8ad91,0,tilt)
+      q.box(x,y+.707,z,width+.033,.116,length+.029,0xe4d09a,0,tilt)
+      for(const s of [-1,1]){
+        d.box(x+s*width/2,y+.163,z,.038,.263,length+.012,0x9e9175,0,tilt)
+        if(i%2===0)d.box(x+s*(width/2+.024),y+.486,z,.041,.096,.274,0xf9bb4c,0,tilt)
+      }
+    }
+    for(const z of a.feet){
+      const h=b.height(z)
+      q.box(x,h+.773,z,width+.06,.734,1.857,ochre)
+      d.box(x,h+1.139,z,width+.089,.084,1.942,shadow)
+    }
+    for(const {mid,arch,posts} of a.bays){
+      // Adjacent sections share their end coordinates. Recess the web
+      // between wider flanges to keep the arch legible against a bright sky.
+      const sections=40
+      for(let i=0;i<sections;i++){
+        const start=mid+a.half*(i*2/sections-1),end=start+2*a.half/sections
+        const y=arch(start),h=arch(end)
+        const section=(offset:number,dy:number):[XYZ,XYZ]=>[[x+offset,y+dy,start],[x+offset,h+dy,end]]
+        const [l0,l1]=section(-.346,.4),[r0,r1]=section(.346,.4)
+        const [u0,u1]=section(-.346,-.4),[v0,v1]=section(.346,-.4)
+        q.face(l0,l1,r1,sun,r0)
+        q.face(u0,v0,v1,shadow,u1)
+        q.face(u0,u1,l1,ochre,l0)
+        q.face(v0,r0,r1,ochre,v1)
+        for(const side of [-1,1]){
+          const [p,t]=section(side*.373,.286)
+          const [f,g]=section(side*.373,.049)
+          const [k,m]=section(side*.364,-.228)
+          const [j,l]=section(side*.364,-.343)
+          if(side>0){
+            lights.face(f,p,t,edge,g)
+            d.face(j,k,m,shadow,l)
+          }else{
+            lights.face(f,g,t,edge,p)
+            d.face(j,l,m,shadow,k)
+          }
+        }
+      }
+      for(const [i,{z,top,base,tie}] of posts.entries()){
+        const h=top-base-.78,c=base+.74+h/2
+        q.box(x,c,z,.468,h,.43,ochre)
+        q.box(x,base+.925,z,.608,.35,.64,sun)
+        for(const side of [-1,1]){
+          const u=x+side*.245
+          d.box(u,c,z,.036,h-.296,.218,shadow)
+          lights.box(u+side*.023,c,z,.052,h-.371,.128,tones[(i+2)%4])
+        }
+        if(!tie||x)continue
+        q.box(0,top-.045,z,a.outer*2,.538,.445,sun)
+        for(const side of [-1,1]){
+          if(i%3===1){
+            const u=side*a.outer/2
+            q.box(u,top-.351,z,1.52,.158,.39,0x554e40)
+            lights.box(u,top-.441,z,1.38,.049,.304,0xffe2a1)
+            w.lamp(u,top-.504,z,14.1,.86,1.86)
+          }
+          // Small haunches below the joint, visible from the carriageway.
+          for(const u of [side*.61,side*(a.outer-.61)])
+            q.box(u,top-.361,z,1.02,.314,.414,ochre,0,0,Math.sign(u)*(Math.abs(u)<1?.27:-.27))
+        }
+      }
+    }
+  }
+  // Unlit LED channels read as metal in daylight, including on the approach.
+  const strips=new T.MeshBasicMaterial({vertexColors:true})
+  strips.onBeforeCompile=shader=>{
+    shader.uniforms.night=afterDark
+    shader.fragmentShader='uniform float night;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      diffuseColor.rgb=mix(vec3(.241,.235,.173),2.83*diffuseColor.rgb,night);
+    `)
+  }
+  const glow=lights.mesh(strips,false,false)
+  glow.userData.noCast=true
+  w.world.add(glow,b.centre.x,b.centre.z,650)
 }
 
 // The 404 bus crosses between the planted centre strip and a pale parapet.
@@ -178,7 +308,8 @@ export function buildBridges(world:World){
     const w=new TownBuilder(world),q=w.base
     w.local(centre.x,0,centre.z,angle,()=>{
       const n=rail?1:Math.ceil(span/3.69),step=span/n
-      if(b.median)medianGarden(w,b,n)
+      if(b.arches)beijing(w,b,n)
+      else if(b.median)medianGarden(w,b,n)
       for(let i=0;i<n;i++){
         const a=i*step-span/2,z=a+step/2
         const y0=height(a),y1=height(a+step)
@@ -198,7 +329,13 @@ export function buildBridges(world:World){
           const side=s*(width/2-.16)
           q.box(side,h-.322,z,.46,.641,l+.057,0xabaea8,0,rx)
           q.box(side,h+.111,z,.39,.237,l+.016,0xb4b4ae,0,rx)
-          if(b.median){
+          if(b.arches){
+            q.box(side,h+1.096,z,.201,.134,l+.025,0xe6d3a6,0,rx)
+            for(let k=0;k<9;k++){
+              const u=a+k*step/9
+              q.box(side,height(u)+.624,u,.137,.873,k?.105:.221,0xdac498)
+            }
+          }else if(b.median){
             q.box(side,h+.627,z,.139,.814,l-.091,0xc5bcb2,0,rx)
             q.box(side,h+1.086,z,.248,.146,l+.027,0xe0d6c4,0,rx)
             for(let k=0;k<3;k++){
@@ -244,7 +381,7 @@ export function buildBridges(world:World){
           w.prop('city-street-lamp',x,z,-s*Math.PI*.5,1,187,height(z))
           w.lamp(x-s*2.75,height(z)+8.998,z,15,.91,3.2)
         }
-        const z=s*span*.479,x=side-s*1.09
+        const z=s*span*.479,x=b.arches?s*b.arches.outer:side-s*1.09
         w.sign(name,x,height(z)+2.823,z,3.39,.934,s>0?0:Math.PI)
         q.cyl(x,height(z)+1.381,z,.058,2.73,0x727978)
       }

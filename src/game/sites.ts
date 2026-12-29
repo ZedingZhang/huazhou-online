@@ -1,5 +1,6 @@
 import { clamp, type Point } from './math.ts'
 import { inside, local, parks, type Line } from '../geo/city.ts'
+import { onSouthStair, southStair } from './kangjing.ts'
 
 export const street={x:-470,z:-241,a:.303}
 export const onStreet=(dx:number,dz:number)=>local(street,street.a,dx,dz)
@@ -25,16 +26,42 @@ export const stairStart=-490, stairEnd=-555, stairZ=183.53
 export const stairCount=117, stairRun=(stairStart-stairEnd)/stairCount
 export const stepHeight=hillTop/stairCount
 export const stepTop=(index:number)=>stepHeight*(index+.74)
+
+// The summit has stairs to the east and on both flanks. The west side
+// faces the inscription wall and has a continuous balustrade.
+export const terrace={radius:4.95,opening:2.06,rise:1.155,steps:7,run:.416,plinth:3.59}
+const reach=terrace.radius+terrace.steps*terrace.run
+const eastStair={axis:'x' as const,sign:1,start:stairStart,run:stairRun,rise:stepHeight,count:stairCount,base:0}
+export const flights=([['x',1],['z',-1],['z',1]] as const).map(([axis,sign])=>({
+  axis,sign,start:monument[axis]+sign*reach,run:terrace.run,count:terrace.steps,
+  rise:terrace.rise/terrace.steps,base:hillTop,angle:axis==='x'?Math.PI/2:sign===1?0:Math.PI,
+}))
+export function flightAt(p:Point){
+  if(onSouthStair(p))return southStair
+  if(p.x<=stairStart&&p.x>stairEnd&&Math.abs(p.z-stairZ)<=3.79)return eastStair
+  const x=p.x-monument.x,z=p.z-monument.z
+  if(x>terrace.radius&&x<=reach&&Math.abs(z)<=terrace.opening)return flights[0]
+  if(Math.abs(z)>terrace.radius&&Math.abs(z)<=reach&&Math.abs(x)<=terrace.opening)return flights[z<0?1:2]
+}
 export function treadAt(p:Point,anticipate=false){
-  if(Math.abs(p.z-stairZ)>3.79||p.x>stairStart||p.x<=stairEnd)return
-  const t=(stairStart-p.x)/stairRun,i=Math.floor(t)
+  const f=flightAt(p)
+  if(!f)return
+  const t=f.sign*(f.start-p[f.axis])/f.run,i=Math.min(f.count-1,Math.max(0,Math.floor(t)))
   // Raise the toe just before it reaches the next riser. The body and
   // camera still use the smooth incline, independent of which foot leads.
-  const lift=anticipate&&i<stairCount-1?stepHeight*ease((t-i-.716)/.284):0
-  return stepTop(i)+.004+lift
+  const lift=anticipate&&i<f.count-1?f.rise*ease((t-i-.716)/.284):0
+  return f.base+f.rise*(i+.74)+.004+lift
 }
 const ease=(k:number)=>{const t=clamp(k);return t*t*(3-2*t)}
 export const stairSlope=(x:number)=>clamp((stairStart-x)/(stairStart-stairEnd))*hillTop
+export function parkGround(x:number,z:number){
+  if(Math.abs(x-monument.x)<=terrace.radius&&Math.abs(z-monument.z)<=terrace.radius)return hillTop+terrace.rise
+  if(x<stairEnd){
+    const f=flightAt({x,z})
+    if(f)return hillTop+terrace.rise*(reach-Math.abs(f.axis==='x'?x-monument.x:z-monument.z))/(reach-terrace.radius)
+  }
+  return hill(x,z)
+}
 // The park is an elevated island. Keep the stone forecourt level above the east
 // stairs and blend back to zero before the sidewalks on all four sides.
 export function hill(x:number,z:number) {

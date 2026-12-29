@@ -1,7 +1,10 @@
 import * as T from 'three'
 import { type Line, segments } from '../geo/city.ts'
-import { hill, hillPaths, eastPaths, eastSquare, monument, pavilions, stairCount, stairRun, stairStart,
+import { hill, hillPaths, eastPaths, eastSquare, stairEnd, pavilions, stairCount, stairRun, stairStart,
          stairZ, hillTop, stairSlope, stepTop } from '../game/sites.ts'
+import { shadeTrees, stairLights } from '../game/baoshan.ts'
+import { memorial } from './memorial.ts'
+import { featherPalm } from './subtropical.ts'
 import { TownBuilder, Surface, type World } from './builder.ts'
 import { roof } from './heritage.ts'
 import { inscription } from './lettering.ts'
@@ -58,11 +61,11 @@ function hillside(world:World){
 export function baoshan(world:World){
   hillside(world)
   const w=new TownBuilder(world),b=w.base,d=w.detail
-  const gray=0x959792,cap=0xc9c8bd
+  const gray=0x969a99,cap=0xd6d3c4
   for(let i=0;i<stairCount;i++){
     const x=stairStart-(i+.5)*stairRun,y=stepTop(i)
-    b.box(x,y-.16,stairZ,stairRun+.022,.32,7.58,gray)
-    w.layer('slabs').plane(x,y+.004,stairZ,stairRun,7.58,0xc4c6c5,0,-Math.PI/2,[i*.11,0,.11,1.85])
+    b.box(x,y-.156,stairZ,stairRun+.022,.32,7.58,gray)
+    for(let j=-2;j<=2;j++)d.box(x,y-.031,stairZ+j*1.516,stairRun-.007,.079,1.505,0xb3b4ad)
     d.box(x+stairRun*.42,y+.014,stairZ,.057,.021,7.51,0xa6a29a)
   }
   for(const side of [-1,1]){
@@ -70,46 +73,44 @@ export function baoshan(world:World){
     const alpha=-Math.atan(hillTop/65),span=Math.hypot(65,hillTop)
     b.box(-522.5,hillTop/2-.063,z,span,.452,.411,gray,0,0,alpha)
     b.box(-522.5,hillTop/2+.979,z,span,.142,.211,cap,0,0,alpha)
-    b.box(-522.5,hillTop/2+.503,z,span,.335,.166,0xaaa99e,0,0,alpha)
+    b.box(-522.5,hillTop/2+.516,z,span,.426,.166,0xc3beb0,0,0,alpha)
+    d.box(-522.5,hillTop/2+.346,z,span,.092,.214,cap,0,0,alpha)
+    d.box(-522.5,hillTop/2+.732,z,span,.065,.203,cap,0,0,alpha)
     for(let i=0;i<=26;i++){
       const x=-490-i*2.5,y=stairSlope(x)
       b.box(x,y+.625,z,.234,1.181,.262,cap)
-      d.box(x,y+1.184,z,.342,.141,.337,gray)
-      d.oval(x,y+1.325,z,.108,.122,.108,cap)
+      d.box(x,y+1.179,z,.271,.058,.277,gray)
+      d.cyl(x,y+1.312,z,.128,.238,cap,12,.919)
+      for(const h of [1.225,1.402])d.cyl(x,y+h,z,.132,.028,cap,12)
+      if(i<26)for(const offset of [.777,1.723])
+        d.box(x-offset,y+offset*hillTop/65+.838,z,.161,.217,.122,cap)
     }
     const sideZ=stairZ+side*5.6
     b.box(-489,1.631,sideZ,1.135,3.28,1.21,0x918e7e)
     b.box(-489,3.313,sideZ,1.313,.233,1.356,cap)
     b.box(-489,.329,sideZ,1.361,.663,1.407,0x726f66)
     inscription(w,'宝山公园',-488.383,1.94,sideZ,.701,2.13,'#80231e',Math.PI/2,true,'KaiTi')
-    for(let i=0;i<6;i++){
-      const x=-492-i*11.6,y=hill(x,sideZ)
-      w.prop('hazel-shrub',x,sideZ,i*.728,.428,72,y-.17,0xc7d39c)
-      if(i%2===1){
-        b.cyl(x,y+1.772,sideZ,.065,3.64,0x4e5352,8)
-        b.oval(x,y+3.661,sideZ,.161,.234,.161,0xd7d2b6)
-        w.lamp(x,y+3.673,sideZ,7.59,.714,1.77)
-      }
-    }
   }
-  // Historic marker at the mapped summit square; architectural details are reconstructed.
-  w.local(monument.x,hillTop,monument.z,Math.PI/2,()=>{
-    w.layer('pavement').plane(-3.18,.027,3.134,24.19,26.28,0xf8f5ed,0,-Math.PI/2,[0,0,5.8,6.48])
-    for(let i=0;i<4;i++)b.box(0,.083+i*.18,0,6.196-i*.669,.19,6.196-i*.669,0xbab7ad)
-    b.box(0,1.5,0,3.87,1.84,3.87,0x817e76)
-    b.box(0,2.551,0,4.224,.277,4.224,cap)
-    b.box(0,2.938,0,3.175,.581,3.175,gray)
-    b.box(0,7.92,0,2.21,9.57,2.21,cap)
-    b.box(0,12.718,0,2.327,.252,2.327,gray)
-    b.box(0,13.04,0,2.12,.407,2.12,cap)
-    b.box(0,13.34,0,1.72,.23,1.72,gray)
-    w.layer('stone').plane(0,7.929,1.122,2.132,9.261,0xf3f1e8,0,0,[0,0,.86,3.24])
-    inscription(w,'革命烈士永垂不朽',0,7.954,1.197,1.166,8.527,'#962820',0,true,'KaiTi')
-    for(const side of [-1,1]){
-      b.box(1.007*side,7.922,1.162,.109,9.346,.089,0xd4d1c6)
-      for(let i=0;i<6;i++)w.prop('hazel-shrub',9.642*side,-5.599+i*2.68,.89*i,.329,129,-.024)
+  for(const {x,z,s} of stairLights){
+    const y=hill(x,z)
+    b.cyl(x,y+2.04,z,.057,4.12,0x707671,10,.82)
+    b.cyl(x,y+.316,z,.088,.645,0x636663)
+    b.rod([x,y+4.073,z],[x,y+4.523,z-s*.282],.047,0x888e87)
+    b.rod([x,y+4.523,z-s*.282],[x,y+4.62,z-s*.723],.046,0x888e87)
+    b.oval(x,y+4.607,z-s*.895,.116,.076,.331,0x646d69)
+    w.layer('bulbs').oval(x,y+4.57,z-s*.919,.095,.053,.262,0xffd697)
+    w.lamp(x,y+4.481,z-s*.922,10.28,.683,1.79)
+  }
+  for(const [i,{x,z,k,palm}] of shadeTrees.entries()){
+    const y=hill(x,z)
+    if(palm)w.local(x,y-.188,z,0,()=>featherPalm(w,0,0,15.92+k,4.39,357+i))
+    else{
+      w.prop('plane-tree',x,z,i*2.39,k,162,y-.123,i%2?0xd0e4bf:0xe6f2db)
+      if(x<stairEnd)b.cyl(x,y+.536,z,.617*k,1.128,0xe2e0d2,10,.83)
     }
-  })
+    if(i%3!==1)w.prop('hazel-shrub',x+.426,z+.264,i*.706,.469,79,y-.265,0xc4e3ac)
+  }
+  memorial(w)
   for(const [i,p] of pavilions.entries()){
     w.local(p.x,hill(p.x,p.z),p.z,.31*i,()=>{
       b.box(0,-.17,0,6.046,.59,6.046,gray)

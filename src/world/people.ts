@@ -225,6 +225,17 @@ export class Person {
       this.seatFoot(side,new T.Vector3(side*.117,.744,.468))
     }
   }
+  sitOnBench(side:number){
+    const hip=this.root.worldToLocal(this.hips.getWorldPosition(new T.Vector3()))
+    this.body.position.y+=.539-hip.y
+    this.body.position.z+=.063-hip.z
+    this.chest.rotateX(.088)
+    this.head.rotateY(side*.776)
+    for(const s of [-1,1] as const){
+      this.seatFoot(s,new T.Vector3(s*.113,.116,.372))
+      this.reach(s,new T.Vector3(s*.124,.674,.254),new T.Vector3(s*.76,-1,-.22))
+    }
+  }
   poseHelm(steer:number){
     this.chest.rotateX(.079)
     this.head.rotateY(-.61*steer)

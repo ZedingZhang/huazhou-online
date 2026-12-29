@@ -43,7 +43,7 @@ export class Player extends Motion {
   private lead=new T.Vector3()
   private talk?:{focus:T.Vector3,eye:T.Vector3}
   readonly aerial=new Aerial()
-  view:'walk'|'aerial'|'tower'|'photo'|'talk'|'fish'|'feast'|'boat'='walk'
+  view:'walk'|'aerial'|'tower'|'photo'|'talk'|'fish'|'feast'|'boat'|'cruise'='walk'
   photoHero=true
   constructor(world:World,state:Progress) {
     super(state)
@@ -71,6 +71,7 @@ export class Player extends Motion {
     this.camera.updateProjectionMatrix()
   }
   rotate(x:number,y:number){
+    if(this.view==='cruise'){this.boat.cruise.look(x,y);return}
     if(this.view==='boat'){this.boat.look(x,y);return}
     if(this.view==='aerial'){this.aerial.turn(x,y);return}
     this.state.yaw+=x
@@ -187,7 +188,7 @@ export class Player extends Motion {
   }
   updateBody(t:number,dt:number){
     const s=this.state,p=s.position,a=this.actor
-    a.root.visible=this.view!=='aerial'&&this.view!=='tower'&&(this.view!=='photo'||this.photoHero)
+    a.root.visible=this.view!=='aerial'&&this.view!=='tower'&&this.view!=='cruise'&&(this.view!=='photo'||this.photoHero)
     const grade=this.ride?this.grade():null
     this.gradeAngle=grade?damp(this.gradeAngle,-Math.atan(grade.slope),24,dt):0
     const floor=grade?.height??groundHeight(p)
@@ -203,7 +204,8 @@ export class Player extends Motion {
       steer:this.rider.steer,braking:this.driveState.braking,land:clamp(this.shake/.067),
       umbrella:foot&&!reaction,plant:plant&&!reaction,reaction,helmet:!!reaction?.ejected})
     this.showVehicle(t,a.root.visible&&foot)
-    this.boat.update(t,this.view==='aerial'?this.aerial.target:p,a,this.view==='boat')
+    const eye=this.view==='aerial'?this.aerial.target:this.view==='cruise'?this.boat.cruise.position:p
+    this.boat.update(t,eye,a,this.view==='boat')
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
   }
   updateCamera(dt:number,instant=false){
@@ -212,13 +214,18 @@ export class Player extends Motion {
     const near=airborne?4:.081
     const pace=this.view==='walk'&&this.mounted?speedRatio(this.transport,this.speed):0
     this.speedFov=damp(this.speedFov,pace**2*(this.driving?6.6:4.4),4,dt)
-    const fov=airborne?(cam.aspect<1?67:55):(cam.aspect<1?65:56)+this.speedFov+(this.view==='tower'?0:this.sightseeing*21)
+    const fov=airborne?(cam.aspect<1?67:55):this.view==='cruise'?(cam.aspect<1?73:59):
+      (cam.aspect<1?65:56)+this.speedFov+(this.view==='tower'?0:this.sightseeing*21)
     if(Math.abs(fov-cam.fov)>.08||cam.near!==near){cam.near=near;cam.fov=fov;cam.updateProjectionMatrix()}
     if(airborne){
       const {x,y,z}=this.aerial.pose()
       cam.position.set(x,y,z)
       cam.lookAt(this.aerial.target.x,3,this.aerial.target.z)
       cam.updateMatrixWorld()
+      return
+    }
+    if(this.view==='cruise'){
+      this.boat.painted.frameCamera(cam,this.boat.cruise,dt)
       return
     }
     if(this.view==='boat'){

@@ -1,5 +1,6 @@
 import { AreaIndex, bounds, fountainLot, islands, local, rectangle, segments, water, type Line } from '../geo/city.ts'
 import { profiles } from './bridges.ts'
+import { Cruise } from './cruise.ts'
 import { angleDiff, clamp, damp, distance, type Point } from './math.ts'
 import { jetty } from './town.ts'
 
@@ -53,10 +54,11 @@ function gap(x:number,z:number,e:Edge){
 }
 
 // Cast small spheres from above the helm towards the chase camera.
-export function cameraReach(p:Point,dx:number,dz:number){
+export function cameraReach(p:Point,dx:number,dz:number,cruise?:Cruise){
   const n=Math.ceil(Math.hypot(dx,dz)/.38)
   for(let i=1;i<=n;i++){
     const x=p.x+i*dx/n,z=p.z+i*dz/n
+    if(cruise?.blocks(x,z,.42))return (i-1)/n
     for(const edge of barriers.at(x,z)){
       if(gap(x,z,edge)<.34)return (i-1)/n
     }
@@ -80,15 +82,17 @@ export function bridgeRoom(p:Point){
 // Four overlapping contact circles enclose the tapered bow, rub rails
 // and motor. Short steps keep a fast turn from tunnelling through a pile.
 const stations=[-2.04,-.67,.72,2.06]
-export function obstruction(p:Point,heading:number){
+export function obstruction(p:Point,heading:number,cruise?:Cruise){
   const dx=Math.sin(heading),dz=Math.cos(heading)
   for(const a of stations){
     const x=p.x+dx*a,z=p.z+dz*a
+    if(cruise?.blocks(x,z,1.26))return '画舫'
     for(const e of barriers.at(x,z))if(gap(x,z,e)<1.26*1.26)return e.label
   }
 }
 
 export class Launch {
+  readonly cruise=new Cruise()
   readonly position={...mooring}
   heading=bow
   rudder=0
@@ -163,15 +167,15 @@ export class Launch {
     this.turn=damp(this.turn,desired,3.12,dt)
     const a=this.heading+this.turn*dt
     const next={x:p.x+this.vx*dt,z:p.z+this.vz*dt}
-    const block=obstruction(next,a)
+    const block=obstruction(next,a,this.cruise)
     if(block){
       this.hit=1.72;this.message=block
-      if(!obstruction(p,a))this.heading=a
+      if(!obstruction(p,a,this.cruise))this.heading=a
       else this.turn=0
       // Resolve glancing blows along either free axis. Reversing away from
       // a blunt impact must always be possible, even in a narrow berth.
-      const xFree=!obstruction({x:next.x,z:p.z},this.heading)
-      const zFree=!obstruction({x:p.x,z:next.z},this.heading)
+      const xFree=!obstruction({x:next.x,z:p.z},this.heading,this.cruise)
+      const zFree=!obstruction({x:p.x,z:next.z},this.heading,this.cruise)
       if(xFree&&(!zFree||Math.abs(this.vx)>Math.abs(this.vz)))next.z=p.z
       else if(zFree)next.x=p.x
       else{next.x=p.x;next.z=p.z}

@@ -43,7 +43,7 @@ export class Soundscape {
   private mixAt=-1
   private bank=0
   private streetVolume=0
-  update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean,boat?:Launch,scrape=0){
+  update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean,boat?:Pick<Launch,'position'|'speed'>,scrape=0){
     if(!this.state.sound||!this.active)return
     if(t>=this.mixAt){
       this.mixAt=t+.311

@@ -2,6 +2,7 @@ import { type Point, randomGenerator } from './math.ts'
 import { type Line, along, banks, extent, inside, local, nearestRoad, parks, pitches, schoolLot, schoolSquare, streets, water } from '../geo/city.ts'
 import { byPath } from './riverside.ts'
 import { onAvenue } from './jucheng.ts'
+import { arena } from './kangjing.ts'
 import { marketWalk } from './marketplaces.ts'
 import { minzhu } from './minzhu.ts'
 import { civicSquare, hotel, promenade, drum, jetty, orchard, pagoda, pavilion, places, street } from './town.ts'
@@ -64,6 +65,7 @@ export function greenery(add:(id:string,x:number,z:number,a:number,k:number,r:nu
     const heading=rnd(0,6.28)
     // Hand-planted courtyard trees flank the axis of the Confucian temple.
     if(school(p)||plaza(p)||onAvenue(p)||byPath(p)||onRailway(p))return
+    if(near(p,arena,49)||Math.abs(p.x-arena.x)<36&&p.z>arena.z&&p.z< -1394)return
     const elevation=hill(p.x,p.z)
     add(type,p.x,p.z,heading,k,shrub?37:54,elevation-.037,tint)
     if(!shrub)wall(p.x,p.z,.4,.4,3.8+elevation,'plant')

@@ -123,8 +123,9 @@ test('only road decks allow crossing the two rivers',()=>{
     assert.ok(water.some(line=>inside(mid.x,mid.z,line)),name)
     for(let i=.22;i<=.77;i+=.02){
       const p=local({x,z},a,0,l*i)
-      assert.equal(isClear(p,.55),name!=='河茂铁路桥'&&name!=='化州大桥',name)
-      if(name==='化州大桥')for(const side of [-1,1]){
+      const divided=name==='化州大桥'||name==='北京桥'
+      assert.equal(isClear(p,.55),name!=='河茂铁路桥'&&!divided,name)
+      if(divided)for(const side of [-1,1]){
         for(const offset of [4,8,12])assert.ok(isClear(local(p,a,side*offset,0),.55),name)
       }
     }

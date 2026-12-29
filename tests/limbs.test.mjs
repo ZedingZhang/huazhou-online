@@ -2,7 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Object3D, Vector3 } from 'three'
 import { solveLimb,Footing } from '../src/world/limbs.ts'
-import { stairCount, stairRun, stairZ, stairStart, stairSlope, stepTop, treadAt } from '../src/game/sites.ts'
+import { stairCount, stairRun, stairZ, stairStart, stairSlope, stepTop, treadAt, flights, monument } from '../src/game/sites.ts'
+import { arena, southStair } from '../src/game/kangjing.ts'
+import { groundHeight } from '../src/game/town.ts'
 import { Motion } from '../src/game/motion.ts'
 import { fresh } from '../src/game/progress.ts'
 
@@ -32,7 +34,7 @@ test('two-link poses preserve length and reach rotated grips without singulariti
   }
 })
 
-test('standing soles settle on all 117 treads independently of the camera ramp',()=>{
+function legs(){
   const root=new Object3D(),body=child(root,0,0,0)
   const bones={}
   for(const s of [-1,1]){
@@ -44,18 +46,36 @@ test('standing soles settle on all 117 treads independently of the camera ramp',
   }
   const joints=Object.values(bones).map(b=>[b,b.quaternion.clone()])
   const feet=new Footing(bones)
-  for(let i=0;i<stairCount;i++)for(const f of [.12,.53,.932])for(const a of [-Math.PI*.5,0,Math.PI*.5]){
-    if(i===0&&f<.45||i===stairCount-1&&f>.58)continue
-    const x=stairStart-(i+f)*stairRun
-    root.position.set(x,stairSlope(x)+.008,stairZ)
+  return (x,y,z,a,i)=>{
+    root.position.set(x,y+.008,z)
     root.rotation.y=a
     body.position.y=0
     for(const [b,q] of joints)b.quaternion.copy(q)
-    assert.equal(treadAt(root.position),stepTop(i)+.004)
     feet.update(root,body,.25,0)
     for(const foot of [bones.LeftToeBase,bones.RightToeBase]){
       const toe=pos(foot),gap=toe.y-treadAt(toe)
-      assert.ok(gap>.019&&gap<.069,'toe gap '+gap+' at step '+i)
+      assert.ok(gap>.019&&gap<.069,'toe gap '+gap+' at step '+i+' near '+x+','+z+' yaw '+a)
+    }
+  }
+}
+
+test('standing soles settle on all 117 treads independently of the camera ramp',()=>{
+  const stand=legs()
+  for(let i=0;i<stairCount;i++)for(const f of [.12,.53,.932])for(const a of [-Math.PI*.5,0,Math.PI*.5]){
+    if(i===0&&f<.45||i===stairCount-1&&f>.58)continue
+    const x=stairStart-(i+f)*stairRun
+    assert.equal(treadAt({x,z:stairZ}),stepTop(i)+.004)
+    stand(x,stairSlope(x),stairZ,a,i)
+  }
+})
+
+test('feet follow the uphill and downhill axes of the memorial and arena stairs',()=>{
+  const stand=legs()
+  for(const f of [...flights,southStair])for(let i=0;i<f.count;i++){
+    for(const k of [.18,.5,.85])for(const a of [0,Math.PI*.5,Math.PI,-Math.PI*.5]){
+      if(i===0&&k<.3||i===f.count-1&&k>.7)continue
+      const p={...(f===southStair?arena:monument),[f.axis]:f.start-(i+k)*f.run*f.sign}
+      stand(p.x,groundHeight(p),p.z,a,i)
     }
   }
 })

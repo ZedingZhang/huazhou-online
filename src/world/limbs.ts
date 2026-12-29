@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { angleDiff, clamp, damp } from '../game/math.ts'
 import { groundHeight } from '../game/town.ts'
-import { stairRun, stairStart, treadAt } from '../game/sites.ts'
+import { flightAt, treadAt } from '../game/sites.ts'
 
 const aim=new T.Vector3(),origin=new T.Vector3(),current=new T.Vector3(),tip=new T.Vector3()
 const dest=new T.Vector3(),bend=new T.Vector3(),joint=new T.Vector3()
@@ -64,14 +64,17 @@ class Leg{
     this.ankle.getWorldQuaternion(this.orientation)
     this.toe.getWorldPosition(front)
     heel.copy(p).lerp(front,-.313)
-    if(moving<1&&treadAt(p)!==undefined){
+    const f=moving<1?flightAt(p):undefined
+    if(f){
       // When stopping on an edge, settle both ends of the shoe on the
       // nearest step instead of freezing the mid-stride anticipation lift.
-      const x=(front.x+heel.x)*.5
-      const centre=stairStart-(Math.floor((stairStart-x)/stairRun)+.5)*stairRun
-      const off=clamp(x-centre,-.116,.116)+centre-x
+      const {axis,start,sign,run}=f
+      const x=(front[axis]+heel[axis])*.5
+      const centre=start-sign*(Math.floor(sign*(start-x)/run)+.5)*run
+      const margin=run/2-.162
+      const off=clamp(x-centre,-margin,margin)+centre-x
       const shift=off*(1-moving)
-      p.x+=shift;heel.x+=shift;front.x+=shift
+      p[axis]+=shift;heel[axis]+=shift;front[axis]+=shift
     }
     const a=surface(heel,moving),b=surface(front,moving)
     // Preserve the authored swing height of the boot over a stair edge.

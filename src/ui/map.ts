@@ -4,7 +4,7 @@ import { previewRoute } from '../game/navigation.ts'
 import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
 import { profiles } from '../game/bridges.ts'
-import { viewpoints } from '../game/viewpoints.ts'
+import { placeMatch, viewpoints } from '../game/viewpoints.ts'
 import { streetTargets } from '../game/roadside.ts'
 import { coords, readLocation } from '../geo/city.ts'
 import { landing, inspectPoint, withinMap } from '../game/mapPoint.ts'
@@ -138,8 +138,8 @@ export class Maps{
     let coordinate:Target|undefined
     const suggestions=()=>{
       const value=search.value.trim()
-      const items=value?dictionary.filter(t=>t.name.includes(value)||(t.key==='arch'&&'民主街'.includes(value)))
-        .sort((a,b)=>Number(b.name===value)-Number(a.name===value)).slice(0,38):dictionary.slice(0,listed)
+      const items=value?dictionary.filter(t=>placeMatch(t.name,value))
+        .sort((a,b)=>placeMatch(b.name,value)-placeMatch(a.name,value)).slice(0,38):dictionary.slice(0,listed)
       const input=readLocation(value)
       coordinate=input?{...custom(input,'坐标选点'),focus:input}:undefined
       if(coordinate)items.unshift(coordinate)

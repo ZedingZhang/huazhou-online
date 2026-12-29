@@ -6,8 +6,8 @@ export const edgeLine=.379
 export const medianLine=.19
 const narrowest=3.1,most=3
 
-// Three decks carry a kerb inside the estimated width of the road.
-const kerbed:Record<string,number>={'下郭大桥':6.34,'民主桥':4.18,'化州大桥':5.978}
+// Reserve the kerb and arch feet inside the estimated widths of these decks.
+const kerbed:Record<string,number>={'下郭大桥':6.34,'民主桥':4.18,'化州大桥':5.978,'北京桥':5.55}
 export const carriageway=(road:Street)=>kerbed[road[1]]??road[3]
 
 export type LaneLayout={
