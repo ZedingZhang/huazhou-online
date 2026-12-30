@@ -4,6 +4,7 @@ import { squareLawns } from '../game/civicGarden.ts'
 import { furnishings } from '../game/furnishings.ts'
 import { riverWall, stoneParapet, riversideBeds } from './embankment.ts'
 import { byWater, westPromenade } from '../game/riverside.ts'
+import { lanternTrees } from '../game/greenery.ts'
 import { dockSize } from '../game/boating.ts'
 import { crossingOn, pairedWay, waitingBox } from '../game/jucheng.ts'
 import { edgeLine, laneLayout, medianLine } from '../game/lanes.ts'
@@ -14,8 +15,11 @@ import { cuts, streetParts, throughTunnel, tunnelFloor } from '../game/underpass
 import { underpassSurface } from './underpass.ts'
 import { randomGenerator } from '../game/math.ts'
 import { streetSigns } from './streetSigns.ts'
+import { eligible } from '../game/junctions.ts'
+import { paintStreets } from './streetPaint.ts'
 import { Surface, TownBuilder, type World } from './builder.ts'
 
+const oldTown=934685649
 export function ground(world:World){
   const land=new Surface(),walk=new Surface(),asphalt=new Surface(),aged=new Surface(),paint=new Surface(),park=new Surface(),track=new Surface()
   land.polygon([-3800,-3800,3800,-3800,3800,3800,-3800,3800],-.068,0xf1f9ff,6.35,[...water,...ponds,...cuts])
@@ -25,6 +29,8 @@ export function ground(world:World){
   for(const way of streets){
     const [id,name,type,r,one,bridge,line]=way
     const tunnel=throughTunnel(id)
+    // Zhongshan Road keeps the hand-placed markings of the old town.
+    const surveyed=eligible(way)&&id!==oldTown
     asphalt.height=aged.height=walk.height=bridge?deckHeight:undefined
     paint.height=tunnel?tunnelFloor:asphalt.height
     const foot=type===0||type===4
@@ -65,9 +71,20 @@ export function ground(world:World){
       }else walk.quad(x,z,u,v,r+side,-.017,pathCol,4.72)
       if(!tunnel)walk.disc(x,z,r+side,-.017,pathCol,4.72)
       if(!tunnel&&j===line.length-4)walk.disc(u,v,r+side,-.017,pathCol,4.72)
-      if(foot)return
+      if(foot||surveyed)return
       const minor=type===1
-      const road=minor?aged:asphalt,y=minor?-.006:0
+      const road=asphalt,y=0
+      if(minor){
+        // Overlapping bends sit a hair apart, so their joints never flicker.
+        const y=-.006-(j/2%2)*.0014,s=acc
+        aged.frame=(a,b)=>[(a-x)*dz-(b-z)*dx,s+(a-x)*dx+(b-z)*dz]
+        aged.quad(x,z,u,v,radius,y,0xffffff,1)
+        aged.disc(x,z,radius,y-.001,0xffffff,1)
+        if(j===line.length-4)aged.disc(u,v,radius,y-.001,0xffffff,1)
+        aged.frame=undefined
+        acc+=len
+        return
+      }
       if(!tunnel){
         road.quad(x,z,u,v,radius,y,0xf5f6fc,5.9)
         road.disc(x,z,radius,y,0xf5f6fc,5.9)
@@ -123,6 +140,7 @@ export function ground(world:World){
       acc+=len
     })
   }
+  paintStreets({asphalt,paint,walk})
   avenueSurface(asphalt,paint)
   walk.height=undefined
   underpassSurface(walk,asphalt)
@@ -281,7 +299,38 @@ function pierGear(w:TownBuilder){
   }
 }
 
+// Strings of red silk lanterns below the crowns, as on the drive east from
+// Huazhou Bridge towards the station.
+function lanterns(world:World){
+  const tiles=new Map<string,TownBuilder>()
+  for(const {x,z,a,k} of lanternTrees){
+    const i=Math.floor(x/120),j=Math.floor(z/120),key=i+','+j
+    if(!tiles.has(key))tiles.set(key,new TownBuilder(world))
+    const w=tiles.get(key)!,d=w.detail,rnd=randomGenerator(Math.abs(Math.round(x*7+z*13))+5)
+    w.local(x,0,z,a,()=>{
+      const n=4+Math.floor(rnd()*4)
+      for(let q=0;q<n;q++){
+        const t=(q+rnd()*.6)*Math.PI*2/n,reach=(2.6+rnd()*2.1)*k*2.1
+        const u=Math.sin(t)*reach,v=Math.cos(t)*reach,top=6.6*k*1.9+rnd()*.5,size=.15+rnd()*.035
+        for(let m=0;m<(rnd()<.4?2:1);m++){
+          const y=top-.42-m*.62
+          w.layer('bulbs').oval(u,y,v,size,size*.86,size,0xb3180f)
+          d.cyl(u,y+size*.86,v,size*.5,.035,0xd2a243,6)
+          d.cyl(u,y-size*.86,v,size*.5,.035,0xd2a243,6)
+          d.cyl(u,y-size*.86-.13,v,.022,.22,0xc02a18,4)
+        }
+        d.cyl(u,top,v,.008,.95,0x3a2f24,4)
+      }
+    })
+  }
+  for(const [key,w] of tiles){
+    const [i,j]=key.split(',').map(Number)
+    w.flush((i+.5)*120,(j+.5)*120,210,190)
+  }
+}
+
 export function streetFurniture(world:World){
+  lanterns(world)
   avenueSignals(world)
   streetSigns(world)
   for(const p of furnishings){

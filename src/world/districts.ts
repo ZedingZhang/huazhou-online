@@ -1,5 +1,6 @@
 import { Mesh, type Object3D } from 'three'
-import { facadeSeed } from './facade.ts'
+import { avenueFacade, facadeOf, facadeSeed } from './facade.ts'
+import { boardCount, boardUV } from './bladeSigns.ts'
 import { blockGeometry, colors, concrete, paintOf } from './blocks.ts'
 import { hotel } from '../game/town.ts'
 import { station } from '../game/sites.ts'
@@ -104,7 +105,7 @@ function shell(world:World,d:District){
   for(const b of d.items){
     const {p,kind,id,height:h}=b
     const c=colors[paintOf(b)],ground=kind===0?3.87:3.32
-    const seed=facadeSeed(b.look)
+    const seed=facadeOf(b),avenue=avenueFacade(b)
     const flats=w.layer('block')
     rooftop(w,b,c)
     segments(p,(x,z,u,v,len,i)=>{
@@ -118,7 +119,7 @@ function shell(world:World,d:District){
       const count=Math.max(1,Math.round(len/5.37)),width=len/count
       const commercial=kind===0&&len>2.8&&frontage(cx,cz,a)
       const tall=b.floors>=12
-      const civic=kind===2&&id%5<3&&!tall
+      const civic=kind===2&&id%5<3&&!tall&&!avenue
       const parapet=.282+(id%7)*.104
       if(len>3.3&&b.floors>2)w.base.box(cx,h+.39*parapet,cz,len+.104,parapet,.181,c,a)
       if(tall&&len>6.94){
@@ -230,12 +231,66 @@ function balcony(w:TownBuilder,x:number,y:number,width:number,seed:number){
     q.box(dx,y+1.023-h,.619+.016*h,len,.026,.009,shade(tint,.57),0,0,.01)
   }
 }
+// Boards project over the pavement or lie flat between two bays. Some shops
+// add a second fascia across the first floor.
+function advertising(w:TownBuilder,b:Building,edge:number,len:number,rnd:()=>number){
+  const {id,floors,height}=b,q=w.detail
+  const top=height-1.1
+  if(floors>=4&&rnd()<.5){
+    const flat=rnd()<.42,wide=flat?1.02:.86,tall=Math.min(top-5,wide*(3.5+rnd()*.6))
+    if(tall>2.2){
+      const s=rnd()<.5?-1:1,x=s*(len*.5-(flat?.74:.28)),y=4.75+rnd()*Math.max(0,top-tall-4.75)*.55+tall*.5
+      const uv=boardUV((id*7+edge*3)%boardCount),face=w.layer('boards')
+      if(flat){
+        q.box(x,y,.2,wide+.07,tall+.07,.13,0x55585a)
+        face.plane(x,y,.273,wide,tall,0xffffff,0,0,uv)
+      }else{
+        const z=.34+wide*.5
+        q.box(x,y,z,.16,tall+.07,wide+.07,0x55585a)
+        for(const k of [-1,1])face.plane(x+k*.088,y,z,wide,tall,0xffffff,k*Math.PI*.5,0,uv)
+        for(const k of [-.4,.4])q.box(x,y+tall*k,.17,.045,.05,.36,0x6b6e6e)
+      }
+    }
+  }
+  if(floors>=3&&len>4.4&&rnd()<.34){
+    const count=Math.max(1,Math.round(len/5.37)),bay=len/count,k=Math.floor(rnd()*count)
+    const width=bay-.14,tall=width/3.88
+    w.sign(names[shopId(id,edge+3,k)],(k+.5)*bay-len*.5,4+tall*.5,.34,width,tall)
+  }
+}
+// Welded security cages with a bowed front, common on the family houses.
+function cage(w:TownBuilder,x:number,y:number,width:number,c:number){
+  const q=w.detail,r=width*.5,steel=0xb4b9b9,deep=.86
+  q.box(x,y-.02,deep*.5,width+.06,.2,deep+.05,c)
+  const at=(t:number)=>[x+t*r,.05+deep*Math.pow(1-t**6,.5)] as const
+  const n=Math.max(8,Math.round(width/.24))
+  for(let i=0;i<=n;i++){
+    const [u,z]=at(i/n*2-1)
+    q.box(u,y+1.26,z,.02,2.36,.02,steel)
+  }
+  for(const h of [.16,.92,1.7,2.42])for(let i=0;i<6;i++){
+    const [a,b]=at(i/3-1),[u,v]=at((i+1)/3-1)
+    q.rod([a,y+h,b],[u,y+h,v],h===.92?.024:.016,steel,4)
+  }
+  q.box(x,y+2.5,deep*.5,width+.1,.07,deep+.12,shade(c,.86))
+}
+// Red granite around the family door, with a plaque over the lintel.
+function doorway(w:TownBuilder,x:number,width:number){
+  const q=w.detail,red=0x8d2a22
+  for(const s of [-1,1]){
+    q.box(x+s*width*.335,1.5,.075,.34,3,.15,red)
+    q.box(x+s*width*.335,1.62,.158,.19,1.7,.014,0xb7251d)
+  }
+  q.box(x,2.98,.085,width*.67+.36,.46,.17,red)
+  q.box(x,2.98,.176,width*.38,.27,.014,0xd4a848)
+  q.box(x,3.25,.27,width*.67+.7,.09,.6,0xb9b4a8)
+}
 function details(world:World,d:District){
   const w=new TownBuilder(world),q=w.detail
   for(const b of d.items){
     const {p,kind,id,height:h}=b
     const rnd=randomGenerator(9527+id)
-    const clr=colors[paintOf(b)]
+    const clr=colors[paintOf(b)],avenue=avenueFacade(b),caged=b.floors<9&&facadeSeed(id)%5<2
     segments(p,(x,z,u,v,len,edge)=>{
       if(len<2.3)return
       const a=Math.atan2(z-v,u-x)
@@ -268,12 +323,19 @@ function details(world:World,d:District){
           }
         }
         q.cyl(len/2-.16,h*.5,.085,.068,h,0xaba79e,6)
+        const {lane}=nearestRoad({x:cx,z:cz})
+        if(kind===0&&len>2.8&&lane&&lane.rank>1)advertising(w,b,edge,len,rnd)
+        if(kind===1)for(let k=0;k<count;k++)if((id+edge+k*3)%6===3)doorway(w,(k+.5)*width-len*.5,width)
         for(let j=1;j<b.floors&&j<8;j++){
           const y=(h-base)*(j-1)/(b.floors-1)+base
           q.box(0,y,0,len+.04,.079,.195,0xbdbdb4)
-          if(len>5.3&&b.floors<12&&id%3!==1){
+          if(len>5.3&&b.floors<12&&id%3!==1&&!avenue){
             const width=Math.min(len*.423,3.657)
             const x=(id%2===0?1:-1)*(len*.5-width*.66)
+            if(caged){
+              cage(w,x,y,width,clr)
+              continue
+            }
             q.box(x,y-.033,.266,width,.19,.695,clr)
             q.box(x,y+.95,.562,width,.046,.044,0x69716a)
             q.box(x,y+.464,.567,width,.041,.043,0x767779)

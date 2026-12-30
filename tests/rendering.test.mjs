@@ -6,7 +6,7 @@ import { Motorist, sedan, vehicleBody } from '../src/game/driving.ts'
 import { clipAbove } from '../src/world/clip.ts'
 import { drainage } from '../src/game/drainage.ts'
 import { nearestRoad } from '../src/geo/city.ts'
-import { facadeSeed } from '../src/world/facade.ts'
+import { avenueFacade, facadeOf, facadeSeed } from '../src/world/facade.ts'
 import { blockGeometry } from '../src/world/blocks.ts'
 import { area2,blocks,buildings } from '../src/geo/city.ts'
 import { Headlights, projectors } from '../src/world/headlights.ts'
@@ -59,7 +59,8 @@ test('distant roofs preserve the winding, height and area of every footprint',()
       const seed=facadeSeed(b.look)
       assert.ok(Number.isInteger(seed)&&seed>=0&&seed<=65535)
       const corners=b.p.length/2,end=at+corners*5
-      for(let j=at;j<end;j++)assert.equal(building.getX(j),seed)
+      for(let j=at;j<end;j++)assert.equal(building.getX(j),facadeOf(b))
+      assert.equal(facadeOf(b)-seed,avenueFacade(b)*65536)
       assert.ok(Math.abs(uv.getY(end-1)-(b.floors*.25-.003))<.00001)
       at=end
     }

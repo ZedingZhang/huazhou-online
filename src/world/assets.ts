@@ -48,6 +48,9 @@ function bake(gltf:GLTF,name:string){
     if(!(item instanceof T.Mesh))return
     const m=item.material as T.MeshStandardMaterial
     if(unusedPart(name,m.name,item.name))return
+    // The city's lamp posts are white with a blue foot, not cast-iron black.
+    const post=name==='city-street-lamp'&&m.name==='city_street_lamp'
+    if(post)m.map=null
     const wheel=traffic&&/^(rim_|tire)/.test(m.name)
     const glass=traffic&&m.name==='glass'
     const axle=wheel?Math.sign(vec.fromBufferAttribute(item.geometry.attributes.position,0).applyMatrix4(item.matrixWorld).z):0
@@ -61,7 +64,8 @@ function bake(gltf:GLTF,name:string){
     if(!geom.attributes.normal)geom.computeVertexNormals()
     const {position:p,normal:n,uv,color}=geom.attributes
     const offset=data.count,ind=geom.index
-    data.reserve(p.count,ind?ind.count:p.count)
+    const copies=post?2:1
+    data.reserve(p.count*copies,ind?ind.count:p.count)
     mat.getNormalMatrix(item.matrixWorld)
     if(m.map)m.map.updateMatrix()
     // Material factors are constant across the primitive. Only source
@@ -85,14 +89,21 @@ function bake(gltf:GLTF,name:string){
     if(bark)c.setHex(0xb0b0a9)
     if(/chrome|alloy/.test(m.name))c.multiplyScalar(.75)
     if(vegetation)c.multiplyScalar(m.alphaTest?1.29:.87)
-    for(let i=0;i<p.count;i++){
+    for(let k=0;k<copies;k++)for(let i=0;i<p.count;i++){
       vec.fromBufferAttribute(p,i).applyMatrix4(item.matrixWorld)
       if(name==='street-recycling-bin'){vec.x-=1.62;vec.z-=.12}
       normal.fromBufferAttribute(n,i).applyNormalMatrix(mat)
       const tint=color&&!bark?shade.setRGB(color.getX(i),color.getY(i),color.getZ(i)).multiply(c):c
+      if(post)c.setHex(k?0x2b5a92:0xbfc4c5)
       data.vertex(vec.x,vec.y,vec.z,normal.x,normal.y,normal.z,tint,uv?uv.getX(i):0,uv?uv.getY(i):0)
     }
-    for(let i=0;i<(ind?ind.count:p.count);i++)data.index(offset+(ind?ind.getX(i):i))
+    const corners=ind?ind.count:p.count,corner=(i:number)=>ind?ind.getX(i):i
+    for(let i=0;i<corners;i+=3){
+      // Whole faces take one coat, so the two colours meet at a clean ring.
+      let foot=post
+      if(post)for(let k=0;k<3;k++)foot&&=vec.fromBufferAttribute(p,corner(i+k)).applyMatrix4(item.matrixWorld).y<2.1
+      for(let k=0;k<3;k++)data.index(offset+corner(i+k)+(foot?p.count:0))
+    }
   })
   for(const chunk of chunks.values()){
     if(!chunk.data.triangles)continue

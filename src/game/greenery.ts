@@ -38,6 +38,9 @@ function parcel(poly:Line){
   return ({x,z}:Point)=>x>=x1&&x<=x2&&z>=z1&&z<=z2&&inside(x,z,poly)
 }
 
+// Festive lanterns hang in the street trees of these avenues all year round.
+const festive=(id:number,name:string)=>id===236360340||name==='橘城中路'||name==='站前路'
+export const lanternTrees:(Point&{a:number,k:number})[]=[]
 export function greenery(add:(id:string,x:number,z:number,a:number,k:number,r:number,y:number,tint:number)=>void){
   const rivers=water.map(shoreline),green=parks.map(parcel),fields=pitches.map(parcel),school=parcel(schoolLot),plaza=parcel(schoolSquare)
   const rnd=randomGenerator(160359)
@@ -69,14 +72,18 @@ export function greenery(add:(id:string,x:number,z:number,a:number,k:number,r:nu
     const elevation=hill(p.x,p.z)
     add(type,p.x,p.z,heading,k,shrub?37:54,elevation-.037,tint)
     if(!shrub)wall(p.x,p.z,.4,.4,3.8+elevation,'plant')
+    return {...p,a:heading,k,type}
   }
-  for(const [,,,r,one,bridge,path] of streets){
+  lanternTrees.length=0
+  for(const [id,name,,r,one,bridge,path] of streets){
     if(r<3.45||bridge)continue
     let i=0
+    const decorated=festive(id,name)
     along(path,13.25,6.22,(x,z,a)=>{
       if(rnd()<.17)return
       const s=one?-1:++i%2?1:-1
-      tree(local({x,z},a,s*(r+1.389),0))
+      const planted=tree(local({x,z},a,s*(r+1.389),0))
+      if(decorated&&planted?.type==='plane-tree')lanternTrees.push(planted)
       if(!one&&rnd()<.49)tree(local({x,z},a,-s*(r+1.416),.85))
     })
   }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { facadeSeed } from './facade.ts'
+import { facadeOf } from './facade.ts'
 import { towerFloors, type Building } from '../geo/city.ts'
 
 export const colors=[
@@ -33,7 +33,7 @@ export function blockGeometry(items:Building[]){
     const {height:h,id,p}=b
     const c=paints[paintOf(b)],roof=caps[(id*13+Math.floor(id/5))%caps.length]
     const n=p.length/2,base=i/stride
-    seed=facadeSeed(b.look)
+    seed=facadeOf(b)
     const u0=.003,v1=b.floors*.25-.003
     for(let j=0;j<p.length;j+=2)point(p[j],h,p[j+1],0,1,0,roof,1,p[j]/6.55,-p[j+1]/6.55)
     // Winding is clockwise in the XZ plane. Use the inside diagonal on

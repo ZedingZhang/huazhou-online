@@ -4,6 +4,7 @@ import { gardenLeaves } from './subtropical.ts'
 import { MeshBuffer } from './meshBuffer.ts'
 import { revetment } from './embankment.ts'
 import { roadFinish } from './reflections.ts'
+import { asphaltRoad, concreteLane } from './roadSurface.ts'
 import { type Line } from '../geo/city.ts'
 import { canvasTexture, Batch, paint, solid, shadowTexture, type Paint } from './geometry.ts'
 import { Lights, townLight } from './lighting.ts'
@@ -11,6 +12,7 @@ import { pavementAndFields } from './terrain.ts'
 import { type Props,texture } from './assets.ts'
 import { SurfaceRange } from './surfaceRange.ts'
 import { makeSigns,signUV } from './signs.ts'
+import { makeBoards } from './bladeSigns.ts'
 import { drawPlates } from './plateArt.ts'
 import { sheetWidth, sheetHeight } from './plateLayout.ts'
 import { type Point } from '../game/math.ts'
@@ -27,15 +29,14 @@ export function materials(){
       'totalEmissiveRadiance *= diffuseColor.rgb;')
   }
   bulbs.emissiveIntensity=0
-  const aged=flat('worn_asphalt','road')
-  aged.color.setRGB(.962,1.414,2.095)
+  const aged=concreteLane()
   const stone=flat('concrete_wall_004')
   const signs=townLight(new T.MeshLambertMaterial({map:makeSigns(),vertexColors:true,side:T.DoubleSide}),'store')
+  const boards=townLight(new T.MeshLambertMaterial({map:makeBoards(),vertexColors:true}),'store')
   const plates=townLight(new T.MeshLambertMaterial({
     map:canvasTexture(sheetWidth,sheetHeight,drawPlates,true),vertexColors:true,
   }),'plate')
-  const asphalt=townLight(new T.MeshStandardMaterial({map:texture('asphalt_02'),roughness:.93,vertexColors:true,
-    normalMap:texture('asphalt_02_normal'),normalScale:new T.Vector2(.55,.55),side:T.DoubleSide}),'road')
+  const asphalt=asphaltRoad()
   const pavement=townLight(new T.MeshStandardMaterial({map:texture('concrete_pavement_02'),vertexColors:true,roughness:.94,side:T.DoubleSide,
     normalMap:texture('concrete_pavement_02_normal'),normalScale:new T.Vector2(.33,.33)}),'road')
   const glass=new T.MeshStandardMaterial({color:0x78949f,metalness:.49,roughness:.14,transparent:true,opacity:.194,depthWrite:false,side:T.DoubleSide})
@@ -60,7 +61,7 @@ export function materials(){
     glazing:townLight(glazing,'glass'),curtainWall:townLight(curtainWall),
     tiles:townLight(new T.MeshLambertMaterial({map:roofTiles(),vertexColors:true}),'historic'),
     historic:townLight(new T.MeshLambertMaterial({vertexColors:true}),'historic'),
-    pond:solid,signs,plates,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),
+    pond:solid,signs,boards,plates,asphalt,pavement,flats:flat('flats','windows'),shops:flat('shops','store'),
     civic:flat('civic','windows'),
     soil:flat('brown_mud_02'),ground:pavementAndFields(),park:flat('grass_ground'),slabs:flat('precast_stone_paving','road'),
     markings:townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'road'),
@@ -156,13 +157,13 @@ export class TownBuilder{
   flush(x:number,z:number,r=432,detailRadius=94){
     for(const [key,b] of this.layers){
       if(!b.count)continue
-      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='contact'&&key!=='bulbs'&&key!=='pond'
+      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='boards'&&key!=='contact'&&key!=='bulbs'&&key!=='pond'
       const historic=this.historic&&(key==='base'||key==='detail')
       const mesh=b.mesh(this.world.m[historic?'historic':key],shadow,true)
       mesh.userData.noCast=!shadow
       mesh.name=key
       if(key==='pond')this.world.pond=mesh
-      const close=key==='detail'||key==='bulbs'||key==='cuisine'||key==='glass'||key==='contact'
+      const close=key==='detail'||key==='bulbs'||key==='cuisine'||key==='glass'||key==='contact'||key==='boards'
       const radius=key==='leaves'?Math.min(r,Math.max(210,detailRadius)):close?detailRadius:r
       if(r>5000){
         this.world.scene.add(mesh)
@@ -173,17 +174,20 @@ export class TownBuilder{
   }
 }
 
-const tint=new T.Color()
+const tint=new T.Color(),shaded=new T.Color()
 // One indexed batch per surface type, with UVs in world metres. Adjacent
 // street segments therefore meet without a seam in the asphalt aggregate.
 export class Surface{
   // Follow a bridge deck or a ramp. The tint can vary along it.
   height?:(p:Point)=>number
   shade?:(p:Point)=>number
+  // Texture coordinates in the frame of a lane, instead of world metres.
+  frame?:(x:number,z:number)=>[number,number]
   private data=new MeshBuffer(true)
   private add(x:number,z:number,y:number,c:T.Color,s:number) {
     if(this.shade)c=tint.copy(c).multiplyScalar(this.shade({x,z}))
-    this.data.vertex(x,this.height?y+this.height({x,z}):y,z,0,1,0,c,x/s,-z/s)
+    const [u,v]=this.frame?this.frame(x,z):[x/s,-z/s]
+    this.data.vertex(x,this.height?y+this.height({x,z}):y,z,0,1,0,c,u,v)
   }
   quad(x:number,z:number,u:number,v:number,r:number,y:number,color:Paint,s:number,extend=.02){
     const len=Math.hypot(u-x,v-z)
@@ -212,6 +216,18 @@ export class Surface{
       const t=i*Math.PI*2/n
       this.add(x+Math.sin(t)*r,z+Math.cos(t)*r,y,c,s)
       if(i>0)this.data.triangle(a,a+i,a+i+1)
+    }
+  }
+  // A profile swept along mitred stations: kerbs, and lanes worn by wheels.
+  // Each point across has an offset, a height and a brightness per station.
+  strip(stations:{x:number,z:number,nx:number,nz:number}[],profile:{o:number,y:number,k:(i:number)=>number}[],color:Paint,s:number){
+    const n=profile.length,a=this.data.count,c=paint(color)
+    this.data.reserve(stations.length*n,(stations.length-1)*(n-1)*6)
+    for(const [i,p] of stations.entries())for(const {o,y,k} of profile)
+      this.add(p.x+p.nx*o,p.z+p.nz*o,y,shaded.copy(c).multiplyScalar(k(i)),s)
+    for(let i=0;i+1<stations.length;i++)for(let j=0;j+1<n;j++){
+      const p=a+i*n+j,q=p+n
+      this.data.triangle(p,q,q+1);this.data.triangle(p,q+1,p+1)
     }
   }
   polygon(p:Line,y:number,color:Paint,s:number,holes:Line[]=[]){
