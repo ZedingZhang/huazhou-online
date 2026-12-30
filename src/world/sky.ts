@@ -162,9 +162,11 @@ export class Sky {
     }
     scene.fog=this.fog;this.environment=scene
     const day=texture('day'),dusk=texture('sunset'),dark=texture('night')
-    scene.environment=day.clone()
-    scene.environment.mapping=T.EquirectangularReflectionMapping
-    scene.environment.needsUpdate=true
+    // The dome samples UVs explicitly. Give it and the reflections one
+    // texture so a quality change also frees the old WebGL allocation.
+    // A clone would keep the smaller allocation alive through its source.
+    day.mapping=T.EquirectangularReflectionMapping
+    scene.environment=day
     const dome=new T.Mesh(new T.SphereGeometry(800,48,30),new T.ShaderMaterial({
       side:T.BackSide,depthWrite:false,uniforms:{...this.u,morning:{value:day},golden:{value:dusk},midnight:{value:dark}},
       vertexShader:`varying vec3 ray;
