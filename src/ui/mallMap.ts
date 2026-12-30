@@ -1,5 +1,6 @@
-import { bypass, bypassZ, chargers, market, parkingRows } from '../game/garage.ts'
-import { balconies, banks, displays, floorIndex, floorName, liftBanks, rampLength, ramps, rampWidth, rect, stairHole } from '../game/mallLevels.ts'
+import { bypass, bypassZ, chargers, crossings, market, parkingRows, shelves, tills, zoneAt } from '../game/garage.ts'
+import { displays, shops } from '../game/shops.ts'
+import { balconies, banks, floorIndex, floorName, liftBanks, rampLength, ramps, rampWidth, rect, stairHole } from '../game/mallLevels.ts'
 import { aisle, garage, kiosks, mallPoint, plazaPoint, wanda } from '../game/wanda.ts'
 import { type Point } from '../game/math.ts'
 
@@ -27,8 +28,14 @@ export function mallMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number
       c.fillStyle=parked?'#243743':'#6c7c84'
       c.fillRect(x-1.28,z-2.68,2.56,5.36)
     }
+    for(const x of crossings(floor))fill(rect(x,-8.36,3.11,28.77),'#60887c')
     if(floor===-1){
-      fill(rect(market.x,market.z,market.w,market.d),'#477967')
+      fill(rect(market.x,market.z,market.w,market.d),'#54947d')
+      for(const x of [-79,-37])fill(rect(x,8.4,6,3.5),'#c5eccb')
+      c.fillStyle='#305750'
+      for(const r of shelves)c.fillRect(r.x-r.w/2,r.z-r.d/2,r.w,r.d)
+      c.fillStyle='#ffe3ac'
+      for(const r of tills)c.fillRect(r.x-r.w/2,r.z-r.d/2,r.w,r.d)
       c.fillStyle='#f9c252'
       for(const x of chargers)c.fillRect(x-1.25,-.9,2.5,5.4)
     }
@@ -45,6 +52,10 @@ export function mallMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number
     fill(aisle,color,'#f0d7a4')
     if(floor)for(const ring of balconies)fill(ring,'#303e49','#f3d6a6')
     else for(const {x,z} of kiosks)fill(rect(x,z,6,2.8),'#634732')
+    for(const r of shops)if(r.floor===floor){
+      fill(rect(r.x,r.z+r.side*r.d/2,r.w,r.d),'#b29e7f','#4d4840')
+      c.fillStyle=color;c.fillRect(r.x-r.door/2,r.z-.67,r.door,1.34)
+    }
     for(const d of displays)if(d.floor===floor)fill(rect(d.x,d.z,d.w,d.d),'#d49846')
   }
   for(const r of ramps)if(r.floor===floor||r.floor===floor+1){
@@ -67,10 +78,16 @@ export function mallMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number
   }
   if(underground){
     tag(floor===-1?94:10,-13,'出口','#19553f')
+    for(const x of [-98,-45,0,35,83])tag(x,-29,zoneAt(x,floor)+' 区','#33406a')
     if(floor===-1){
       tag(72,1,'充电','#804121')
-      tag(-59,19,'超市','#205841')
+      tag(-72,24,'超市','#205841')
+      tag(-37,16,'收银','#753f2a')
     }
+  }
+  if(floor===2){
+    tag(-57,-12,'抓娃娃','#914073')
+    tag(43,18,'卡丁车','#713c15')
   }
   for(const x of liftBanks)tag(x,9,'直梯','#23456b')
   for(const bank of banks)if(bank.from<=floor&&bank.to>=floor)tag(bank.x,bank.z,'扶梯','#16574c')

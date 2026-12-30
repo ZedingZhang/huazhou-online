@@ -4,10 +4,11 @@ import { previewRoute } from '../game/navigation.ts'
 import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
 import { profiles } from '../game/bridges.ts'
+import { bayAt, parkingStops } from '../game/garage.ts'
 import { mallMap } from './mallMap.ts'
 import { doorSpace } from '../game/driving.ts'
 import { floorIndex, floorName, inBasement, inGallery, rampAt } from '../game/mallLevels.ts'
-import { mallStops, placeMatch, viewpoints } from '../game/viewpoints.ts'
+import { mallStops, placeMatch, shopStops, viewpoints } from '../game/viewpoints.ts'
 import { streetTargets } from '../game/roadside.ts'
 import { coords, readLocation } from '../geo/city.ts'
 import { landing, inspectPoint, withinMap } from '../game/mapPoint.ts'
@@ -30,6 +31,12 @@ const firstView=dictionary.length
 for(const view of viewpoints)dictionary.push({key:null,...view})
 const listed=dictionary.length
 for(const view of mallStops)dictionary.push({key:null,...view})
+for(const view of shopStops)dictionary.push({key:null,...view})
+for(const {point,yaw,pitch,code,floor,charge,parked} of parkingStops){
+  const desc=charge?'西北门坡道旁的充电专区。':parked?'此车位已有车辆停放。':'此处可停车。'
+  dictionary.push({key:null,point,yaw,pitch,name:code+' · '+floorName(floor)+' 车位',
+    desc:desc+'游戏车位编号用于寻路。目的地在车位旁的通道上。'})
+}
 const pinOrder=[2,3,6,7,8,9,1,4,0,5,10,11,...Array.from({length:listed-12},(_,i)=>i+12)]
 let named=false
 function addStreetTargets(){
@@ -138,7 +145,7 @@ export class Maps{
       this.draw()
     })
   }
-  drawLarge(k:Place|Point,reject:()=>void){
+  drawLarge(k:Place|Point,reject:()=>void,initial?:typeof mallStops[number]){
     this.release()
     this.reject=reject
     const canvas=this.map=document.querySelector<HTMLCanvasElement>('#large-map')!
@@ -147,10 +154,11 @@ export class Maps{
     const vehicle=this.state.parked
     const car=vehicle?.kind==='car'&&inBasement(vehicle.center)?vehicle:undefined
     const door=car&&doorSpace(car,[])
+    const code=car&&bayAt(car.center)?.code
     const parking:Target|undefined=door&&car?{
       key:null,point:door,name:'我的车位 · '+floorName(floorIndex(car.center)),
       yaw:Math.atan2(car.center.x-door.x,door.z-car.center.z),pitch:.2,
-      desc:'选择「沿路前往」走回停在万达的轿车。到车旁按 F 或点「上车」继续驾驶。',
+      desc:(code?'停靠在 '+code+'。':'')+'选择「沿路前往」走回停在万达的轿车。到车旁按 F 或点「上车」继续驾驶。',
     }:undefined
     let coordinate:Target|undefined
     const suggestions=()=>{
@@ -183,6 +191,7 @@ export class Maps{
         search.blur()
       }
     }
+    if(initial)search.value=initial.name
     suggestions()
     const action=(id:string,cb:()=>void)=>document.getElementById(id)!.onclick=cb
     action('map-me',()=>{this.center={...this.state.position};this.factor=9;this.queueDraw()})
@@ -248,7 +257,8 @@ export class Maps{
     })
     this.ro.observe(canvas)
     this.factor=1;this.center={...mid}
-    this.select(typeof k==='string'?destination(k):custom(k),false)
+    if(initial)this.select({...initial,key:null},true)
+    else this.select(typeof k==='string'?destination(k):custom(k),false)
   }
   private zoom(f:number,x?:number,y?:number){
     const s=1/this.scale()

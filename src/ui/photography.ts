@@ -2,6 +2,7 @@ import { clockText, nearby, storyStep, type Photo, type Progress } from '../game
 import { places, streetName } from '../game/town.ts'
 import type { Aerial } from '../game/aerial.ts'
 import { cruiseMinutes } from '../game/cruise.ts'
+import { retailSpot } from '../game/retail.ts'
 import { photoStop } from '../game/viewpoints.ts'
 import { button, icon } from './icons.ts'
 
@@ -38,7 +39,7 @@ export class TravelCamera{
   private get name() {
     const spot=nearby(this.state)
     const p=this.state.position
-    return spot?.kind==='place'?places[spot.key].name:photoStop(p)?.name??streetName(p)
+    return spot?.kind==='place'?places[spot.key].name:photoStop(p)?.name??retailSpot(p)?.area??streetName(p)
   }
   overlay(tower:boolean,showHero:boolean,air?:Aerial) {
     const cycle=button('filter',icon('sun',18)+tones[this.filter].name,'view-option')

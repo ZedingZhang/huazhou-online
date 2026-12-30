@@ -1,3 +1,4 @@
+import { shoppingBag } from './shopping.ts'
 import { roadSpeeds } from '../game/driving.ts'
 import { weatherNames } from '../game/weather.ts'
 import { icon, coin, diamond, button } from './icons.ts'
@@ -88,6 +89,7 @@ export function journal(s:Progress,tab:string) {
       ${s.stage===1||s.delivery?`<div>${icon('bowl')}${s.delivery?menu[s.recipe].title:'清补凉'}<b>1 碗</b></div>`:''}
       ${s.stage===5||s.stage===6?`<div>${icon('cake')}拖罗饼<b>1 盒</b></div>`:''}
     </div>
+    ${shoppingBag(s)}
     <div class="spread line"><h4>鉴江鱼谱</h4><small>${s.caught.filter(Boolean).length} / 5</small></div>
     <div class="fishes">${s.caught.map((n,i)=>`<div class="${n?'':'unseen'}">${fishArt(i)}<small>${fishTypes[i]}</small><b>${n}</b></div>`).join('')}</div>
     ${button('wardrobe','换一身衣服','primary',true)}`
@@ -131,7 +133,9 @@ export function settings(s:Progress) {
 export function helpPage(){
   const lines=[['WASD / 方向键','移动'],['拖动 / 滚轮','转动视角 / 缩放'],['Q、R / Z','左右转动 / 镜头回正'],['Shift / 空格','步行时奔跑 / 跳跃或刹车'],['X / V / F','自行车 / 电动车 / 轿车'],['W / S、A / D','前进 / 减速倒车、左右转向'],['T','停车修复车身或扶正轿车'],['H / 按住 L','挥手、按铃或鸣笛 / 后视'],['E / 回车','互动 / 确定'],['M / G','地图 / 带路或驾车导航'],['J / B','旅行手账 / 背包'],['C / Esc','拍照 / 返回或菜单']]
   return `<div class="instructions">${lines.map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
-  <p class="notes">选车后再按同一个键会停稳下车。F 在附近道路上找车位。靠近停车处可重新上车，走出 42 米会自动收车。手机点右下角选车，摇杆上推前进，下拉减速倒车，左右转向，拖动空白处转动镜头。</p>
+  <p class="notes">选车后再按同一个键会停稳下车。F 在附近道路上找车位。靠近停车处可重新上车。一般走出 42 米会自动收车，万达车库停车后可以跨层步行，逛完选「我的车位」返回。手机点右下角选车，摇杆上推前进，下拉减速倒车，左右转向，拖动空白处转动镜头。</p>
+  <p class="notes">按 M 搜「万达超市」到 B1，按 E 或点屏幕提示选购。购物篮可以自助付款，也能带到收银台。按 B 使用商品、查看玩偶和卡丁车最佳用时。直梯前和普通店里可以打开「商场导览」。</p>
+  <p class="notes">搜「万达卡丁车」或「万达抓娃娃」去三楼，按 E 开玩。卡丁车用 W 加速、A 和 D 转向、S 减速倒车、空格刹车。娃娃机可点选玩偶或用方向键移动，绿圈时按空格下爪。两项都可按 P 暂停、Esc 退出。</p>
   <p class="notes">在道路上按住 W 或把摇杆推到底，电动车最高 ${roadSpeeds.scooter} 公里/小时，轿车最高 ${roadSpeeds.car} 公里/小时。转向时可持续给油，急弯前用 S 或空格减速。碰到行人或两轮车时会短暂自动制动。撞车后凹痕会保留，高速斜撞护栏可能翻车。停稳后按 T 或点屏幕上的修复按钮。</p>
   <p class="notes">突然进入车道，来车可能刹不住。主角、行人和骑手被撞倒后，会随撞击方向翻滚或滑行，停稳后自动起身。走近倒地的自行车或电动车，按 E 或点「扶起并骑上」继续骑行。</p>
   <p class="notes">点地图选目的地。步行和骑车时按 G 自动带路，手动移动可停止。开车时按 G 导航，沿小地图路线自己驾驶。按 G 或 Esc 结束导航。菜单可以切换天气，自动模式下天气会随游戏时间变化。</p>

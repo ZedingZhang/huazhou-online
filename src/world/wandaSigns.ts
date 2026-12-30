@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { canvasTexture } from './geometry.ts'
 import { randomGenerator } from '../game/math.ts'
+import { mallArt } from './mallArt.ts'
 import { mallSigns } from './mallSigns.ts'
 import { townLight } from './lighting.ts'
 
@@ -157,7 +158,7 @@ export function plazaMaterials(){
   const polished=townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'polished')
   const concrete=townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'garage')
   const mallGlow=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
-  return {plazaSigns,aluminium,gallery,polished,concrete,mallGlow,mallSigns:mallSigns()}
+  return {plazaSigns,aluminium,gallery,polished,concrete,mallGlow,mallSigns:mallSigns(),mallArt:mallArt()}
 }
 
 // Fictional tenants keep the everyday street hardware stores out of the

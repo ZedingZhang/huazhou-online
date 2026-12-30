@@ -6,7 +6,9 @@ import { bridgeHead } from './jucheng.ts'
 import { marketWalk } from './marketplaces.ts'
 import { monument, platform, platformBoards } from './sites.ts'
 import { drum, places, temple } from './town.ts'
-import { basementBank, carEntrance, exitLane, landing, liftDoor, mallPosition, mallYaw } from './mallLevels.ts'
+import { checkSpot } from './garage.ts'
+import { clawStart, inRoom, kartStart, shops, tenants } from './shops.ts'
+import { basementBank, carEntrance, exitLane, floorName, landing, liftDoor, mallPosition, mallYaw } from './mallLevels.ts'
 import { apart, distance, type Point } from './math.ts'
 
 // Camera stops don't change quest, stamp or save identifiers. Keep their
@@ -24,23 +26,26 @@ const aliases=new Map([
   ['万达扶梯',['绿景万达扶梯','万达自动扶梯','万达上楼','万达电扶梯']],
   ['万达直梯',['万达电梯','万达客梯']],
   ['万达二楼 · 服饰',['万达2F','万达2楼','万达二层','万达运动']],
-  ['万达三楼 · 游乐',['万达3F','万达3楼','万达三层','万达游戏厅','万达卡丁车','万达亲子']],
+  ['万达三楼 · 游乐',['万达3F','万达3楼','万达三层','万达游戏厅','万达亲子']],
   ['万达四楼 · 影城',['万达4F','万达4楼','万达四层','万达影城','万达电影院','万达美食']],
   ['万达车库入口',['绿景万达停车场入口','万达停车场','万达西北门','万达地下车库入口']],
-  ['万达地下停车场 B1',['万达B1','万达负一楼','万达负一层','万达地下车库','万达充电站','E060']],
+  ['万达地下停车场 B1',['万达B1','万达负一楼','万达负一层','万达地下车库','万达充电站']],
   ['万达地下停车场 B2',['万达B2','万达负二楼','万达负二层','万达地下二层']],
-  ['万达超市',['惠顺多超市','万达B1超市']],
+  ['万达超市',['惠顺多超市','万达B1超市','惠顺多购物']],
+  ['万达超市收银台',['万达结账','万达收银','超市结算']],
+  ['万达卡丁车',['万达赛车','三楼卡丁车','卡丁车馆','KART']],
+  ['万达抓娃娃',['娃娃机','夹娃娃','1号机长','抓娃娃机','三楼抓娃娃']],
   [places.arch.name,['民主街']],
   [places.show.name,['鉴江夜游','鉴江一号','乘画舫夜游','北京桥夜游']],
   ['北京桥',['北京大桥']],
   ['北京桥水幕',['北京大桥水幕']],
   ['宝山革命烈士纪念碑',['宝山烈士陵园','宝山烈士纪念碑','宝山纪念碑']],
 ])
-export const placeMatch=(name:string,query:string)=>name===query?3:name.includes(query)?2:
+export const placeMatch=(name:string,query:string)=>name===query?3:name.toUpperCase().includes(query.toUpperCase())?2:
   aliases.get(name)?.some(alias=>alias.includes(query.toUpperCase()))?1:0
 export function photoStop(p:Point){
   const nearby=(v:Viewpoint)=>!apart(p,v.point)&&distance(p,v.point)<2.5
-  return mallStops.find(nearby)??viewpoints.find(nearby)
+  return mallStops.find(nearby)??shopStops.find(nearby)??viewpoints.find(nearby)
 }
 
 // These stops also carry a storey, which is lost in a longitude/latitude
@@ -53,7 +58,7 @@ export const mallStops:Viewpoint[]=[
   {name:'万达二楼 · 服饰',point:mallPosition(-34,1,1),yaw:mallYaw(-2.2),pitch:.035,
     desc:'服饰橱窗与运动专柜。沿回廊可走到三个挑空中庭。'},
   {name:'万达三楼 · 游乐',point:mallPosition(-33,1,2),yaw:mallYaw(-2.23),pitch:.025,
-    desc:'经过霓虹灯环和抓娃娃机，穿过中庭可见黄黑格旗的卡丁车展区。'},
+    desc:'进游乐厅抓娃娃，穿过中庭去黄黑格旗的卡丁车馆。地图可分别搜索。'},
   {name:'万达四楼 · 影城',point:mallPosition(-29,1,3),yaw:mallYaw(-2.13),pitch:.015,
     desc:'万达影城大堂、卖品柜台和餐饮街。沿玻璃栏杆俯瞰中庭。'},
   {name:'万达地下扶梯',point:landing(basementBank,-1,0),yaw:mallYaw(-Math.PI/2),pitch:.31,
@@ -65,8 +70,31 @@ export const mallStops:Viewpoint[]=[
   {name:'万达地下停车场 B2',point:mallPosition(-11,exitLane,-2),yaw:mallYaw(Math.PI/2),pitch:.09,
     desc:'按 F 上车，直行沿两段坡道驶出。步行到直梯可前往商场各层。'},
   {name:'万达超市',point:mallPosition(-79,11.56,-1),yaw:mallYaw(.14),pitch:.052,
-    desc:'B1 惠顺多超市。穿过货架之间的通道，出门沿人行道可到直梯。'},
+    desc:'B1 惠顺多超市。进店按 E 选购商品，支持自助结算，也能带着购物篮走到收银台。'},
+  {name:'万达超市收银台',point:mallPosition(checkSpot.x,checkSpot.z,-1),yaw:mallYaw(-.47),pitch:.086,
+    desc:'惠顺多出口旁的收银区。核对购物篮、支付金币，商品会放进背包。'},
+  {name:'万达卡丁车',point:mallPosition(kartStart.x,kartStart.z,2),yaw:mallYaw(0),pitch:.09,
+    desc:'3F 卡丁车馆。走到观赛台按 E 或点提示，挑战两圈计时赛，完赛赚金币。'},
+  {name:'万达抓娃娃',point:mallPosition(clawStart.x,clawStart.z,2),yaw:mallYaw(-2.943),pitch:.048,
+    desc:'3F 游乐厅。按 E 或点提示控制夹爪，抓到的玩偶带回背包。'},
 ]
+
+// Share map selections without moving the player or changing a parked car.
+// Only known destinations can come from the URL.
+const wandaLinks=new Map([
+  ['kart','万达卡丁车'],['claw','万达抓娃娃'],['market','万达超市'],['parking','万达车库入口'],
+])
+export function linkedStop(id:string|null){
+  if(!id)return
+  return mallStops.find(v=>v.name===wandaLinks.get(id))
+}
+
+// Search individual shop names without covering the city map in pins.
+export const shopStops:Viewpoint[]=shops.filter(r=>r.id!=='race'&&r.id!=='arcade').map(r=>{
+  const at=inRoom(r,0,Math.min(r.d*.36,3.21))
+  return {name:'万达 '+floorName(r.floor)+' · '+tenants[r.id],point:mallPosition(at.x,at.z,r.floor),
+    yaw:mallYaw(r.side>0?0:Math.PI),pitch:.062,desc:floorName(r.floor)+' 店内。沿柜台参观，按 E 或点屏幕提示互动。'}
+})
 
 function entrance(i:number){
   const g=gates[i],stop=gateStops[i],door=atGate(g,0,threshold)

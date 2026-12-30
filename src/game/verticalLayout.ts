@@ -1,6 +1,7 @@
 import { rectangle } from '../geo/city.ts'
-import { chargers, marketWalls, parkingRows, perimeterWalls, pillars, rampWalls, shelves } from './garage.ts'
-import { arcadeGames, balconies, banks, deck, diningStools, displays, heightOf, liftBanks, stairHole } from './mallLevels.ts'
+import { chargers, gatesAtMarket, marketWalls, parkingRows, perimeterWalls, pillars, rampWalls, shelves, tills } from './garage.ts'
+import { displays, shops } from './shops.ts'
+import { balconies, banks, deck, heightOf, liftBanks, stairHole } from './mallLevels.ts'
 import { polygon } from './physics.ts'
 import { atGate, garage, gates, mallHeight, opening, plazaLine, plazaPoint, threshold, wanda } from './wanda.ts'
 
@@ -27,9 +28,19 @@ export function verticalLayout(){
     block(x,8.5,5.95,1.1,0,23.8)
     block(x,9.45,5.95,3,-2*deck,2*deck-.2)
   }
-  for(const {x,z,w,d,floor} of displays)block(x,z,w,d,heightOf(floor),floor===1?2.53:3.7)
-  for(const x of arcadeGames)block(x,-7.26,1.64,1.97,heightOf(2),2.56)
-  for(const x of diningStools)block(x,3.72,.47,.46,heightOf(3),.52)
+  for(const {x,z,w,d,floor,side,door} of shops){
+    const y=heightOf(floor)
+    block(x,z+side*d,w,.22,y,5.4)
+    for(const s of [-1,1]){
+      block(x+s*w/2,z+side*d/2,.23,d,y,5.4)
+      block(x+s*(door+w)/4,z,(w-door)/2,.18,y,4.2)
+    }
+  }
+  for(const {x,z,w,d,floor,type} of displays){
+    const h=type==='table'||type==='counter'||type==='showcase'||type==='bleacher'?1.23:
+      type==='shelf'||type==='rail'?2.11:3.7
+    block(x,z,w,d,heightOf(floor),h)
+  }
 
   // Portal: leave the two traffic lanes open on either side of the reader.
   polygon(rectangle(plazaPoint(123,garage.z),18,12,wanda.a),mallHeight,'ceiling',3.91)
@@ -46,6 +57,8 @@ export function verticalLayout(){
     for(const {x,z,parked} of slots)if(parked)block(x,z,1.87,4.59,y,1.57)
   }
   for(const x of chargers)block(x,4.17,1.07,.52,-deck,1.87)
+  for(const {x,z} of gatesAtMarket)block(x,z,.213,.526,-deck,1.32)
   for(const {x,z,w,d} of marketWalls)block(x,z,w,d,-deck,deck)
-  for(const {x,z,w,d} of shelves)block(x,z,w,d,-deck,1.7)
+  for(const {x,z,w,d,section} of shelves)block(x,z,w,d,-deck,section>=3?1.98:section===1?1.23:1.56)
+  for(const {x,z,w,d} of tills)block(x,z,w,d,-deck,1.32)
 }

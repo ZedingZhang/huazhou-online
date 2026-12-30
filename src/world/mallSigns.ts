@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { goods } from '../game/shopping.ts'
+import { zones } from '../game/garage.ts'
 import { departments, floorName, layers } from '../game/mallLevels.ts'
 import { canvasTexture } from './geometry.ts'
 import { townLight } from './lighting.ts'
@@ -8,7 +10,10 @@ const boards={
   concessions:['卖 品 部','SNACKS','#561429'],
   screen:['检 票 口   →','SCREEN  01 – 06','#641225'],
   toys:['宝 贝 王','KIDS LAND','#0076a9'],
-  arcade:['1 号 机 长','GAME  ZONE','#2f194d'],
+  arcade:['1 号 机 长','GAME  ZONE','#142837'],
+  pickup:['取 餐 处','PICK  UP','#693923'],
+  order:['点 餐 处','ORDER','#631c22'],
+  fresh:['面 包   ·   熟 食','DELI','#974727'],
   race:['卡 丁 车','KART   CLUB','#18191d'],
   sport:['时 光 运 动','SPORTS LAB','#23392f'],
   fashion:['南 方 服 饰','SOUTH','#6b4b41'],
@@ -26,8 +31,8 @@ const boards={
   right:['出口    →','EXIT','#156b4e'],
   second:['↑   下层   B2','PARKING','#254576'],
   first:['↑   上层   B1','EXIT','#175741'],
-  b1:['B1    E 区','充电车位','#155c55'],
-  b2:['B2    F 区','地下停车场','#1e4b83'],
+  b1:['B1   停车区','PARKING','#155c55'],
+  b2:['B2   停车区','PARKING','#1e4b83'],
   charge:['E060   充电专区','EV','#822033'],
   mall:['商场入口   ↑','LIFT','#8a4c1b'],
   up:['↑    上行','UP','#036d58'],
@@ -39,17 +44,62 @@ const boards={
   book:['花 城 书 局','BOOKS','#5a442d'],
   cosmetics:['花 间 美 妆','BEAUTY','#973854'],
   gold:['永 信 珠 宝','GOLD','#95211d'],
-  cinemaMenu:['爆米花   |   可乐   |   冰淇淋','¥  28','#981724'],
+  gifts:['创 意 生 活','LIFESTYLE','#2b775b'],
+  digital:['数 码 体 验','DIGITAL','#353b45'],
+  denim:['牛 仔 工 坊','DENIM','#1b3953'],
+  tea:['喜 茶','TEA','#313138'],
+  fish:['探 鱼','GRILLED FISH','#803617'],
+  jersey:['运 动 装 备','TEAM','#36303a'],
+  kids:['童 趣 乐 园','PLAY','#7e43aa'],
+  dessert:['化 州 糖 水','DESSERT','#964036'],
+  pizza:['手 作 披 萨','PIZZA','#9d3528'],
+  jewelry:['金 饰 工 坊','JEWELLERY','#9d671a'],
+  skincare:['香 氛 护 理','SCENTS','#a4625d'],
+  outdoor:['户 外 旅 行','OUTDOOR','#425a48'],
+  snacks:['零 食 铺','SNACKS','#a12a33'],
+  coffee:['咖 啡 工 坊','COFFEE','#49362a'],
+  bags:['箱 包 皮 具','BAGS','#765036'],
+  home:['家 居 生 活','HOME','#755a38'],
+  hotpot:['鲜牛肉火锅','HOT POT','#a22b21'],
+  dim:['粤 式 茶 点','CANTON','#7e461d'],
+  soup:['老 火 靓 汤','SOUP','#5f382e'],
+  sushi:['回 转 寿 司','SUSHI','#9e3328'],
+  steak:['铁 板 烧','STEAK','#4c3531'],
+  ice:['冰 淇 淋','GELATO','#006e83'],
+  rice:['煲 仔 饭','RICE','#885a25'],
+  art:['文 具 美 术','ART','#1a6e79'],
+  bistro:['西 餐 厅','BISTRO','#633632'],
+  frozen:['冷藏   ·   冷冻','FROZEN','#285486'],
+  special:['化 州 特 产','SPECIAL','#79491e'],
+  supplies:['日 用 百 货','DAILY','#45537d'],
+  drinks:['饮料   ·   糖果','DRINKS','#963552'],
+  cashier:['收 银 台','CHECKOUT','#166654'],
+  claw:['抓 娃 娃','CLAW   CLUB','#74337e'],
+  goKart:['两圈计时挑战','GO   KART','#28252c'],
+  family:['爱 心 车 位','PRIORITY','#295498'],
+  marketExit:['惠顺多超市   ↑','MARKET','#277059'],
+  cinemaMenu:['爆米花   |   可乐   |   冰淇淋','6 金币','#981724'],
 }
 export type Board=keyof typeof boards
 const names=Object.keys(boards) as Board[]
-const tileHeight=Math.floor(1024/Math.ceil((names.length+layers.length)/4))
+const start=names.length+layers.length
+const offers=start+zones.length+4
+const atlasSize=2048
+const tileHeight=Math.floor(atlasSize/Math.ceil((offers+goods.length)/4))
 type UV=[number,number,number,number]
 function tile(i:number):UV{
-  return [(i%4*512+3)/2048,1-((Math.floor(i/4)+1)*tileHeight-3)/1024,506/2048,(tileHeight-6)/1024]
+  return [(i%4*512+3)/2048,1-((Math.floor(i/4)+1)*tileHeight-3)/atlasSize,506/2048,(tileHeight-6)/atlasSize]
 }
+export const priceUV=(item:number)=>tile(offers+item)
 export const boardUV=(name:Board)=>tile(names.indexOf(name))
 export const floorUV=(floor:number)=>tile(names.length+floor+2)
+export const zoneUV=(letter:string)=>tile(start+zones.indexOf(letter))
+const glyphs=zones+'0123456789'
+export function glyphUV(glyph:string):UV{
+  const i=glyphs.indexOf(glyph)
+  const [u,v,w,h]=tile(start+zones.length+Math.floor(i/5))
+  return [u+w*(i%5)/5+.001,v,w/5-.002,h]
+}
 function paint(c:CanvasRenderingContext2D){
   c.textAlign='center'
   c.textBaseline='middle'
@@ -69,7 +119,7 @@ function paint(c:CanvasRenderingContext2D){
   for(const [i,name] of names.entries()){
     const [title,sub,bg]=boards[name]
     panel(i,bg,()=>{
-      const accent=name==='race'?'#ffdb1c':name==='arcade'?'#66fff2':'#fff2da'
+      const accent=name==='race'?'#ffdb1c':name==='arcade'?'#f4ffe0':'#fff2da'
       text(title,178,55,accent,315)
       c.fillStyle=accent;c.fillRect(350,28,2,47)
       text(sub,429,25,accent,136)
@@ -78,6 +128,20 @@ function paint(c:CanvasRenderingContext2D){
       }
     })
   }
+  for(const [i,letter] of Array.from(zones).entries())panel(start+i,i<5?'#166554':'#214d88',()=>{
+    text(floorName(i<5?-1:-2),98,66,'white',148)
+    c.fillStyle='#f9f3e2';c.fillRect(198,15,3,72)
+    text(letter+' 区',354,62,'#ffe79a',222)
+  })
+  for(let row=0;row<4;row++)panel(start+zones.length+row,'#34464d',()=>{
+    for(let j=0;j<5;j++)text(glyphs[row*5+j],54+j*101,82,'white',85)
+  })
+  for(const [i,item] of goods.entries())panel(offers+i,'#fff6d8',()=>{
+    c.fillStyle='#a72618'
+    c.fillRect(270,0,242,102)
+    text(item.name,135,48,'#45251c',242)
+    text(item.price+' 金币 / '+item.unit,391,42,'#fff6da',210)
+  })
   for(const floor of layers)panel(names.length+floor+2,'#152b44',()=>{
     c.fillStyle='#ececeb';c.fillRect(0,0,108,102)
     text(floorName(floor),54,63,'#182839',90)
@@ -86,5 +150,5 @@ function paint(c:CanvasRenderingContext2D){
   })
 }
 export const mallSigns=()=>townLight(new T.MeshLambertMaterial({
-  map:canvasTexture(2048,1024,paint,true),vertexColors:true,emissive:0x0c0b09,
+  map:canvasTexture(2048,atlasSize,paint,true),vertexColors:true,emissive:0x0c0b09,
 }),'store')

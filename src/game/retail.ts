@@ -1,0 +1,30 @@
+import { atRegister, bayAt, inMarket, sectionAt, zoneAt } from './garage.ts'
+import { floorIndex, floorName, heightOf, nearMall } from './mallLevels.ts'
+import type { Point } from './math.ts'
+import { gameAt, shopAt, tenants } from './shops.ts'
+import { mallPoint } from './wanda.ts'
+
+export function retailSpot(p:Point){
+  if(!nearMall(p))return
+  const floor=floorIndex(p),q=mallPoint(p)
+  if(floor===-1&&inMarket(q)){
+    const register=atRegister(q)
+    return {kind:'market' as const,register,section:sectionAt(q),
+      title:register?'惠顺多 · 收银台':'惠顺多 · 选购商品',area:'B1 · 惠顺多超市'}
+  }
+  if(floor<0)return
+  const shop=shopAt(q,floor)
+  if(!shop)return
+  const name=tenants[shop.id],area=floorName(floor)+' · '+name
+  const game=gameAt(q,floor)
+  if(game)return {kind:game,title:game==='kart'?'卡丁车 · 两圈计时':'抓娃娃 · 免费试玩',area}
+  return {kind:'shop' as const,title:'逛逛'+name,shop,area}
+}
+export function parkingArea(p:Point){
+  if(!nearMall(p))return
+  const floor=floorIndex(p)
+  if(floor<0&&Math.abs((p.y??0)-heightOf(floor))<.01){
+    const bay=bayAt(p)
+    return (bay?bay.code+' 车位':zoneAt(mallPoint(p).x,floor)+' 区车库')+' · '+floorName(floor)
+  }
+}

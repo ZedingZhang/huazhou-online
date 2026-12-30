@@ -1,3 +1,9 @@
+import { changeCart, checkout, pieces, useItem } from '../game/shopping.ts'
+import { linkedStop, mallStops, shopStops } from '../game/viewpoints.ts'
+import { tenants } from '../game/shops.ts'
+import { marketPage, receipt, shopPage } from './shopping.ts'
+import { retailSpot } from '../game/retail.ts'
+import { Arcade } from './arcade.ts'
 import { departments, floorIndex, floorName, layers } from '../game/mallLevels.ts'
 import { vehicleNames, type VehicleKind } from '../game/driving.ts'
 import { streetName } from '../game/town.ts'
@@ -22,8 +28,11 @@ import { boatPanel, cruisePanel, updatePanel } from './boating.ts'
 import { cruiseMinutes } from '../game/cruise.ts'
 import { TravelCamera } from './photography.ts'
 
+const mallTargets=[...mallStops.filter(v=>['万达抓娃娃','万达卡丁车','万达超市','万达超市收银台'].includes(v.name)),...shopStops]
 export class Panels {
+  private section=0
   controls:Controls
+  arcade?:Arcade
   private hud:Hud
   private s:Progress
   private player:Player
@@ -54,7 +63,7 @@ export class Panels {
       else if(this.mode==='aerial')p.aerial.zoom(delta)
       else if(!this.mode||this.mode==='photo')p.distanceChange(delta)
     }
-    c.onBlur=()=>{p.stop();if(this.started)save(s)}
+    c.onBlur=()=>{this.arcade?.pause();p.stop();if(this.started)save(s)}
     p.onKnock=hit=>{
       this.stopping=undefined
       this.setSprint(false)
@@ -72,7 +81,7 @@ export class Panels {
   }
   get sceneMinutes(){return this.mode==='cruise'?cruiseMinutes:this.photo.minutes}
   get paused(){return !!this.mode}
-  get covered(){return this.paused&&!this.canLook&&this.mode!=='dialogue'&&this.mode!=='fish'}
+  get covered(){return this.paused&&!this.arcade&&!this.canLook&&this.mode!=='dialogue'&&this.mode!=='fish'}
   get canLook(){return ['photo','tower','aerial','boat','cruise'].includes(this.mode)}
   key(key:string){
     if(key==='Escape') {
@@ -82,6 +91,7 @@ export class Panels {
       else this.action('menu')
       return
     }
+    if(this.arcade){this.arcade.key(key);return}
     if(this.mode==='boat'||this.mode==='cruise'){
       if(key==='KeyE'||key==='Enter')this.close()
       if(key==='KeyZ')this.action('helm')
@@ -108,6 +118,8 @@ export class Panels {
   }
   close(){
     const player=this.player
+    this.arcade?.dispose()
+    this.arcade=undefined
     this.result=undefined
     this.hud.maps.release()
     player.fishing.hide()
@@ -134,6 +146,7 @@ export class Panels {
   }
   private open(mode:string,title:string,content:string) {
     this.mode=mode
+    this.hud.dismissArrival()
     this.stopping=undefined
     this.setSprint(false)
     this.player.stop()
@@ -142,7 +155,7 @@ export class Panels {
     el('hud').hidden=true
     this.wrap.hidden=false
     this.wrap.className=mode
-    this.wrap.innerHTML=(this.canLook||mode==='dialogue'||mode==='fish')?content:`<section role="dialog" aria-label="${title}" aria-modal="true" class="panel">
+    this.wrap.innerHTML=(this.canLook||mode==='dialogue'||mode==='fish'||mode==='arcade')?content:`<section role="dialog" aria-label="${title}" aria-modal="true" class="panel">
       <header><h2>${title}</h2><button data-action="close" class="cross" aria-label="关闭">${icon('close',23)}</button></header>
       <div class="content">${content}</div>
     </section>`
@@ -170,6 +183,10 @@ export class Panels {
   }
   private vehicle(kind:VehicleKind){
     const p=this.player,s=this.s,label=vehicleNames[kind]
+    if(!p.mounted&&retailSpot(s.position)){
+      this.hud.toast('请先走出店铺，到车库或路边再用车',true)
+      return
+    }
     if(p.escalator||floorIndex(s.position)>0){
       this.hud.toast('请步行到首层或车库再用车',true)
       return
@@ -206,6 +223,25 @@ export class Panels {
     this.hud.render(this.time,true)
     this.persist()
   }
+  private market(basket=false){
+    const spot=retailSpot(this.s.position)
+    if(spot?.kind!=='market')return
+    const wrap=this.wrap.querySelector('.content')
+    const content=marketPage(this.s,this.section,basket,spot.register)
+    if(this.mode==='market'&&wrap){
+      const top=wrap.scrollTop
+      wrap.innerHTML=content
+      wrap.scrollTop=top
+    }else this.open('market','惠顺多超市 · B1',content)
+  }
+  private directory(){
+    const sections=[2,-1,0,1,3].map(floor=>{
+      const rows=mallTargets.map((spot,i)=>floorIndex(spot.point)===floor?
+        '<button class="'+(i<4?'featured':'')+'" data-action="visit-'+i+'">'+spot.name.split(' · ').pop()+'</button>':'')
+      return '<h4>'+floorName(floor)+' · '+departments[floor+2]+'</h4><div class="store-grid">'+rows.join('')+'</div>'
+    })
+    this.open('directory','商场导览','<p class="notes">选择店铺，自动步行到店。跨层时会搭乘直梯。</p>'+sections.join(''))
+  }
   private interact(){
     const s=this.s,p=this.player
     if(p.escalator)return
@@ -214,7 +250,22 @@ export class Panels {
       const floor=floorIndex(s.position)
       this.open('lift','万达广场 · 选择楼层',layers.slice().reverse().map(i=>
         `<button data-action="lift-${i}" ${i===floor?'disabled':''}><b>${floorName(i)}</b><span>${departments[i+2]}</span>${i===floor?'当前层':icon('enter',18)}</button>`
-      ).join(''))
+      ).join('')+button('mall-directory','商场导览 · 找店铺'))
+      return
+    }
+    const store=p.mounted?undefined:retailSpot(s.position)
+    if(store?.kind==='kart'||store?.kind==='claw'){
+      this.open('arcade',store.title,'<section id="cabinet" aria-label="'+store.title+'"></section>')
+      this.arcade=new Arcade(store.kind,s,this.controls,this.sound,()=>this.persist())
+      return
+    }
+    if(store?.kind==='market'){
+      this.section=store.section
+      this.market(store.register&&pieces(s.mall.cart)>0)
+      return
+    }
+    if(store?.kind==='shop'){
+      this.open('shop',tenants[store.shop.id],shopPage(store.shop,s))
       return
     }
     const near=nearby(s)
@@ -320,17 +371,63 @@ export class Panels {
       }
     }
   }
-  private map(custom=false) {
+  visit(){
+    const url=new URL(location.href)
+    const stop=linkedStop(url.searchParams.get('visit'))
+    if(!stop||this.mode)return
+    this.map(false,stop)
+    // Reloading later should resume normal play, even inside the mall.
+    url.searchParams.delete('visit')
+    history.replaceState(history.state,'',url)
+  }
+  private map(custom=false,initial?:typeof mallStops[number]) {
     this.open('map','化州城区',`<div class="map-wrap">${this.hud.maps.html()}</div>
       <div class="map-notes">点选建筑查看轮廓来源 · 拖动或缩放<span>深色为资料轮廓，浅色为补建 · 游戏地图</span></div>`)
     this.hud.maps.drawLarge(custom&&this.s.waypoint?this.s.waypoint:this.selected,
-      ()=>this.hud.toast('请选择城区边界内的位置'))
+      ()=>this.hud.toast('请选择城区边界内的位置'),initial)
   }
   action(key:string){
     const p=this.player,s=this.s,g=goal(s)
     if(p.recovering&&['jump','wave','sprint','repair','car','ride','bicycle','guide','interact','go'].includes(key))return
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
+    if(key==='mall-directory'){this.directory();return}
+    if((this.mode==='directory'&&key.startsWith('visit-'))||(this.mode==='market'&&key==='to-register')){
+      const target=key==='to-register'?mallTargets.find(v=>v.name==='万达超市收银台'):mallTargets[Number(key.slice(6))]
+      if(target){
+        s.pin=null;s.waypoint=target.point
+        this.close()
+        this.guide(target.point)
+      }
+      return
+    }
+    if(this.mode==='market'&&key!=='close'){
+      const [action,n]=key.split('-'),i=Number(n)
+      if(action==='pay'){
+        const order=checkout(s)
+        if(order){
+          this.persist()
+          this.sound.effect('pop')
+          this.open('receipt','购物小票',receipt(order))
+        }
+      }else if(action==='put'||action==='less'){
+        if(changeCart(s.mall,i,action==='put'?1:-1))this.persist()
+        this.market(!!this.wrap.querySelector('[data-action="pay"]'))
+      }else{
+        if(action==='shelf')this.section=i
+        this.market(action==='basket')
+      }
+      return
+    }
+    if(this.mode==='bag'&&key.startsWith('use-')){
+      const index=Number(key.slice(4))
+      if(useItem(s,index)){
+        this.sound.effect('pop')
+        this.persist()
+        this.open('bag','橘城手账',journal(s,'bag'))
+      }else this.hud.toast('体力或畅跑时间已满，稍后再用')
+      return
+    }
     if(this.mode==='lift'&&key.startsWith('lift-')){
       const floor=Number(key.slice(5))
       if(p.takeLift(floor)){

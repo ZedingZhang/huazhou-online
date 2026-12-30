@@ -114,18 +114,6 @@ export function restoreMallPosition(p:Point){
   else if(Math.abs(x)>126||z< -40||z>38)p.y=rampAt(p)?mallSurface(p):0
 }
 
-// Freestanding displays leave clear walking lanes on both sides of the void.
-export const displays=[
-  {type:'fashion',floor:1,x:-44,z:-5.77,w:9.8,d:2.35},
-  {type:'sport',floor:1,x:39,z:5.79,w:9.8,d:2.35},
-  {type:'arcade',floor:2,x:-42,z:-6.49,w:14,d:3.95},
-  {type:'karts',floor:2,x:42,z:4.64,w:21,d:6.9},
-  {type:'cinema',floor:3,x:-41,z:-6.23,w:19.3,d:4.51},
-  {type:'food',floor:3,x:43,z:6.45,w:22,d:4.09},
-] as const
-export const arcadeGames=[-56.6,-54.7,-52.8,-50.9]
-export const diningStools=Array.from({length:12},(_,i)=>33+i*1.8)
-
 // The chase boom can be several metres back from an axle on the slope.
 // Sample its own station, not the car's, to stay below the overhead boards.
 export function garageCameraLimit(camera:Point,actor:Point){

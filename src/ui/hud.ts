@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { parkingArea, retailSpot } from '../game/retail.ts'
 import { floorName, inGallery } from '../game/mallLevels.ts'
 import { vehicleNames } from '../game/driving.ts'
 import { skyIcon } from '../game/weather.ts'
@@ -98,6 +99,11 @@ export class Hud {
     if(this.popups[this.popups.length-1]!==label)this.popups.push(label)
     if(this.popups.length>3)this.popups.shift()
   }
+  dismissArrival(){
+    this.popups=this.popups.filter(text=>!text.startsWith('已到达'))
+    const box=el('toast')
+    if(box.textContent?.startsWith('已到达')){box.hidden=true;this.toastTime=0}
+  }
   notify(t:number){
     if(this.toastTime>t)return
     const box=el('toast')
@@ -145,7 +151,8 @@ export class Hud {
     if(!force&&t-this.lastTick<.084)return
     this.lastTick=t
     const f=actor.escalator
-    text('area',f?floorName(f.from)+' → '+floorName(f.from+f.dir)+' · 扶梯':inGallery(p)&&!p.y?'化州万达 · 1F':streetName(p))
+    const store=retailSpot(p)
+    text('area',f?floorName(f.from)+' → '+floorName(f.from+f.dir)+' · 扶梯':store?.area??parkingArea(p)??(inGallery(p)&&!p.y?'化州万达 · 1F':streetName(p)))
     text('day','第 '+s.day+' 天')
     text('clock',clockText(s.minutes))
     const sky=skyIcon(s)
@@ -182,7 +189,7 @@ export class Hud {
       text('recovery-label',vehicleNames[bike.kind]+'在 '+Math.ceil(distance(p,bike.center))+' 米外 · 走近后扶车')
     }
     const flight=actor.boarding
-    const service=flight?(flight.dir>0?'上行':'下行')+'扶梯 · '+floorName(flight.from+flight.dir):actor.lift!==undefined?'乘直梯 · 选择楼层':''
+    const service=flight?(flight.dir>0?'上行':'下行')+'扶梯 · '+floorName(flight.from+flight.dir):actor.lift!==undefined?'乘直梯 · 选择楼层':!actor.mounted?store?.title??'':''
     el('prompt').hidden=!!hit||tipped||(!spot&&!parked&&!service)||actor.guiding||!!f||actor.driving&&actor.speed>.5
     if(service)el('prompt').querySelector('b')!.textContent=service
     else if(spot||parked)el('prompt').querySelector('b')!.textContent=parked&&loose?'扶起并骑上'+vehicleNames[parked]:

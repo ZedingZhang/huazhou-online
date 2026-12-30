@@ -4,6 +4,7 @@ import { streets, segments, local, extent } from '../geo/city.ts'
 import { cats, groundHeight, isClear, pavilion, places, type Place } from '../game/town.ts'
 import { byWater } from '../game/riverside.ts'
 import { profiles } from '../game/bridges.ts'
+import { shopStaff, visits } from '../game/shopLife.ts'
 import { floorIndex, groceryRoute, heightOf, shopperRoutes } from '../game/mallLevels.ts'
 import { walks as mallWalks } from '../game/wanda.ts'
 import { arenaPromenade, arenaWalks } from '../game/kangjing.ts'
@@ -68,6 +69,7 @@ for(const b of profiles)if(b.arches)for(const s of [-1,1]){
 for(const [i,path] of mallWalks.entries())track(walkway--,4,i===0?3.86:i===1?2.93:1.73,0,path)
 for(const floor of [1,2,3])for(const path of shopperRoutes)track(walkway--,4,1.33,0,path,floor)
 track(walkway--,4,1.28,0,groceryRoute,-1)
+for(const {line,floor} of visits)track(walkway--,4,1.08,0,line,floor)
 function sample(t:Track,d:number,side:number,forward:number):Sample {
   const s=t.route.find(p=>p.start+p.len>=d)??t.route[t.route.length-1]
   const at=clamp(d-s.start,0,s.len),a=s.a
@@ -258,7 +260,7 @@ export class Life {
     this.last.x=p.x;this.last.z=p.z
     this.pedestrians.length=0
     this.upright.length=0
-    const vendors=sellerSites.find(row=>distance(row[0],p)<98)
+    const vendors=shopStaff(p)??sellerSites.find(row=>distance(row[0],p)<98)
     // Reuse the same rigs in both markets. Warm up one per frame on the
     // approach instead of constructing another crowd at the starting street.
     if(vendors&&this.sellers.length<vendors.length){

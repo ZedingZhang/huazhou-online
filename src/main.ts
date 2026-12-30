@@ -115,7 +115,7 @@ async function start(){
     last=0
     if(document.hidden){
       refineTextures(false)
-      controls.reset();player.stop()
+      controls.reset();player.stop();panels.arcade?.pause()
       if(panels.started)save(s)
     }
   })
@@ -129,6 +129,14 @@ async function start(){
     const elapsed=now-last
     if(panels.covered&&!first&&elapsed<125)return
     const dt=last?Math.min(.085,Math.max(.001,elapsed*.001)):1/60
+    if(panels.arcade){
+      last=now
+      renderer.info.reset()
+      panels.arcade.frame(renderer,dt)
+      t+=dt
+      sound.update(t,dt,sky.night,0,weather,panels.arcade.speed,controls.brake)
+      return
+    }
     const jump=Math.hypot(s.position.x-focus.x,s.position.z-focus.z)>41
     const active=!!last&&!jump&&!covered&&!panels.covered
     if(graphics.frame(s.quality,elapsed,active))resize()
@@ -212,6 +220,7 @@ async function start(){
     if(first){
       progress('街区已就绪',100)
       boot.style.opacity='0'
+      if(location.protocol!=='file:')panels.visit()
       setTimeout(()=>{boot.remove();prepareSkinContacts()},460)
       first=false
     }

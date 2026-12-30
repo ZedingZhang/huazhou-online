@@ -1,3 +1,4 @@
+import { shopOutline } from './shops.ts'
 import { inside, local, rectangle, type Line } from '../geo/city.ts'
 import { type Point } from './math.ts'
 
@@ -36,7 +37,7 @@ export function flank(g:Gate){
 }
 const rear=[point(-132,-47),point(-19,-47),point(-19,-23),point(132,-23)]
 export const perimeter=[...flank(east).reverse(),...frontage,...flank(west),...rear.slice(1,3).reverse()]
-// Shop backs are solid. Leave a continuous public gallery under three
+// The front edge of the shops defines the public gallery under three
 // skylights, with the two sloping corridors meeting the actual door openings.
 export const shopFronts=[
   [edge(east,-opening),point(-99,17),point(-84,17),point(-73,8.5),
@@ -46,12 +47,13 @@ export const shopFronts=[
     point(-25,-8.5),point(-16,-17),point(16,-17),point(25,-8.5),
     point(73,-8.5),point(84,-17),point(102,-17),point(112,-8),point(112,6),edge(west,opening)],
 ]
+const [south,north]=shopFronts.map(shopOutline)
 export const hallPlots=[
-  plazaLine([...shopFronts[0],...frontage.slice().reverse()]),
-  plazaLine([...shopFronts[1],...flank(west).slice(0,-1),
+  plazaLine([...south,...frontage.slice().reverse()]),
+  plazaLine([...north,...flank(west).slice(0,-1),
     point(132,-7),point(114,-7),point(114,-19),point(132,-19),point(132,-23),...rear.slice(1,3).reverse(),...flank(east).reverse()]),
 ]
-export const aisle=shopFronts[0].concat(shopFronts[1].slice().reverse())
+export const aisle=south.concat(north.slice().reverse())
 export const foodStreet={x:59,z:-29,width:154,depth:12}
 export const galleryBridges=[14,64,131]
 export const streetPlanters=[-3,9,25,37,49,61,74,83,101,113,123].flatMap(x=>[{x,z:-25.56},{x,z:-34.08}])

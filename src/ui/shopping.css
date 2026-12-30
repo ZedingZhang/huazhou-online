@@ -1,0 +1,69 @@
+.wallet-title,.prize-list,.kart-record,.goods-list{margin-bottom:16px}
+.wallet-title .price,.subtotal .price{display:inline-flex;vertical-align:middle;margin-left:6px}
+.aisles,.prize-list,.store-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.aisles button,.store-grid button{border:1px solid #cedbd4;color:#305653;border-radius:6px;background:#fff;padding:9px 2px;font-size:14px}
+.aisles [aria-pressed=true],.store-grid .featured{background:#266153;color:white;border-color:#266153}
+.goods-list{margin-top:13px}
+.product{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.product:last-child{border-bottom:1px solid var(--line)}
+.product-art{width:55px;flex-shrink:0;background:#eeebe0;border-radius:10px}
+.goods-name{display:grid;gap:4px;flex:1}
+.goods-name b{font-size:16px}
+.product .unit{display:flex;align-items:center;font-size:13px;gap:3px}
+.product .price{padding:0;background:none}
+.quantity{display:flex;align-items:center;gap:6px}
+.quantity button,.use-goods{background:#e3efe8;color:var(--pine);font-weight:bold;border:1px solid #bdd4ca;border-radius:6px;width:36px;height:36px;font-size:19px}
+.use-goods{font-size:14px;width:70px}
+.quantity button:last-child{background:var(--pine);color:white}
+.quantity b{min-width:20px;text-align:center}
+.subtotal{margin:2px 0 14px}
+.panel p.till-note,.panel .shortfall{margin-top:11px;font-size:13px;line-height:1.62;color:var(--faint)}
+.panel .shortfall{color:#8f341f;background:#fae7db;border-radius:4px;margin:0 0 14px;padding:10px}
+.till-slip{text-align:center;line-height:1.7;margin:4px auto 23px;max-width:315px}
+.till-slip svg{margin:0 auto 10px;color:#216956}
+.till-slip>div:nth-of-type(2){margin:15px 0;padding:12px 0;border-block:1px dashed #b1c4b7}
+.prize-list{margin-top:13px}
+.prize-list>div{display:flex;align-items:center;gap:6px;padding:9px 7px;background:#eaece7;border-radius:7px;color:var(--faint);font-size:13px}
+.prize-list>div.won{background:#ffedd8;color:#70391c}
+.prize-list b{margin-left:auto;font-size:11px}
+.prize-list i{display:block;position:relative;background:var(--fur);height:21px;width:24px;border-radius:50%;box-shadow:inset 0 -2px 1px #62331a26}
+.prize-list>div:not(.won) i{filter:grayscale(100%);opacity:.55}
+.prize-list i:before,.prize-list i:after{position:absolute;content:"";border-radius:50%}
+.prize-list i:before{left:2px;top:-2px;width:7px;height:7px;background:var(--fur);box-shadow:13px 0 var(--fur)}
+.prize-list i:after{left:6px;top:8px;background:#423037;width:3px;height:4px;box-shadow:9px 0 #423037,4.5px 3px white}
+.shop-tools,.store-grid{margin-top:12px}
+.store-grid{grid-template-columns:repeat(2,1fr);margin-bottom:16px}
+@media(max-width:530px){
+  .product{gap:7px}
+  .product-art{width:39px}
+  .goods-name b{font-size:14px}
+  .goods-name small{font-size:11px}
+  .product .unit{font-size:12px}
+  .quantity{gap:2px}
+  .quantity button{width:31px}
+  .prize-list{grid-template-columns:1fr 1fr}
+  .product .price svg{display:none}
+  .market .panel .content{padding:12px}
+}
+@media(max-width:370px){
+  .market .product-art{display:none}
+  .aisles button,.store-grid button{font-size:12px}
+}
+@media(max-height:480px) and (min-width:610px){
+  .market .panel,.receipt .panel{width:min(92vw,756px)}
+  .market .panel .content,.receipt .panel .content{padding:9px 15px 12px}
+  .market .aisles{grid-template-columns:repeat(6,1fr)}
+  .market .aisles button{font-size:13px}
+  .market .goods-list{display:grid;grid-template-columns:1fr 1fr;column-gap:20px}
+  .market .product{gap:6px;padding:8px 0}
+  .market .product-art{display:none}
+  .market .goods-name b{font-size:14px}
+  .market .goods-name small{font-size:11px}
+  .market .quantity{gap:2px}
+  .market .quantity button{width:31px}
+  .market .goods-list .product:last-child{border-bottom:0}
+  .market .goods-list,.market .wallet-title,.market .subtotal,.market .controls-row,.receipt .controls-row{margin:5px 0}
+  .till-slip{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px;align-items:center;text-align:left;max-width:560px;margin:9px auto}
+  .till-slip>div:first-child{display:none}
+  .till-slip>div:nth-of-type(2){grid-column:2;grid-row:1/4;margin:0}
+}

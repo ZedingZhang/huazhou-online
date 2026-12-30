@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { bypass, bypassZ, chargers, garageDepth, garageWidth, market, marketWalls, parkingRows, perimeterWalls, pillars, rampWalls, shelves } from '../game/garage.ts'
+import { baySide, bypass, bypassZ, chargers, crossings, garageDepth, garageWidth, parkingRows, perimeterWalls, pillars, rampWalls, zoneAt } from '../game/garage.ts'
 import { basementBank, deck, entryLane, exitLane, heightOf, nearMall, rampLength, ramps, rampWidth, rect, stairHole } from '../game/mallLevels.ts'
 import { type Point, randomGenerator } from '../game/math.ts'
 import { garage, mallPoint, wanda } from '../game/wanda.ts'
@@ -7,9 +7,9 @@ import { model } from './assets.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { distantMesh } from './detail.ts'
 import { type XYZ } from './geometry.ts'
-import { boardUV, type Board } from './mallSigns.ts'
+import { boardUV, glyphUV, zoneUV, type Board } from './mallSigns.ts'
 import { lifts } from './mallRetail.ts'
-import { tenantUV } from './wandaSigns.ts'
+import { supermarket } from './supermarket.ts'
 import { ink, silver, slab } from './wandaShapes.ts'
 
 const white=0xf9f6ee,yellow=0xffc431,black=0x222328,concrete=0x969e9c
@@ -110,10 +110,14 @@ function deckShell(w:TownBuilder,floor:number){
   }
   for(const {x,z} of pillars(floor)){
     b.box(x,2.342,z,.862,4.896,.862,0xd0d4ca)
-    b.box(x,1.872,z,.874,1.624,.874,color)
+    const zone=zoneAt(x,floor),band=sector(zone)
+    b.box(x,1.872,z,.874,1.624,.874,band)
     for(const s of [-1,1]){
       for(const v of [-1,1])for(let j=0;j<5;j++)b.box(x+s*.415,.111+j*.217,z+v*.415,.153,.216,.152,j%2?black:yellow)
-      w.layer('mallSigns').plane(x,2.12,z+s*.443,.805,.321,white,s===1?0:Math.PI,0,boardUV(upper?'b1':'b2'))
+      // Both faces of a column can be read from the driving aisle.
+      w.layer('mallSigns').plane(x,2.31,z+s*.444,.844,.273,white,s===1?0:Math.PI,0,zoneUV(zone))
+      w.layer('mallSigns').plane(x,1.684,z+s*.445,.673,.694,white,s===1?0:Math.PI,0,glyphUV(zone))
+      w.layer('mallSigns').plane(x+s*.445,1.848,z,.718,.756,white,s*Math.PI/2,0,glyphUV(zone))
     }
   }
   for(const z of [-29.47,-13,10.82,26.55]){
@@ -131,7 +135,7 @@ function deckShell(w:TownBuilder,floor:number){
     const next=upper?x<50?'b1':'second':'b2'
     overhead(w,x,3.642,entryLane,next)
     overhead(w,x,3.642,exitLane,upper?(x===-15?'right':'out'):'first',-1)
-    for(const s of [-1,1])w.layer('mallSigns').plane(x+s*.087,3.642,s>0?exitLane:entryLane,4.36,.876,white,s*Math.PI/2,0,boardUV(upper?'b1':'b2'))
+    for(const s of [-1,1])w.layer('mallSigns').plane(x+s*.087,3.642,s>0?exitLane:entryLane,4.36,.876,white,s*Math.PI/2,0,zoneUV(zoneAt(x,floor)))
   }
   // At the blind ends of the second ramp, sign the cross aisle past
   // the lift shafts all the way back to the uphill lane.
@@ -154,25 +158,63 @@ function deckShell(w:TownBuilder,floor:number){
     b.plane((a+end)/2,.032,z,end-a,.117,white,0,-Math.PI/2)
   }
   // Stripe pedestrian crossings towards both lifts and across the drive aisle.
-  for(const x of (upper?[64,0,-49]:[-49,0,64])){
-    for(let i=0;i<15;i++)b.plane(x,.039,-18.13+i*.736,3.1,.38,0xe1dcc3,0,-Math.PI/2)
+  for(const x of crossings(floor)){
+    for(let i=0;i<16;i++)b.plane(x,.049,-18.65+i*.748,3.1,.393,0xf4f1d3,0,-Math.PI/2)
+    for(const z of [-22.37,-3.221]){
+      const band=sector(zoneAt(x,floor))
+      b.plane(x,.035,z,3.11,6.18,band,0,-Math.PI/2)
+      for(const s of [-1,1])b.plane(x+s*1.49,.043,z,.092,6.18,white,0,-Math.PI/2)
+    }
+    if(x===-79||x===-37||x===-49||x===64){
+      const label=x===-79||x===-37?'marketExit':'mall'
+      // A straight walking strip through the cleared row leads to each
+      // supermarket entrance and to the vestibules of the two lifts.
+      b.plane(x,.035,2.41,3.11,5.68,sector(zoneAt(x,floor)),0,-Math.PI/2)
+      for(const s of [-1,1])b.plane(x+s*1.49,.043,2.41,.092,5.68,white,0,-Math.PI/2)
+      overhead(w,x,3.63,-5.68,label,2)
+      for(const z of [-4.23,2.61])w.local(x,.048,z,-Math.PI/2,()=>arrow(w,0,0,0,1))
+    }
+  }
+  // Low wheel stops and the hatched lift forecourts leave the transverse
+  // bypass and walking lines clear, including at its two turning pockets.
+  for(const x of [-49,64]){
+    b.plane(x,.052,6.42,7.16,2.78,0xb9874c,0,-Math.PI/2)
+    for(const s of [-1,1])for(let j=0;j<4;j++)b.plane(x+s*(2.012+j*.42),.062,6.42,.14,2.74,0xffdd81,.24,-Math.PI/2)
+    w.layer('mallSigns').plane(x,.063,6.44,3.036,.82,white,Math.PI,-Math.PI/2,boardUV('mall'))
   }
   b.plane(0,.024,6.282,235,2.72,color,0,-Math.PI/2)
   for(const s of [-1,1])b.plane(0,.029,6.282+s*1.296,235,.077,white,0,-Math.PI/2)
 }
+const sector=(zone:string)=>[0xbf6047,0xa27731,0x32838d,0x7376ad,0x128775,0x515dac,0x2d83a9,0x724988,0x975170,0x327884]['ABCDEFGHIJ'.indexOf(zone)]
 function stripeStalls(w:TownBuilder,slots:typeof parkingRows[number]['slots']){
   const b=w.layer('concrete')
-  for(const {x,z,charge,parked} of slots){
-    const tone=charge?0x1c9470:0x74817f
+  for(const {x,z,charge,parked,code,access,zone} of slots){
+    const tone=charge?0x1c9470:access?0x3665a2:0x74817f
     b.plane(x,.017,z,2.96,5.447,tone,0,-Math.PI/2)
     for(const s of [-1,1]){
       b.plane(x+s*1.457,.024,z,.084,5.51,white,0,-Math.PI/2)
       b.plane(x,.029,z+s*2.673,2.93,.093,white,0,-Math.PI/2)
     }
+    const face=baySide(z)
+    w.local(x,0,z,face>0?0:Math.PI,()=>{
+      b.plane(0,.032,2.203,2.78,.722,sector(zone),0,-Math.PI/2)
+      for(const [i,digit] of [...code].entries()){
+        w.layer('mallSigns').plane((i-1.5)*.456,.046,2.2,.457,.595,white,0,-Math.PI/2,glyphUV(digit))
+      }
+      if(!parked&&!charge)for(const s of [-1,1]){
+        b.box(s*.777,.105,-1.88,.637,.179,.162,black)
+        b.box(s*.777,.113,-1.88,.268,.183,.174,yellow)
+      }
+      if(access)w.layer('mallSigns').plane(0,.048,.061,2.671,.72,white,0,-Math.PI/2,boardUV('family'))
+    })
     if(parked)b.plane(x,.034,z,2.116,4.727,0x505651,0,-Math.PI/2)
     if(charge){
       b.box(x,.093,3.614,1.722,.185,.22,yellow)
-      w.layer('mallSigns').plane(x,.042,.166,2.586,.686,white,Math.PI,-Math.PI/2,boardUV('charge'))
+      const glow=w.layer('mallGlow')
+      // A white lightning bolt on each of the three green bays.
+      glow.face([x-.48,.046,1.64],[x+.19,.046,2.993],[x+.12,.046,1.64],0xd5ffd1)
+      glow.face([x+.48,.046,1.94],[x-.19,.046,.59],[x-.12,.046,1.94],0xd5ffd1)
+      glow.box(x,.046,1.79,.626,.012,.32,0xd5ffd1)
     }
   }
 }
@@ -197,45 +239,6 @@ function charging(w:TownBuilder){
     b.box(72,3.53,4.462,8.812,1.146,.124,ink)
     w.layer('mallSigns').plane(72,3.527,4.463+s*.069,7.97,1.097,white,s>0?0:Math.PI,0,boardUV('charge'))
     b.cyl(72+s*3.482,4.4,4.45,.032,.932,ink,6)
-  }
-}
-
-function supermarket(w:TownBuilder){
-  const b=w.layer('gallery'),d=w.detail
-  for(const {x,z,w:width,d:depth} of marketWalls)b.box(x,2.37,z,width,4.787,depth,0x39403c)
-  b.box(market.x,4.028,9,market.w,1.471,.571,0x115944)
-  b.plane(market.x,.018,market.z,market.w,market.d,0xe2d5b9,0,-Math.PI/2)
-  for(const x of [-79,-37]){
-    w.layer('mallSigns').plane(x,4.027,8.691,7.466,1.45,white,Math.PI,0,boardUV('market'))
-    for(const s of [-1,1]){
-      b.box(x+s*2.94,1.577,9,.107,3.166,.19,silver)
-      b.box(x+s*3.723,1.443,9,1.662,2.914,.112,0x71999a)
-    }
-  }
-  for(const x of [-89,-69,-61,-27])w.layer('plazaSigns').plane(x,1.665,8.811,7.62,3.291,white,Math.PI,0,tenantUV(7,true))
-  for(let x=-94;x<-21;x+=6){
-    b.box(x,4.051,22,.253,.139,24,black)
-    w.layer('mallGlow').box(x,3.949,22,.152,.099,23,0xffecb7)
-    w.layer('plazaSigns').plane(x,1.571,34.71,5.962,3.07,white,Math.PI,0,tenantUV(7,true))
-  }
-  for(const [i,{x,z,w:width,d:depth}] of shelves.entries()){
-    b.box(x,.782,z,width,1.532,depth,0x8b674a)
-    for(const s of [-1,1]){
-      w.layer('plazaSigns').plane(x,1.081,z+s*(depth/2+.014),1.564,2.144,white,s>0?0:Math.PI,0,tenantUV(7,true))
-      for(let j=0;j<3;j++){
-        w.layer('plazaSigns').plane(x+s*.782,.798,z+(j-1)*depth/3,depth/3,1.5,white,s*Math.PI/2,0,tenantUV(7,true))
-      }
-      d.box(x+s*.797,1.429,z,.087,.06,depth,0xffecd3)
-    }
-    for(let j=0;j<16;j++){
-      const c=[0xe09336,0x95ac51,0xcc3935,0xffcd6d][(i+j)%4]
-      d.box(x,1.645,z+(j-7.5)*depth/16,1.309,.224,depth/16-.099,c)
-    }
-    if(i%3===0){
-      b.box(x,3.2,15.84,4.12,.886,.192,ink)
-      w.layer('mallSigns').plane(x,3.2,15.738,4.037,.816,white,Math.PI,0,boardUV(i<3?'deli':i<7?'snack':'bakery'))
-      for(const s of [-1,1])d.cyl(x+s*1.691,4.154,15.844,.024,1.421,black,6)
-    }
   }
 }
 

@@ -1,6 +1,7 @@
 import { balconies, balconyRadius, basementBank, stairHole } from '../game/mallLevels.ts'
-import { retail } from './mallRetail.ts'
-import { boardUV, floorUV, type Board } from './mallSigns.ts'
+import { lifts } from './mallRetail.ts'
+import { shopShells } from './shopInteriors.ts'
+import { floorUV } from './mallSigns.ts'
 import { escalators } from './escalators.ts'
 import { aisle, atria, galleryEscalators, galleryLevel as floor, kiosks, shopFronts } from '../game/wanda.ts'
 import { TAU, type Point } from '../game/math.ts'
@@ -109,39 +110,33 @@ function arcades(w:TownBuilder){
   }
 }
 
-const tenantTypes=[
-  [15,14,6,5,13,14],[0,1,2,3,13,2],[7,4,7,1,7,5],[9,10,11,12,9],
-]
-const mallTitles:Board[][]=[
-  ['gold','cosmetics','bakery','cafe','fashion','cosmetics'],['fashion','sport','shoes','fashion','sport','shoes'],
-  ['baby','book','toys','baby','toys','cafe'],['meal','cafe','grill','noodles','food'],
-]
+// Curved and diagonal sections between open storefronts carry light boxes,
+// floor directories and fluted panels instead of painted-over shop doors.
 function shopWindows(w:TownBuilder){
   for(const [idx,path] of shopFronts.entries()){
     const order=idx?path:path.slice().reverse()
-    for(let j=1;j<order.length;j++)panel(w,order[j-1],order[j],width=>{
-      const b=w.base,d=w.detail,count=Math.max(1,Math.round(width/8)),step=width/count
-      for(let k=0;k<count;k++){
-        const x=(k+.5)*step-width/2,m=j*17+k+idx*19
-        const jamb=m%2?0x382f2d:0x827167
-        b.box(x,11.93,-.28,step+.08,23.97,.39,0x4d4341)
-        for(let level=0;level<4;level++){
-          const y=level*floor,i=tenantTypes[level][m%tenantTypes[level].length]
-          const window=[0,1,2,3,4,5,6,2,4,7,5,6,7,1,3,4][i]
-          const prints=w.layer('plazaSigns')
-          prints.plane(x,y+2.07,0,step+.015,4.23,0xfff4e7,0,0,tenantUV(window,true))
-          b.box(x-step/2,y+2.66,.068,.421,5.34,.37,jamb)
-          b.box(x,y+4.71,.052,step+.02,1.128,.27,jamb)
-          const label=mallTitles[level][m%mallTitles[level].length]
-          w.layer('mallSigns').plane(x,y+4.634,.207,Math.min(step-.525,6.46),.92,0xffffff,0,0,boardUV(label))
-          w.layer('mallGlow').box(x,y+4.12,.285,step-.21,.051,.067,0xffda97)
-          for(const s of [-1,1])d.box(x+s*step*.283,y+2.09,.069,.048,4.076,.076,0x61594e)
+    for(let j=1;j<order.length;j++){
+      if(order[j-1].z===order[j].z)continue
+      panel(w,order[j-1],order[j],width=>{
+        const count=Math.max(1,Math.round(width/5.8)),step=width/count
+        for(let k=0;k<count;k++){
+          const x=(k+.5)*step-width/2
+          w.layer('gallery').box(x,11.93,-.21,step+.04,23.97,.382,k%2?0xe3c5a9:0xd3bca4)
+          for(const s of [-1,1]){
+            w.base.box(x+s*(step/2-.16),11.93,0,.18,23.94,.104,bronze)
+            w.layer('mallGlow').box(x+s*(step/2-.34),11.93,.033,.037,23.94,.037,0xffe2bd)
+          }
+          for(let level=0;level<4;level++){
+            const y=level*floor
+            const art=(['flowers','fruit','mall','treat','movie'] as const)[(level+j+k+idx)%5]
+            const a=Math.min(step-.92,2.64)
+            w.base.box(x,y+2.21,.067,a+.133,3.39,.148,ink)
+            w.layer('plazaSigns').plane(x,y+2.21,.156,a,3.25,white,0,0,printUV(art))
+            w.layer('mallSigns').plane(x,y+4.58,.054,Math.min(step-.62,4.22),.746,white,0,0,floorUV(level))
+          }
         }
-        w.layer('glass').plane(x,2.02,.087,step-.379,4,0x9eb5be)
-        d.box(x,.118,.128,step-.18,.205,.246,0x857875)
-        if(k%2===0)w.lamp(x,3.91,.92,6.74,.387,.22)
-      }
-    })
+      })
+    }
   }
 }
 
@@ -166,7 +161,8 @@ export function mallHall(w:TownBuilder){
   shopWindows(w)
   escalators(w)
   skyGarden(w)
-  retail(w)
+  for(let i=0;i<=3;i++)lifts(w,i)
+  shopShells(w)
   overlooks(w)
   islandCounters(w)
 }

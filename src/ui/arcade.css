@@ -1,0 +1,71 @@
+#overlay.arcade{background:none;backdrop-filter:none;display:block;touch-action:none}
+#cabinet{--accent:#ffd14e;--edge:clamp(14px,2vw,32px);position:absolute;inset:0;touch-action:none;color:white;background:linear-gradient(#100f195c,transparent 25%,transparent 69%,#11111f69);font-variant-numeric:tabular-nums}
+#cabinet.claw{--accent:#8ffde7}
+.play-top,.play-controls,.play-status,#kart-map,#cabinet [data-game=assist]{position:absolute}
+.play-top{display:flex;top:max(var(--edge),env(safe-area-inset-top));left:var(--edge);right:var(--edge);align-items:flex-start;gap:14px;pointer-events:none}
+.play-title,#play-stat,.play-menu>button,#kart-map,#cabinet [data-game=assist],.play-controls button,.play-status{border:1px solid #ffffff3d;box-shadow:0 6px 22px #0d0a1821;background:#181522d9;border-radius:12px}
+.play-title{display:grid;gap:2px;padding:10px 16px;border-left:5px solid var(--accent)}
+.play-title small{font-size:12px;color:var(--accent);letter-spacing:.08em;font-weight:bold}
+.play-title b{font-size:23px;letter-spacing:.08em}
+#play-stat{font-size:18px;font-weight:700;padding:11px 17px}
+.play-menu{display:flex;margin-left:auto;gap:9px}
+.play-menu button,#cabinet [data-game=assist]{padding:11px 18px;font-weight:600}
+#kart-map{left:var(--edge);top:calc(var(--edge) + 86px);width:clamp(127px,15vw,213px);pointer-events:none}
+#cabinet [data-game=assist]{right:var(--edge);top:calc(var(--edge) + 58px);font-size:13px;padding:10px 14px}
+#cabinet [aria-pressed=true]{color:var(--accent)}
+.play-status{bottom:max(5vh,29px);left:50%;transform:translateX(-50%);padding:11px 21px;text-align:center;display:grid;gap:3px;white-space:nowrap;pointer-events:none}
+.play-status b{color:var(--accent);font-size:21px}
+.play-status span{font-size:13px}
+.play-controls{bottom:max(var(--edge),env(safe-area-inset-bottom));left:var(--edge);right:var(--edge);display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.play-controls>div,.play-controls button{display:flex;gap:9px}
+.play-controls button{width:clamp(59px,6.6vw,98px);height:clamp(68px,7vw,105px);touch-action:none;align-items:center;justify-content:center;flex-direction:column;font-weight:bold;font-size:17px;background:#181522ad;gap:4px;pointer-events:auto}
+.play-controls button.held,.play-menu button:hover,#cabinet button:active{background:white;color:#171324}
+.play-controls kbd{font:13px system-ui;opacity:.8}
+.play-controls [data-hold=up],.play-controls [data-game=grab]{background:var(--accent);color:#221d2a}
+.play-controls [data-game=grab]{border-radius:50%;width:clamp(88px,9vw,132px);height:clamp(88px,9vw,132px);font-size:22px;border:5px solid #17142263}
+.play-controls button:disabled{opacity:.42}
+.play-controls .play-arrows{display:grid;grid-template-areas:". u ." "l b r";gap:6px}
+.play-arrows [data-hold=up]{grid-area:u}
+.play-arrows [data-hold=left]{grid-area:l}
+.play-arrows [data-hold=right]{grid-area:r}
+.play-arrows [data-hold=back]{grid-area:b}
+.play-arrows button{width:clamp(48px,5vw,72px);height:clamp(48px,5vw,72px)}
+.touch .play-controls kbd{display:none}
+#play-result{position:absolute;inset:0;display:grid;place-items:center;background:#120a2380;backdrop-filter:blur(4px)}
+#play-result>div{background:#1c192bef;border:1px solid #ffffff35;box-shadow:0 12px 50px #140c26a8;border-radius:18px;padding:clamp(19px,4vw,40px);width:min(425px,91vw);text-align:center;animation:enter .2s}
+#play-result small{color:var(--accent);letter-spacing:.2em;font-weight:bold}
+#play-result h2{font-size:27px;margin:7px 0 12px}
+#play-result p{line-height:1.9;font-size:15px;color:#f6f4ff}
+#play-result>div>div{display:flex;gap:12px;margin-top:23px}
+#play-result button{background:#ffffff1a;padding:14px 3px;flex:1;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:5px}
+#play-result [data-game]{background:var(--accent);color:#191625;font-weight:700}
+@media(max-width:850px),(max-height:510px){
+  #cabinet{--edge:12px}
+  .play-top,.play-menu,.play-controls>div{gap:6px}
+  .play-title{padding:7px 10px}
+  .play-title b{font-size:17px}
+  .play-title small{font-size:10px}
+  #play-stat,.play-menu button{font-size:13px;padding:9px}
+  #cabinet [data-game=assist]{top:54px;font-size:12px;padding:7px 10px}
+  #kart-map{top:71px;width:115px}
+  .play-status{bottom:16px;padding:7px 13px}
+  .play-status b{font-size:16px}
+  .play-status span{font-size:12px}
+  .play-controls button{width:52px;height:61px;font-size:15px}
+  .play-arrows button{width:44px;height:44px;gap:0}
+  .play-controls [data-game=grab]{height:78px;width:78px}
+}
+@media(max-width:640px){
+  .play-status{bottom:max(102px,15vh)}
+  .claw .play-status{bottom:max(135px,17vh)}
+  .play-title{padding:8px}
+  .play-title small{letter-spacing:0}
+  #play-stat{position:absolute;top:59px;left:0}
+  #kart-map{top:118px}
+  .play-controls [data-hold=brake]{width:46px}
+}
+@media(max-height:440px) and (min-width:620px){
+  .play-status{bottom:10px;max-width:33vw;white-space:normal;padding:6px 8px}
+  .play-status span{font-size:11px}
+}
+#cabinet.game-modal>:not(#play-result){visibility:hidden}

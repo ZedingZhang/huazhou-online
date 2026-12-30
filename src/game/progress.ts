@@ -2,6 +2,7 @@ import { validWeather, type WeatherMode } from './weather.ts'
 import { readDents, type Dents } from './damage.ts'
 import { validRest, type RestingSide } from './rollover.ts'
 import { vehicleBody, type Transport, type VehicleBody } from './driving.ts'
+import { mallSave, type MallSave } from './shopping.ts'
 import { inBasement } from './mallLevels.ts'
 import { currentShop } from './interiors.ts'
 import { apart, clamp, distance, type Point } from './math.ts'
@@ -31,6 +32,7 @@ export const slot='hz-real-v2'
 export type Photo={place:string,day:number,time:string,data:string}
 export type Progress = {
   day:number
+  mall:MallSave
   minutes:number
   coins:number
   energy:number
@@ -65,7 +67,7 @@ export type Progress = {
 }
 export function fresh():Progress{
   return {
-    day:1,minutes:510,coins:26,energy:100,boost:0,fruit:0,caught:[0,0,0,0,0],
+    day:1,minutes:510,mall:mallSave(),coins:26,energy:100,boost:0,fruit:0,caught:[0,0,0,0,0],
     visited:[],cats:[],picked:[],stage:0,orders:0,recipe:0,delivery:null,owned:[0],outfit:0,pin:null,waypoint:null,
     position:{...home},transport:'foot',heading:Math.PI+.303,yaw:-.303,music:true,sound:true,weather:'auto',quality:'auto',photos:[],totalMeters:0,bonus:false,
   }
@@ -83,6 +85,7 @@ function decodeState(raw:string|null,partial=false){
     const {albumId,...game}=source
     if(partial&&(!game.position||game.day===undefined||game.minutes===undefined||game.stage===undefined))return undefined
     const s:Progress={...fresh(),...game}
+    s.mall=mallSave(game.mall)
     const ints=[s.day,s.stage,s.orders,s.outfit,s.fruit,s.coins,s.recipe]
     if(!ints.every(n=>Number.isSafeInteger(n)&&n>=0)||s.stage>story.length||s.day<1||s.recipe>=menu.length)return undefined
     const numbers=[s.minutes,s.heading,s.yaw,s.energy,s.boost,s.position.x,s.position.z,s.totalMeters]
@@ -124,7 +127,7 @@ function decodeState(raw:string|null,partial=false){
     if(!s.owned.includes(s.outfit))s.outfit=0
     if(!Array.isArray(s.photos))s.photos=[]
     s.photos=s.photos.slice(0,6).filter(pic=>typeof pic?.data==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(pic.data)
-      &&typeof pic.place==='string'&&/^[\u3400-\u9fff0-9]{1,24}$/.test(pic.place)&&Number.isSafeInteger(pic.day)&&pic.day>=1
+      &&typeof pic.place==='string'&&/^[\u3400-\u9fffA-Za-z0-9 ·]{1,24}$/.test(pic.place)&&Number.isSafeInteger(pic.day)&&pic.day>=1
       &&typeof pic.time==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(pic.time))
     if(!validWeather(s.weather))s.weather='auto'
     if(!['auto','high','low'].includes(s.quality))s.quality='auto'

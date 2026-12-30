@@ -1,5 +1,6 @@
 import { availableFlight, availableLift, flightRun, floorIndex, heightOf, inBasement, landing, laneOffset, layers,
   liftDoor, mallYaw, restoreMallPosition, rideTime, type Flight } from './mallLevels.ts'
+import { retailSpot } from './retail.ts'
 import { plazaPoint } from './wanda.ts'
 import { apart, clamp, damp, distance, angleDiff, mix, type Point } from './math.ts'
 import { overlap, sidestep, type Footprint, type Pedestrian } from './contact.ts'
@@ -211,6 +212,7 @@ export class Motion {
       if(door){p.x=door.x;p.z=door.z;settle(p);this.parked=parked}
       return true
     }
+    if(!this.mounted&&retailSpot(p))return false
     let next=this.byVehicle===kind?this.parked:undefined
     if(kind==='car'){
       next??=pickup(p,s.heading,this.streetUsers??this.traffic)
