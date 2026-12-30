@@ -1,4 +1,6 @@
 import { inside, local, nearestRoad, parks, schoolLot, schoolSquare, marketLot } from '../geo/city.ts'
+import { atWanda } from './wanda.ts'
+import { inPrecinct } from './huacheng.ts'
 import { minzhu } from './minzhu.ts'
 import { courtyardLevel, pondZ, pools } from './academy.ts'
 import { roadHeight } from './underpass.ts'
@@ -80,6 +82,8 @@ export const approach=(k:Place,meters=1.96):Point=>{
 }
 const parkNames=['宝山公园','东山公园','文光公园','化橘红体验园']
 export function streetName(p:Point){
+  const mall=atWanda(p)
+  if(mall)return mall
   if(distance(p,arena)<58||Math.abs(p.x-arena.x)<32&&p.z>=southStair.start&&p.z< -1398)return '康景体育馆'
   if(platformHeight(p.x,p.z)>.001)return '化州站站台'
   if(Math.hypot(p.x-1596,p.z+200)<36)return '化州站'
@@ -94,6 +98,8 @@ export function streetName(p:Point){
   if(inside(p.x,p.z,marketLot))return '三官塘市场'
   for(let i=0;i<parks.length;i++)if(inside(p.x,p.z,parks[i]))return parkNames[i]
   const {lane,distance:d}=nearestRoad(p,true)
+  if(lane&&d<11)return lane.name
+  if(inPrecinct(p))return '绿景国际花城'
   if(lane&&d<29)return lane.name
   return p.x<0&&p.z< -524?'北岸':p.x>Math.max(0,p.z-.1)?'东山':p.z>545?'下郭':'河西老城'
 }

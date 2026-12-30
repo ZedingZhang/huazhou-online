@@ -2,6 +2,7 @@ import { along, local, nearestRoad, streets } from '../geo/city.ts'
 import { type Point, distance, randomGenerator } from './math.ts'
 import { isClear, overhang, prop, roomFor } from './physics.ts'
 import { byPath } from './riverside.ts'
+import { bikeRows, busStop, estateParking, managedVerge, inMallYard, plazaPoint, wanda } from './wanda.ts'
 import { onAvenue } from './jucheng.ts'
 import { street, drum, places, cats, type Place, approach, hotel, civicSquare, orchard, pagoda } from './town.ts'
 import { station } from './sites.ts'
@@ -12,7 +13,7 @@ const avoid=[...Object.values(places),...Object.keys(places).map(k=>approach(k a
 const colors=[0x7e8991,0x878686,0xf7f3e8,0xf0ece2,0x5a5653,0xc3cccc]
 const bikes=[0x98adae,0xfcebd7,0x4e5763,0x713b38,0xe9f0ee,0x48565b]
 function free(p:Point,r:number){
-  return !byPath(p)&&!onAvenue(p)&&isClear(p,r)&&nearestRoad(p).distance>.336&&!avoid.some(a=>distance(a,p)<r+3.8)
+  return !byPath(p)&&!onAvenue(p)&&!inMallYard(p)&&isClear(p,r)&&nearestRoad(p).distance>.336&&!avoid.some(a=>distance(a,p)<r+3.8)
 }
 function fits(p:Point,angle:number,width:number,depth:number){
   if(!free(p,.42))return false
@@ -46,12 +47,26 @@ function place(name:string,p:Point,a:number,k:number,r:number,w:number,d:number,
 }
 export function furnish(){
   furnishings.length=0
+  place('glass-bus-shelter',plazaPoint(busStop.x,busStop.z),wanda.a,1,141,4.66,1.68,2.5)
+  const parked=randomGenerator(404)
+  for(const {x,z,n,a} of bikeRows)for(let i=0;i<n;i++){
+    const pos=local({x,z},a,(i-(n-1)*.5)*1.24,parked(-.21,.21))
+    const p=plazaPoint(pos.x,pos.z)
+    if(parked()<.15||nearestRoad(p).distance<2.1)continue
+    const yaw=wanda.a+a+parked(-.26,.11)+(parked()<.27?Math.PI:0)
+    place('motor-scooter',p,yaw,parked(.93,1.015),89,.73,1.87,1.21,bikes[Math.floor(parked(0,bikes.length))])
+  }
+  for(const [i,{x,z}] of estateParking.entries()){
+    if(i===3||i===9||i===10||i===14)continue
+    const p=plazaPoint(x,z),a=wanda.a-.099+(parked()<.25?Math.PI:0)
+    if(fits(p,a,2.17,5.28))place('family-sedan',p,a,parked(.91,1.01),164,1.9,4.94,1.62,colors[Math.floor(parked(0,colors.length))])
+  }
   const rnd=randomGenerator(71245)
   const streetside=randomGenerator(79201)
   for(const [id,road,rank,width,one,bridge,path] of streets){
     if(bridge||id===1396734522)continue
     const major=rank===3
-    const exclude=(p:Point)=>distance(p,street)<39||distance(p,drum)<19||distance(p,station)<37||
+    const exclude=(p:Point)=>managedVerge(p)||distance(p,street)<39||distance(p,drum)<19||distance(p,station)<37||
       distance(p,hotel)<94||distance(p,civicSquare)<51||distance(p,orchard)<54||distance(p,pagoda)<33
     let i=0
     if(rank===1&&road&&width>=2.56){

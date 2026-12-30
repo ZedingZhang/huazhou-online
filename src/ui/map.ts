@@ -172,6 +172,7 @@ export class Maps{
       const btn=document.getElementById('reference')!
       btn.textContent=this.hideInfill?'显示补建':'隐藏补建'
       btn.setAttribute('aria-pressed',String(this.hideInfill))
+      if(this.choice.focus)this.updateInspection()
       this.queueDraw()
     })
     action('map-plus',()=>this.zoom(1.6))
@@ -243,6 +244,11 @@ export class Maps{
   }
   private scale(){return Math.min(this.map.clientWidth/((bounds.east-bounds.west)*1.094),this.map.clientHeight/((bounds.south-bounds.north)*1.092))*this.factor}
   get focus(){return this.choice.focus??this.choice.point}
+  private updateInspection(){
+    const {focus,point,airOnly,desc}=this.choice
+    document.getElementById('spot-info')!.textContent=focus?
+      inspectPoint(focus,airOnly?null:point,!this.hideInfill&&onLandmark(focus),this.hideInfill):desc
+  }
   private select(t:Target,fit:boolean){
     if(!withinMap(t.point)){this.reject();return}
     const bridge=profiles.some(b=>b.viewpoint===t.point)
@@ -265,7 +271,7 @@ export class Maps{
     const el=(id:string)=>document.getElementById(id)!
     el('spot-name').textContent=t.name
     el('spot-info').classList.toggle('inspection',!!t.focus)
-    el('spot-info').textContent=t.focus?inspectPoint(t.focus,spot,onLandmark(t.focus)):t.desc
+    this.updateInspection()
     const co=coords(this.focus)
     el('coordinates').textContent=co.lat.toFixed(5)+'° N   '+co.lon.toFixed(5)+'° E'
     el('pin-choice').textContent=this.isPinned?'取消导航':'标记地点'

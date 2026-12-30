@@ -4,6 +4,7 @@ import { streets, segments, local, extent } from '../geo/city.ts'
 import { cats, groundHeight, isClear, pavilion, places, type Place } from '../game/town.ts'
 import { byWater } from '../game/riverside.ts'
 import { profiles } from '../game/bridges.ts'
+import { walks as mallWalks } from '../game/wanda.ts'
 import { arenaPromenade, arenaWalks } from '../game/kangjing.ts'
 import { flightAt, stairEnd, stairStart, stairZ } from '../game/sites.ts'
 import { marketWalk, sellerSites } from '../game/marketplaces.ts'
@@ -61,6 +62,9 @@ for(const b of profiles)if(b.arches)for(const s of [-1,1]){
   const a=local(b.centre,b.angle,x,-d),c=local(b.centre,b.angle,x,d)
   track(walkway--,4,.95,0,[a.x,a.z,c.x,c.z])
 }
+// Looser groups in the wide atrium and narrower food street. Keep the
+// other walks on the same track identifiers as the rest of the city.
+for(const [i,path] of mallWalks.entries())track(walkway--,4,i===0?3.86:i===1?2.93:1.73,0,path)
 function sample(t:Track,d:number,side:number,forward:number):Sample {
   const s=t.route.find(p=>p.start+p.len>=d)??t.route[t.route.length-1]
   const at=clamp(d-s.start,0,s.len),a=s.a

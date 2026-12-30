@@ -11,6 +11,7 @@ import { Lights, townLight } from './lighting.ts'
 import { pavementAndFields } from './terrain.ts'
 import { type Props,texture } from './assets.ts'
 import { SurfaceRange } from './surfaceRange.ts'
+import { plazaMaterials } from './wandaSigns.ts'
 import { makeSigns,signUV } from './signs.ts'
 import { makeBoards } from './bladeSigns.ts'
 import { drawPlates } from './plateArt.ts'
@@ -51,6 +52,7 @@ export function materials(){
   roadFinish(steel,false)
   townLight(steel,'interior')
   return {
+    ...plazaMaterials(),
     interior:townLight(new T.MeshLambertMaterial({vertexColors:true}),'interior'),steel,
     base:solid,detail:solid,stone,aged,bulbs,riverWall:revetment(),
     block:townLight(new T.MeshLambertMaterial({map:texture('flats'),vertexColors:true}),'block'),
@@ -71,7 +73,7 @@ export function materials(){
 }
 export type Materials=ReturnType<typeof materials>
 export type Slot=keyof Materials
-const surfaces:Slot[]=['asphalt','pavement','ground','park','slabs','markings']
+const surfaces:Slot[]=['asphalt','pavement','ground','park','slabs','markings','polished']
 export class World {
   scene:T.Scene
   m=materials()
@@ -107,7 +109,11 @@ export class World {
       const d=(a.x-p.x)**2+(a.z-p.z)**2
       const r=a.r*(q===1?1:.81)
       a.g.visible=d<r*r&&(!a.far||d>120**2)||high&&a.r>=300&&d<844**2
-      if(a.g.visible&&a.g instanceof T.Mesh)a.g.castShadow=d<(high?567:99)**2&&!a.g.userData.noCast
+      if(a.g.visible&&a.g instanceof T.Mesh){
+        // A long building can have a door well beyond the usual shadow
+        // radius measured from the centre of its batch.
+        a.g.castShadow=d<(high?567:a.g.userData.shadowRadius??99)**2&&!a.g.userData.noCast
+      }
     }
     this.m.trim.emissiveIntensity=night*1.27
     this.m.bulbs.emissiveIntensity=night*3.43
@@ -154,13 +160,14 @@ export class TownBuilder{
   lamp(x:number,y:number,z:number,r:number,k:number,g:number){
     this.world.lamps.source(this.base.world(x,y,z),r,k,g)
   }
-  flush(x:number,z:number,r=432,detailRadius=94){
+  flush(x:number,z:number,r=432,detailRadius=94,shadowRadius=99){
     for(const [key,b] of this.layers){
       if(!b.count)continue
       const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='boards'&&key!=='contact'&&key!=='bulbs'&&key!=='pond'
       const historic=this.historic&&(key==='base'||key==='detail')
       const mesh=b.mesh(this.world.m[historic?'historic':key],shadow,true)
       mesh.userData.noCast=!shadow
+      mesh.userData.shadowRadius=shadowRadius
       mesh.name=key
       if(key==='pond')this.world.pond=mesh
       const close=key==='detail'||key==='bulbs'||key==='cuisine'||key==='glass'||key==='contact'||key==='boards'

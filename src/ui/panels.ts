@@ -524,7 +524,7 @@ export class Panels {
         const target=this.hud.maps.choice
         this.hud.maps.release()
         p.view='aerial'
-        p.aerial.enter(this.hud.maps.focus,target.name,target.key==='show'?-.379:target.yaw)
+        p.aerial.enter(this.hud.maps.focus,target.name,target.key==='show'?-.379:target.yaw,innerHeight>innerWidth)
         this.open('aerial','航拍',this.photo.overlay(false,false,p.aerial))
         break
       }

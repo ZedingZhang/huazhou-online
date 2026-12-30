@@ -6,6 +6,8 @@ import { prepareGrid } from '../game/navigation.ts'
 import GridWorker from '../game/raster.worker.ts?worker&inline'
 import { baoshan, dongshan } from './parks.ts'
 import { publicSquare, riverHotel } from './landmarks.ts'
+import { huacheng } from './huacheng.ts'
+import { shoppingPlaza } from './wanda.ts'
 import { kangjing } from './kangjing.ts'
 import { passengerStation } from './station.ts'
 import { Drainage } from './drainage.ts'
@@ -52,6 +54,8 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,ink:Promi
   passengerStation(world)
   publicSquare(world)
   kangjing(world)
+  shoppingPlaza(world)
+  huacheng(world)
   riverHotel(world)
   baoshan(world)
   dongshan(world)

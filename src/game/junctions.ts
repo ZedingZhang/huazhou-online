@@ -9,6 +9,7 @@ import { throughTunnel, tunnelFloor } from './underpass.ts'
 // Where the mapped carriageways meet. The source has centre lines only, so
 // lane paint, kerbs and corner radii all derive from the same overlaps.
 export const ring=1396734522
+export const stopLine=9.3
 export type Span=[from:number,to:number]
 export type Turns={left:boolean,straight:boolean,right:boolean}
 // Positions run along the road. A driver travelling in `dir` meets the
@@ -144,7 +145,7 @@ function exits(chain:Chain,[from,to]:Span,dir:1|-1,radius:number):Turns{
 export const eligible=([id,,rank,,,bridge]:Street)=>(rank===2||rank===3)&&!bridge&&id!==ring&&!throughTunnel(id)
 export const paintedRoads=streets.filter(eligible)
 
-function survey(road:Street):Layout{
+export function survey(road:Street):Layout{
   const [id,,rank,,one,,line]=road
   const chain=new Chain(line),length=chain.length,radius=carriageway(road),order=standing(road)
   const samples=[-radius+.5,-radius*.5,0,radius*.5,radius-.5]

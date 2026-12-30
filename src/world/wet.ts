@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { inside } from '../geo/city.ts'
+import { roofPlot } from '../game/wanda.ts'
 import { clipAbove } from './clip.ts'
 import { airShader, climateUniforms, conditions } from './air.ts'
 import { roadProbe, probeStrength } from './reflections.ts'
@@ -75,7 +77,9 @@ export class RoadMirror{
     useMirror.value=0
   }
   update(renderer:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,t:number,enabled:boolean){
-    if(!enabled||conditions.value.z<.033||eye.position.y>6.7||eye.position.y<.16){
+    const {x,z}=eye.position
+    const inMall=x< -2470&&x> -2800&&z>50&&z<320&&inside(x,z,roofPlot)
+    if(!enabled||(!inMall&&conditions.value.z<.033)||eye.position.y>6.7||eye.position.y<.16){
       useMirror.value=0
       return
     }

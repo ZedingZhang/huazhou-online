@@ -1,5 +1,6 @@
 import { local } from '../geo/city.ts'
 import { lingxing } from './academy.ts'
+import { atGate, gates, gateStops, plazaPoint, threshold, wanda } from './wanda.ts'
 import { arena } from './kangjing.ts'
 import { bridgeHead } from './jucheng.ts'
 import { marketWalk } from './marketplaces.ts'
@@ -14,6 +15,11 @@ const academy=(z:number)=>local(temple,temple.a,0,z)
 // News stories and signs use several names for the same destinations.
 // Keep a single pin, travel camera and saved name for each one.
 const aliases=new Map([
+  ['化州万达广场',['绿景万达','绿景国际花城','茂名化州万达广场','绿景万达广场','万达2号门','万达广场2号门','万达二号门']],
+  ['万达广场1号门',['万达1号门','万达一号门','湖景路万达']],
+  ['绿景佐阾购物中心',['绿景佐邻','绿景佐邻购物中心','佐阾广场','绿景ZOLL','绿景zoll']],
+  ['罗州新墟',['罗州新圩','万达美食街']],
+  ['万达中庭',['万达广场中庭','万达商场']],
   [places.arch.name,['民主街']],
   [places.show.name,['鉴江夜游','鉴江一号','乘画舫夜游','北京桥夜游']],
   ['北京桥',['北京大桥']],
@@ -24,7 +30,22 @@ export const placeMatch=(name:string,query:string)=>name===query?3:name.includes
   aliases.get(name)?.some(alias=>alias.includes(query))?1:0
 export const photoStop=(p:Point)=>viewpoints.find(v=>distance(p,v.point)<2.5)
 
+function entrance(i:number){
+  const g=gates[i],stop=gateStops[i],door=atGate(g,0,threshold)
+  const point=plazaPoint(stop.x,stop.z),focus=plazaPoint(door.x,door.z)
+  return {point,yaw:Math.atan2(focus.x-point.x,point.z-focus.z),pitch:i?-.202:-.213}
+}
 export const viewpoints:Viewpoint[]=[
+  {name:'化州万达广场',...entrance(0),
+    desc:'金沙路边的 2 号门。穿过银色挑檐下的玻璃门，可以沿首层连廊走到另一端的 1 号门。'},
+  {name:'万达广场1号门',...entrance(1),
+    desc:'从湖景路口看向万达。左边是金沙路，沿右侧外墙走到转角可见罗州新墟。'},
+  {name:'万达中庭',point:plazaPoint(-19.2,2.8),yaw:Math.PI/2-wanda.a-.126,pitch:-.265,
+    desc:'首层中央的采光天井。抬头看玻璃穹顶，穿过环廊下的商铺，向两端的门厅走可回到街上。'},
+  {name:'罗州新墟',point:plazaPoint(151,-29),yaw:-Math.PI/2-wanda.a,pitch:-.157,
+    desc:'万达侧面的露天美食街。沿灯笼下的步道往里走，两边的商铺由二层连桥相接。'},
+  {name:'绿景佐阾购物中心',point:plazaPoint(-188,111),yaw:Math.PI-wanda.a-.466,pitch:-.19,
+    desc:'金沙路对面的金色弧形商场。站在棕榈树旁，可以看见绿景国际花城的住宅楼。转身过街就是万达 2 号门。'},
   {name:'孔子文化广场',point:{x:-591,z:422},yaw:-.132,pitch:-.058,
     desc:'从广场望向学宫。迎面是三座并列的石门，穿过中门可上状元桥。'},
   {name:'学宫棂星门',point:academy(lingxing.z+12),yaw:-temple.a,pitch:-.123,

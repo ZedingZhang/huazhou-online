@@ -3,6 +3,7 @@ import { arcadeRows, displays, displaySize, gateColumns, minzhu } from './minzhu
 import { dacheng, gardenBeds, lingxing } from './academy.ts'
 import { marketWalk, pitches, sellerSites } from './marketplaces.ts'
 import { parterres } from './civicGarden.ts'
+import { wandaLayout } from './wandaLayout.ts'
 import { furnish } from './furnishings.ts'
 import { academyPools, civicSquare, drum, drumIsland, jetty, market, onStreet, orchard, pagoda, pavilion, street, temple, trees } from './town.ts'
 import { hill, hillTop, monument, terrace, stairZ, stairStart, stairEnd, stairSlope, station, pavilions, eastSquare, platform, platformBoards, platformWall, stationTrees, stationTreesZ, stationParking } from './sites.ts'
@@ -84,6 +85,7 @@ function rotated(o:Point,a:number,dx:number,dz:number,w:number,d:number,h:number
 }
 export function layout(){
   resetTown()
+  wandaLayout()
   underpass()
   for(const row of borders)for(const {x,z,a,hedge,lamp} of row){
     wall(x,z,.536,.536,lamp?6.82:4.11,lamp?'prop':'plant',a)

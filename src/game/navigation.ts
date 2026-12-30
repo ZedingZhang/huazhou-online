@@ -2,6 +2,7 @@ import { bounds, streets, type Line } from '../geo/city.ts'
 import { distance, type Point } from './math.ts'
 import { hillPaths, eastPaths } from './sites.ts'
 import { currentShop, exitPath } from './interiors.ts'
+import { walks as mallWalks } from './wanda.ts'
 import { isClear, obstacles } from './physics.ts'
 import { cuts, rampExit } from './underpass.ts'
 import { rasterize, type GridPlan } from './raster.ts'
@@ -40,7 +41,7 @@ let search:{from:Point,to:Point,steps:Generator<void,Point[]>,path?:Point[]}|und
 // Two headers (coordinate count and road radius) per path. Radius zero
 // denotes a closed obstacle. Avoid cloning over 90,000 JS objects.
 function gridPlan():GridPlan{
-  const paths=[...hillPaths,...eastPaths],steps=[-488,183.53,-571,183.53]
+  const paths=[...hillPaths,...eastPaths,...mallWalks],steps=[-488,183.53,-571,183.53]
   let size=steps.length+2
   for(const r of streets)if(r[2]!==5)size+=r[6].length+2
   for(const p of paths)size+=p.length+2

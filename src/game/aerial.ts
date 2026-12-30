@@ -1,6 +1,7 @@
 import { bounds, coords, inside, water } from '../geo/city.ts'
 import { clamp, distance, type Point } from './math.ts'
 import { profiles } from './bridges.ts'
+import { plazaPoint } from './wanda.ts'
 import { streetName } from './town.ts'
 
 // The map camera has no reference to saves or avatar state. Its target can
@@ -12,20 +13,30 @@ export class Aerial {
   private name=''
   private bearing=0
   private altitude=138
+  private inclination=.73
   yaw=0
   pitch=.73
   height=138
-  enter(point:Point,name:string,view=-.183){
+  enter(point:Point,name:string,view=-.183,portrait=false){
     const crossing=profiles.find(b=>b.name===name&&distance(b.viewpoint,point)<.01)
     this.start={...(crossing?.centre??point)}
     this.name=name
     this.bearing=crossing?-.293:name==='化州鼓楼'?Math.PI-.302:view
     this.altitude=name.includes('星河')?241:crossing?179:138
+    this.inclination=.73
+    // The long mall disappears behind the towers from a low pass. Keep the
+    // walk destination at its door and centre the drone over the atrium.
+    if(name==='化州万达广场'||name==='万达广场1号门'||name==='万达中庭'){
+      this.start=plazaPoint(0,portrait?5:13)
+      this.bearing=portrait?-1.147:-1.91
+      this.altitude=portrait?241:214
+      this.inclination=.83
+    }
     this.reset()
   }
   reset(){
     Object.assign(this.target,this.start)
-    this.yaw=this.bearing;this.pitch=.73;this.height=this.altitude
+    this.yaw=this.bearing;this.pitch=this.inclination;this.height=this.altitude
   }
   turn(x:number,y:number){
     this.yaw+=x

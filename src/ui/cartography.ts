@@ -1,4 +1,6 @@
 import { blocks, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,local,rectangle,streets,water,schoolLot,marketLot,plazas,type Line } from '../geo/city.ts'
+import { oldPlots, terraces, courtPlot } from '../game/huacheng.ts'
+import { foodPlots, hallPlots, mallYard, wanda } from '../game/wanda.ts'
 import { eastPaths, hillPaths, station, monument, platform, terrace } from '../game/sites.ts'
 import { byWater } from '../game/riverside.ts'
 import { marketWalk, pitches as stalls } from '../game/marketplaces.ts'
@@ -12,10 +14,11 @@ const schoolBlock=(x:number,z:number,w:number,d:number)=>rectangle(local(temple,
 const courtyard=[schoolBlock(0,0,69,122)]
 const bridgePath=[schoolBlock(0,47.92,4.2,12.4)]
 const parkWalk=[pavilion.x,pavilion.z,pagoda.x,pagoda.z]
+const housing=terraces.map(b=>b.p)
 const stadiumWalk=[deckEdge.flatMap(p=>[p.x,p.z]),rectangle(apron,apron.width,apron.depth)]
 const stadiumBeds=dividers.map(x=>rectangle({x:x+arena.x,z:southStair.start-stairDepth/2},.94,stairDepth))
 const plots=[
-  arenaPlot,
+  arenaPlot,...foodPlots,...hallPlots,courtPlot,
   rectangle(pagoda,28,28),
   schoolBlock(0,-20,25,14),schoolBlock(0,-46,21,13),
   ...[-1,1].flatMap(s=>[
@@ -33,7 +36,7 @@ const plots=[
   rectangle({x:platform.x-2.35,z:platform.z-8.08},174,10.4,platform.a),rectangle(monument,terrace.radius*2,terrace.radius*2),
   rectangle({x:-676,z:-309},26,13,.38),
 ]
-export function onLandmark({x,z}:Point){return plots.some(p=>inside(x,z,p))}
+export function onLandmark({x,z}:Point){return plots.some(p=>inside(x,z,p))||(x< -2240&&housing.some(p=>inside(x,z,p)))}
 // Keep each fill local. One city-wide path makes the canvas rasterizer
 // intersect tens of thousands of unrelated outlines on every frame.
 type Block={x1:number,x2:number,z1:number,z2:number,polygons:Line[],path?:Path2D}
@@ -87,6 +90,13 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
       }
       c.fill(block.path)
     }
+  }
+  // Keep the original footprints available in reference mode. In play,
+  // clear just the superseded plots before painting the new blocks and roads.
+  if(!hideInfill&&p.x-rx< -2200&&p.z-rz<495&&p.z+rz> -210){
+    fill(oldPlots,color.land)
+    fill([mallYard],color.alley)
+    fill(housing,color.infill)
   }
   c.lineCap='round';c.lineJoin='round'
   const lanes=routes.filter(t=>t.x1<p.x+rx+18&&t.z1<p.z+rz+18&&t.x2>p.x-rx-18&&t.z2>p.z-rz-18)
@@ -162,7 +172,7 @@ export const labels=[
   ['东堤路',143,-224,1.291],['东堤南路',1297,1283,-1.52],['鼓楼路',-388,-319,-.17],['文仙路',-576,-172,-.326],
   ['市府广场',339,-1424,0],['尖沙咀',-125,-604,0],['鉴江水秀',-42,-493,-.383],['府前路',571,-1392,-.002],['北岸市场',-646,-691,0],['孔子文化广场',-598,424,.16],
   ['罗江大桥',-2189,-785,-.353],['鉴江大桥',-458,-2095,-.571],
-  ['康景体育馆',arena.x,arena.z,0],
+  ['康景体育馆',arena.x,arena.z,0],['绿景万达',wanda.x,wanda.z,0],
 ] as const
 
 // Pick the clearest visible segment of each street. Reserve space before

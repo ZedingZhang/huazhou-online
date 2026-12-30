@@ -1,4 +1,5 @@
 import { AreaIndex, local, segments, streets } from '../geo/city.ts'
+import { jinshaStop } from './jinsha.ts'
 import { crossingOn, signalPhase, waitingBox } from './jucheng.ts'
 import { angleDiff, clamp, distance, type Point } from './math.ts'
 import type { Footprint } from './contact.ts'
@@ -6,7 +7,7 @@ import { laneLayout } from './lanes.ts'
 import { throughTunnel, tunnelFloor } from './underpass.ts'
 
 type Junction=Point&{out:Lane[],incoming:Lane[],signal?:number}
-type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean,centres:number[],signalAt?:number,waitingBox?:boolean}
+type Lane={start:Junction,end:Junction,id:number,a:number,r:number,rank:number,len:number,one:boolean,centres:number[],signalAt?:number,signalPhase?:number,waitingBox?:boolean}
 type Entry=Point&{lane:Lane,at:number}
 type Merge=Point&{yaw:number,metres:number,length:number}
 export type Drive={prev?:Lane,lane:Lane,next?:Lane,at:number,bike:boolean,slot:number,merge?:Merge}
@@ -39,6 +40,9 @@ for(const road of streets){
     if(crossing){
       lane.signalAt=crossing.from
       lane.waitingBox=crossing.arm.bikeBox
+    }else if(!one&&rank===3){
+      const stop=jinshaStop(id,start,a,len)
+      if(stop){lane.signalAt=stop.at;lane.signalPhase=stop.phase}
     }
     start.out.push(lane);end.incoming.push(lane)
     const n=Math.max(1,Math.floor(len/10.6))
@@ -189,11 +193,11 @@ export function safeSpeed(d:Drive,t:number,target:number,length:number) {
   // A long bus must anticipate that signal on the preceding segment.
   const ahead=next?.signalAt!==undefined&&remain<23
   const approach=ahead?next:lane
-  const light=approach.signalAt===undefined?lane.end.signal:signalPhase
+  const light=approach.signalAt===undefined?lane.end.signal:approach.signalPhase??signalPhase
   if(light!==undefined){
     const line=approach.signalAt??lane.len-9
     const stop=line+(ahead?remain:-d.at)-length*.5-(approach.waitingBox&&!d.bike?waitingBox:0)
-    if(stop>-.12&&stop<23&&signalColor(t,light,approach.a)!=='green')return Math.min(target,Math.max(0,stop)*1.47)
+    if(stop>-.12&&stop<23&&signalColor(t,light,approach.signalPhase===undefined?approach.a:0)!=='green')return Math.min(target,Math.max(0,stop)*1.47)
   }
   if(lane.id===ring)return Math.min(target,5.32)
   if(next&&remain<13){

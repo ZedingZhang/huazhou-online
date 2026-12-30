@@ -21,7 +21,7 @@ export function riderLight(p:Point,floor:number,heading:number,slope:number,brak
   lampAim.value.set(Math.sin(heading),slope,Math.cos(heading),braking?1:0)
 }
 
-export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'|'plate'='normal'){
+export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'|'plate'|'polished'='normal'){
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
@@ -75,7 +75,7 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       #endif
       streetPos=(modelMatrix*localPosition).xyz;
     `)
-    if(lit==='road'){
+    if(lit==='road'||lit==='polished'){
       Object.assign(s.uniforms,wetUniforms())
       s.fragmentShader=wetLibrary+s.fragmentShader
     }
@@ -92,7 +92,18 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       outgoingLight*=1.-.64*info.g*(1.-smoothstep(.02,1.85,streetPos.y));
       float falloff=1.-smoothstep(1.55,8.,streetPos.y);
       outgoingLight+=(info.r*vec3(.96,.621,.325)+info.b*vec3(.086,.061,.041))*dark*falloff*diffuseColor.rgb;
-      ${lit==='road'?wetAsphalt:''}
+      ${lit==='road'?wetAsphalt:lit==='polished'?`
+      // The atrium shares the street's planar reflection, but its sealed
+      // tile floor stays dry. Fade to the polished stone at the image edge.
+      outgoingLight+=diffuseColor.rgb*vec3(.45,.392,.321)*(.87+.3*dark);
+      if(useMirror>.5){
+        vec4 proj=mirrorMatrix*vec4(streetPos,1.);
+        vec2 uv=proj.xy/max(.001,proj.w)*.5+.5;
+        float fade=1.-smoothstep(.402,.496,max(abs(uv.x-.5),abs(uv.y-.5)));
+        vec3 reflection=textureLod(reflectedRoad,clamp(uv,.005,.995),1.13).rgb;
+        outgoingLight=mix(outgoingLight,reflection,.295*fade*step(.0,proj.w));
+      }
+      `:''}
       if(trafficLights>0&&farDistance<64.){
         outgoingLight+=dark*castTraffic(streetPos,inverseTransformDirection(normal,viewMatrix),diffuseColor.rgb);
       }

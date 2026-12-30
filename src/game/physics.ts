@@ -1,6 +1,7 @@
-import { AreaIndex, blockedWater, bounds, buildings, extent, inside, rectangle, type Line } from '../geo/city.ts'
+import { AreaIndex, blockedWater, bounds, extent, inside, rectangle, type Line } from '../geo/city.ts'
 import { surface, type Contact, type Footprint } from './contact.ts'
 import { parkGround } from './sites.ts'
+import { neighbours } from './huacheng.ts'
 import { arenaGround, concourse, inArena, nearArena } from './kangjing.ts'
 import { clamp, level, type Point } from './math.ts'
 
@@ -24,7 +25,7 @@ export const overhang=(x:number,z:number,w:number,d:number,low:number,high:numbe
 export function resetTown(){
   obstacles.length=0;index.clear()
   for(const p of blockedWater)polygon(p,1,'water')
-  for(const b of buildings){
+  for(const b of neighbours){
     if(inArena(b))continue
     const {p,height,x,z,x1,z1,x2,z2}=b
     register({p,h:height,kind:'wall',base:0,x,z,x1,z1,x2,z2})

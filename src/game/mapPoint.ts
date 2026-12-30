@@ -1,4 +1,5 @@
 import { bounds, buildings, inside, islands, ponds, water } from '../geo/city.ts'
+import { neighbours } from './huacheng.ts'
 import { distance, type Point } from './math.ts'
 import { isClear } from './physics.ts'
 
@@ -15,9 +16,9 @@ export function landing(p:Point) {
 export function withinMap(p:Point){
   return p.x>=bounds.west&&p.x<=bounds.east&&p.z>=bounds.north&&p.z<=bounds.south
 }
-export function inspectPoint(focus:Point,spot:Point|null,handmade=false) {
+export function inspectPoint(focus:Point,spot:Point|null,handmade=false,source=false) {
   const {x,z}=focus
-  const b=buildings.find(b=>x>=b.x1&&x<=b.x2&&z>=b.z1&&z<=b.z2&&inside(x,z,b.p))
+  const b=(source?buildings:neighbours).find(b=>(!source||!b.inferred)&&x>=b.x1&&x<=b.x2&&z>=b.z1&&z<=b.z2&&inside(x,z,b.p))
   const label=handmade?'单独建模的地标':
     b?['公开数据参考轮廓','临街补建轮廓','街区补建轮廓'][b.inferred]+'，估算 '+b.floors+' 层':
     !islands.some(p=>inside(x,z,p))&&(ponds.some(p=>inside(x,z,p))||water.some(p=>inside(x,z,p)))?'水域范围':'地图选点'

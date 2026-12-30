@@ -11,6 +11,7 @@ import { leanAngle, tyreRadius, wheelbase } from '../game/riding.ts'
 import { Scooter } from './scooter.ts'
 import { groundHeight } from '../game/town.ts'
 import { roadHeight } from '../game/underpass.ts'
+import { jinshaLights } from '../game/jinsha.ts'
 import { arms, bridgeHead, signalPhase } from '../game/jucheng.ts'
 import { advance, crossroads, pose, rejoin, safeSpeed, signalColor, startDrive, startsAround, type Drive } from '../game/traffic.ts'
 import { type Point, angleDiff, apart, clamp, damp, distance, randomGenerator } from '../game/math.ts'
@@ -39,7 +40,7 @@ type Vehicle=Footprint&{
 
 class TrafficLights{
   private lights:{a:number,p:number,start:number,count:number}[]=[]
-  private signals=new T.InstancedMesh(new T.CircleGeometry(.157,16),new T.MeshBasicMaterial(),crossroads.length*36+arms.reduce((n,a)=>n+a.heads.length*3,0))
+  private signals=new T.InstancedMesh(new T.CircleGeometry(.157,16),new T.MeshBasicMaterial(),crossroads.length*36+jinshaLights.length*6+arms.reduce((n,a)=>n+a.heads.length*3,0))
   private palette=[0xfa280b,0xfead0a,0x27ff95,0x24272a].map(x=>new T.Color(x))
   private previous=-1
   constructor(world:World){
@@ -60,6 +61,13 @@ class TrafficLights{
       for(const x of heads){
         const p=local(bridgeHead,a,x,reach-.141)
         for(let k=0;k<3;k++)this.signals.setMatrixAt(i++,new T.Matrix4().makeRotationY(a+Math.PI).setPosition(p.x,6.431-k*.395,p.z))
+      }
+    }
+    for(const {heads,a,phase} of jinshaLights){
+      this.lights.push({a:0,p:phase,start:i,count:heads.length*3})
+      for(const q of heads){
+        const p=local(q,a,0,-.205)
+        for(let k=0;k<3;k++)this.signals.setMatrixAt(i++,new T.Matrix4().makeRotationY(a+Math.PI).setPosition(p.x,6.092-k*.374,p.z))
       }
     }
     this.signals.count=i

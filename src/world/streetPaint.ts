@@ -1,4 +1,4 @@
-import { Chain, crossedBy, laneArrows, outside, surveyRoads, type Approach, type Layout, type Pose, type Span, type Turns } from '../game/junctions.ts'
+import { Chain, crossedBy, stopLine, laneArrows, outside, surveyRoads, type Approach, type Layout, type Pose, type Span, type Turns } from '../game/junctions.ts'
 import { edgeLine, laneLayout, medianLine } from '../game/lanes.ts'
 import { pairedWay } from '../game/jucheng.ts'
 import { randomGenerator, type Point } from '../game/math.ts'
@@ -6,7 +6,7 @@ import type { Surface } from './builder.ts'
 
 const white=0xc7c6bb,yellow=0xeac45c,amber=0xd9bd79,road=0xf5f6fc,stone=0xd6d5cf
 // Distances back from the edge of the crossing carriageway, in metres.
-const crossing=[4.4,7.8],stopLine=9.3,solid=39
+const crossing=[4.4,7.8],solid=39
 export type Layers={asphalt:Surface,paint:Surface,walk:Surface}
 
 function stations(chain:Chain,from:number,to:number,extra:number[]=[]){
