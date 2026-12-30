@@ -145,14 +145,28 @@ export function doorSpace(body:Footprint,traffic:readonly Footprint[]){
     if(!isClear(side,.08)||!isClear({x:(side.x+point.x)/2,z:(side.z+point.z)/2,y:center.y},.195))return
     return point
   }
+  // A pillar and an angled neighbour can enclose a perfectly clear door.
+  // Prefer a side from which the driver can walk past either bumper.
+  function wayOut(x:number,z:number){
+    for(const dir of [1,-1]){
+      let u=z
+      while(dir*u<long*.5+.54&&isClear(local(center,heading,x,u),.42))u+=dir*.28
+      if(dir*u>=long*.5+.54)return true
+    }
+    return false
+  }
+  let fallback:Point|undefined
   for(const z of [.18,-.61,.65])for(const side of [1,-1]){
-    const q=fits(side*(width*.5+.61),z)
-    if(q)return q
+    const x=side*(width*.5+.61),q=fits(x,z)
+    if(!q)continue
+    if(!inBasement(center)||wayOut(x,z))return q
+    fallback??=q
   }
   for(const side of [-1,1]){
     const q=fits(0,side*(long*.5+.63))
     if(q)return q
   }
+  return fallback
 }
 
 export function axleGrade(p:Point,angle:number,front:number,rear:number){

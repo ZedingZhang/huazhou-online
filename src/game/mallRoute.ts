@@ -10,20 +10,25 @@ import { isClear } from './physics.ts'
 const width=251,size=width*77
 function* deckPath(a:Point,b:Point,parked?:Footprint):Generator<void,Point[]>{
   const floor=floorIndex(a)
-  const open=(p:Point,r=.62)=>!rampAt(p)&&isClear(p,r)&&(!parked||!overlap(p,r,parked))
+  // Stalls are centred on whole metres, three metres apart. Put a
+  // column between adjacent cars so a door opens onto a walkable cell.
+  const offset=floor<0?.5:0
+  const clearance=floor<0?.51:.62
+  // Leave the same walking clearance at an angled car as at its doors.
+  const open=(p:Point,r=clearance)=>!rampAt(p)&&isClear(p,r)&&(!parked||!overlap(p,.385,parked))
   const sight=(p:Point,q:Point)=>{
     const n=Math.ceil(distance(p,q)*4)
     for(let i=1;i<n;i++){
       const t=i/n
-      if(!open({x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t,y:a.y},Math.min(.59,.34+.08*Math.min(i,n-i))))return false
+      if(!open({x:p.x+(q.x-p.x)*t,z:p.z+(q.z-p.z)*t,y:a.y},Math.min(clearance-.03,.34+.08*Math.min(i,n-i))))return false
     }
     return true
   }
   if(sight(a,b))return [a,b]
-  const point=(i:number)=>mallPosition(i%width-125,Math.floor(i/width)-38,floor)
+  const point=(i:number)=>mallPosition(i%width-125+offset,Math.floor(i/width)-38,floor)
   const cell=(p:Point)=>{
     const {x,z}=mallPoint(p)
-    const start=Math.round(x)+125+(Math.round(z)+38)*width
+    const start=Math.round(x-offset)+125+(Math.round(z)+38)*width
     let best=Infinity,id=-1
     for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
       const k=start+i+j*width,q=point(k),d=distance(p,q)

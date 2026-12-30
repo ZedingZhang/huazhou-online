@@ -217,6 +217,26 @@ test('a car stays in the garage after riding to the cinema, saving and walking b
   }
 })
 
+test('guidance reaches the door between adjacent parked cars, even when the player parks at an angle',()=>{
+  const cinema=mallStops.find(v=>v.name.includes('四楼'))
+  for(const floor of [-1,-2]){
+    for(const [x,z,angle] of [[-105,-33,Math.PI],[-96,-33,0],[29.9,-23.26,Math.PI+.039],[-56.856,1.89,-.087]]){
+      const car=vehicleBody('car',mallPosition(x,z,floor),wanda.a+angle)
+      assert.ok(carFits(car,[]))
+      const door=doorSpace(car,[])
+      assert.ok(door)
+      const s=fresh()
+      s.parked=car
+      s.position={...door}
+      const m=new Motion(s)
+      walk(s,m,cinema.point)
+      walk(s,m,door)
+      assert.equal(m.byVehicle,'car')
+      assert.ok(m.toggleRide('car'))
+      assert.deepEqual(s.position,car.center)
+    }
+  }
+})
 
 test('one car can enter from Hujing Road, turn in B2 and drive back to the street in forward gear',()=>{
   for(const z of [entryLane,exitLane])for(let x=134;x<166;x+=.25){
