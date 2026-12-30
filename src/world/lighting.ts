@@ -21,7 +21,7 @@ export function riderLight(p:Point,floor:number,heading:number,slope:number,brak
   lampAim.value.set(Math.sin(heading),slope,Math.cos(heading),braking?1:0)
 }
 
-export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'|'plate'|'polished'='normal'){
+export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial>(m:M,lit:'normal'|'windows'|'block'|'store'|'stone'|'historic'|'glass'|'road'|'interior'|'actor'|'plate'|'polished'|'garage'='normal'){
   const before=m.onBeforeCompile
   m.onBeforeCompile=(s,r)=>{
     before.call(m,s,r)
@@ -96,13 +96,25 @@ export function townLight<M extends T.MeshStandardMaterial|T.MeshLambertMaterial
       // The atrium shares the street's planar reflection, but its sealed
       // tile floor stays dry. Fade to the polished stone at the image edge.
       outgoingLight+=diffuseColor.rgb*vec3(.45,.392,.321)*(.87+.3*dark);
-      if(useMirror>.5){
+      vec2 cell = abs(fract(mat2(.8315,.5556,-.5556,.8315)*streetPos.xz*.83333)-.5);
+      outgoingLight*=1.-.095*smoothstep(.485,.5,max(cell.x,cell.y))*(1.-smoothstep(9.,24.,farDistance));
+      if(useMirror>.5&&abs(streetPos.y-mirrorFloor)<.11){
         vec4 proj=mirrorMatrix*vec4(streetPos,1.);
         vec2 uv=proj.xy/max(.001,proj.w)*.5+.5;
         float fade=1.-smoothstep(.402,.496,max(abs(uv.x-.5),abs(uv.y-.5)));
         vec3 reflection=textureLod(reflectedRoad,clamp(uv,.005,.995),1.13).rgb;
         outgoingLight=mix(outgoingLight,reflection,.295*fade*step(.0,proj.w));
       }
+      `:''}
+      ${lit==='garage'?`
+      // Repeating pools under the strip fixtures. Street illumination and
+      // the sun have little reach below the decks, even at midday.
+      vec2 plan=mat2(-.8315,.5556,-.5556,-.8315)*(streetPos.xz-vec2(-2624.,184.));
+      float along=abs(fract((plan.x+120.)/9.+.5)-.5)*9.;
+      float crossLane=min(abs(plan.y+13.),min(abs(plan.y-10.82),min(abs(plan.y+29.47),abs(plan.y-26.55))));
+      float pool=1.-smoothstep(.3,7.,length(vec2(along,crossLane*.76)));
+      float bounce=.47+.46*pool+.11*normal.y;
+      outgoingLight=.24*outgoingLight+diffuseColor.rgb*bounce*vec3(.98,1.02,1.03);
       `:''}
       if(trafficLights>0&&farDistance<64.){
         outgoingLight+=dark*castTraffic(streetPos,inverseTransformDirection(normal,viewMatrix),diffuseColor.rgb);

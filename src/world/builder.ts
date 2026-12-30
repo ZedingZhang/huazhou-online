@@ -139,10 +139,12 @@ export class TownBuilder{
   }
   local(x:number,y:number,z:number,yaw:number,build:()=>void,scale=1){
     this.base.at(x,y,z,yaw,()=>{
-      this.detail.transform=this.base.transform
+      // A cached sign, glass or illuminated batch has to enter and leave
+      // nested coordinate systems with the structural geometry.
+      for(const b of this.layers.values())b.transform=this.base.transform
       build()
     },scale)
-    this.detail.transform=this.base.transform
+    for(const b of this.layers.values())b.transform=this.base.transform
   }
   sign(name:string,x:number,y:number,z:number,w:number,h:number,a=0,background=true){
     if(background)this.base.box(x-.055*Math.sin(a),y,z-.055*Math.cos(a),w+.045,h+.045,.102,0x383834,a)
@@ -163,7 +165,7 @@ export class TownBuilder{
   flush(x:number,z:number,r=432,detailRadius=94,shadowRadius=99){
     for(const [key,b] of this.layers){
       if(!b.count)continue
-      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='boards'&&key!=='contact'&&key!=='bulbs'&&key!=='pond'
+      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='boards'&&key!=='contact'&&key!=='bulbs'&&key!=='mallGlow'&&key!=='pond'
       const historic=this.historic&&(key==='base'||key==='detail')
       const mesh=b.mesh(this.world.m[historic?'historic':key],shadow,true)
       mesh.userData.noCast=!shadow

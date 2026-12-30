@@ -1,7 +1,10 @@
 import { bounds, streets, type Line } from '../geo/city.ts'
 import { distance, type Point } from './math.ts'
 import { hillPaths, eastPaths } from './sites.ts'
+import type { Footprint } from './contact.ts'
 import { currentShop, exitPath } from './interiors.ts'
+import { entryCut } from './mallLevels.ts'
+import { mallPath } from './mallRoute.ts'
 import { walks as mallWalks } from './wanda.ts'
 import { isClear, obstacles } from './physics.ts'
 import { cuts, rampExit } from './underpass.ts'
@@ -36,13 +39,13 @@ function page(x:number,z:number){
 let ready=false
 // Only one search can own the grid and heap. Keep the most recent one so
 // selecting Go or reopening the same map can resume or reuse its preview.
-let search:{from:Point,to:Point,steps:Generator<void,Point[]>,path?:Point[]}|undefined
+let search:{from:Point,to:Point,steps:Generator<void,Point[]>,parked?:Footprint,path?:Point[]}|undefined
 
 // Two headers (coordinate count and road radius) per path. Radius zero
 // denotes a closed obstacle. Avoid cloning over 90,000 JS objects.
 function gridPlan():GridPlan{
   const paths=[...hillPaths,...eastPaths,...mallWalks],steps=[-488,183.53,-571,183.53]
-  let size=steps.length+2
+  let size=steps.length+2+entryCut.length+2
   for(const r of streets)if(r[2]!==5)size+=r[6].length+2
   for(const p of paths)size+=p.length+2
   for(const p of cuts)size+=p.length+2
@@ -58,6 +61,7 @@ function gridPlan():GridPlan{
   add(steps,3.5)
   // A route on the street goes round the ramps of the underpass.
   for(const p of cuts)add(p,0)
+  add(entryCut,0)
   for(const o of obstacles){
     if(o.base||o.x2<bounds.west-1||o.x1>bounds.east+1||o.z2<bounds.north-1||o.z1>bounds.south+1)continue
     add(o.p,0)
@@ -328,11 +332,12 @@ function* fullPath(from:Point,to:Point):Generator<void,Point[]>{
 
 // Advance A* in short slices. An unfinished route is distinct from an
 // unreachable destination ([]). The player position can mutate between calls.
-export function previewRoute(from:Point,to:Point,budgetMs:number):Point[]|undefined{
+export function previewRoute(from:Point,to:Point,budgetMs:number,parked?:Footprint):Point[]|undefined{
   if(!ready)buildGrid()
-  if(!search||search.from.x!==from.x||search.from.z!==from.z||search.to.x!==to.x||search.to.z!==to.z){
-    const start={x:from.x,z:from.z},end={x:to.x,z:to.z}
-    search={from:start,to:end,steps:fullPath(start,end)}
+  if(!search||search.from.x!==from.x||search.from.z!==from.z||search.to.x!==to.x||search.to.z!==to.z||
+    search.from.y!==from.y||search.to.y!==to.y||search.parked!==parked){
+    const start={...from},end={...to}
+    search={from:start,to:end,parked,steps:mallPath(start,end,fullPath,parked)}
   }
   if(!search.path){
     const until=performance.now()+budgetMs

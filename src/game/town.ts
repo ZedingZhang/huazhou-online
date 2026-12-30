@@ -1,4 +1,5 @@
 import { inside, local, nearestRoad, parks, schoolLot, schoolSquare, marketLot } from '../geo/city.ts'
+import { floorIndex, floorName, inBasement, rampAt } from './mallLevels.ts'
 import { atWanda } from './wanda.ts'
 import { inPrecinct } from './huacheng.ts'
 import { minzhu } from './minzhu.ts'
@@ -82,6 +83,8 @@ export const approach=(k:Place,meters=1.96):Point=>{
 }
 const parkNames=['宝山公园','东山公园','文光公园','化橘红体验园']
 export function streetName(p:Point){
+  if(inBasement(p))return rampAt(p)?'万达 · 车库坡道':'万达车库 · '+floorName(floorIndex(p))
+  if(floorIndex(p)>0)return '化州万达 · '+floorName(floorIndex(p))
   const mall=atWanda(p)
   if(mall)return mall
   if(distance(p,arena)<58||Math.abs(p.x-arena.x)<32&&p.z>=southStair.start&&p.z< -1398)return '康景体育馆'

@@ -4,6 +4,7 @@ import { streets, segments, local, extent } from '../geo/city.ts'
 import { cats, groundHeight, isClear, pavilion, places, type Place } from '../game/town.ts'
 import { byWater } from '../game/riverside.ts'
 import { profiles } from '../game/bridges.ts'
+import { floorIndex, groceryRoute, heightOf, shopperRoutes } from '../game/mallLevels.ts'
 import { walks as mallWalks } from '../game/wanda.ts'
 import { arenaPromenade, arenaWalks } from '../game/kangjing.ts'
 import { flightAt, stairEnd, stairStart, stairZ } from '../game/sites.ts'
@@ -23,19 +24,19 @@ import type { World } from './builder.ts'
 import type { Progress } from '../game/progress.ts'
 
 type Segment=Point&{a:number,len:number,start:number}
-type Track={route:Segment[],len:number,r:number,rank:number,one:boolean,id:number,box:ReturnType<typeof extent>}
+type Track={floor:number,route:Segment[],len:number,r:number,rank:number,one:boolean,id:number,box:ReturnType<typeof extent>}
 type Sample={pos:Point,heading:number}
 type Walker={person:Person,body:Pedestrian,v:number,at:number,track?:Track,side:number,forward:number,turn:number,drift:number,aim:number,steer:number,returning?:boolean}
 type Resident={person:Person,body:Pedestrian,home:Point,bearing:number}
 const tracks:Track[]=[]
-function track(id:number,rank:number,r:number,one:number,line:number[]){
+function track(id:number,rank:number,r:number,one:number,line:number[],floor=0){
   const route:Segment[]=[]
   let len=0
   segments(line,(x,z,u,v,l)=>{
-    route.push({x,z,len:l,a:Math.atan2(u-x,v-z),start:len})
+    route.push({x,z,y:floor?heightOf(floor):undefined,len:l,a:Math.atan2(u-x,v-z),start:len})
     len+=l
   })
-  if(len>25)tracks.push({route,len,r,rank,one:!!one,id,box:extent(line)})
+  if(len>25)tracks.push({floor,route,len,r,rank,one:!!one,id,box:extent(line)})
 }
 for(const [id,name,rank,r,one,,line] of streets){
   if(rank===0||rank===1&&(!name||r<2.4)||rank===5||id===1396734522||name==='北京桥')continue
@@ -65,6 +66,8 @@ for(const b of profiles)if(b.arches)for(const s of [-1,1]){
 // Looser groups in the wide atrium and narrower food street. Keep the
 // other walks on the same track identifiers as the rest of the city.
 for(const [i,path] of mallWalks.entries())track(walkway--,4,i===0?3.86:i===1?2.93:1.73,0,path)
+for(const floor of [1,2,3])for(const path of shopperRoutes)track(walkway--,4,1.33,0,path,floor)
+track(walkway--,4,1.28,0,groceryRoute,-1)
 function sample(t:Track,d:number,side:number,forward:number):Sample {
   const s=t.route.find(p=>p.start+p.len>=d)??t.route[t.route.length-1]
   const at=clamp(d-s.start,0,s.len),a=s.a
@@ -77,7 +80,8 @@ function sample(t:Track,d:number,side:number,forward:number):Sample {
   return {pos:local(local(s,a,0,at),dir,side,0),heading:dir+(forward===1?0:Math.PI)}
 }
 function nearbyRoads(p:Point,range:number){
-  return tracks.filter(t=>p.x>t.box.x1-range&&p.x<t.box.x2+range&&p.z>t.box.z1-range&&p.z<t.box.z2+range)
+  const floor=floorIndex(p)
+  return tracks.filter(t=>floor===t.floor&&p.x>t.box.x1-range&&p.x<t.box.x2+range&&p.z>t.box.z1-range&&p.z<t.box.z2+range)
 }
 function closest(t:Track,p:Point){
   let best=Infinity,start=0
@@ -109,6 +113,7 @@ export class Life {
   readonly train:Train
   private people:Resident[]=[]
   private walkers:Walker[]=[]
+  private lastFloor=0
   private pedestrians:Pedestrian[]=[]
   private upright:Person[]=[]
   readonly traffic:Traffic
@@ -242,10 +247,12 @@ export class Life {
   }
   update(p:Point,t:number,dt:number,night:number,view:string,q:number,eye:T.Vector3,riding:boolean,hero:T.Object3D){
     const initial=distance(p,this.last)>46
-    if(initial)for(const w of this.walkers)w.track=undefined
-    if(t>this.nextSearch||initial){
+    const floor=floorIndex(p),changed=floor!==this.lastFloor
+    this.lastFloor=floor
+    if(initial||changed)for(const w of this.walkers)w.track=undefined
+    if(t>this.nextSearch||initial||changed){
       this.traffic.populate(p,initial,q,this.pedestrians)
-      this.populate(p,t,initial,q)
+      this.populate(p,t,initial||changed,q)
       this.nextSearch=t+.96
     }
     this.last.x=p.x;this.last.z=p.z

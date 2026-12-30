@@ -2,7 +2,7 @@ import { along, local, nearestRoad, streets } from '../geo/city.ts'
 import { type Point, distance, randomGenerator } from './math.ts'
 import { isClear, overhang, prop, roomFor } from './physics.ts'
 import { byPath } from './riverside.ts'
-import { bikeRows, busStop, estateParking, managedVerge, inMallYard, plazaPoint, wanda } from './wanda.ts'
+import { bikeRows, busStop, estateParking, inDriveway, managedVerge, inMallYard, plazaPoint, wanda } from './wanda.ts'
 import { onAvenue } from './jucheng.ts'
 import { street, drum, places, cats, type Place, approach, hotel, civicSquare, orchard, pagoda } from './town.ts'
 import { station } from './sites.ts'
@@ -42,6 +42,7 @@ function place(name:string,p:Point,a:number,k:number,r:number,w:number,d:number,
     }
     w=Math.max(w,width/k);d=Math.max(d,long/k)
   }
+  if(inDriveway(p))return
   furnishings.push({name,...p,a,k,r,tint,road})
   prop(p.x,p.z,w*k,d*k,h*k,a)
 }

@@ -4,7 +4,10 @@ import { previewRoute } from '../game/navigation.ts'
 import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
 import { profiles } from '../game/bridges.ts'
-import { placeMatch, viewpoints } from '../game/viewpoints.ts'
+import { mallMap } from './mallMap.ts'
+import { doorSpace } from '../game/driving.ts'
+import { floorIndex, floorName, inBasement, inGallery, rampAt } from '../game/mallLevels.ts'
+import { mallStops, placeMatch, viewpoints } from '../game/viewpoints.ts'
 import { streetTargets } from '../game/roadside.ts'
 import { coords, readLocation } from '../geo/city.ts'
 import { landing, inspectPoint, withinMap } from '../game/mapPoint.ts'
@@ -26,6 +29,7 @@ for(const {viewpoint,name} of profiles){
 const firstView=dictionary.length
 for(const view of viewpoints)dictionary.push({key:null,...view})
 const listed=dictionary.length
+for(const view of mallStops)dictionary.push({key:null,...view})
 const pinOrder=[2,3,6,7,8,9,1,4,0,5,10,11,...Array.from({length:listed-12},(_,i)=>i+12)]
 let named=false
 function addStreetTargets(){
@@ -68,21 +72,26 @@ export class Maps{
     }
     const c=canvas.getContext('2d')!
     c.setTransform(dpr,0,0,dpr,0,0)
-    const scale=w/(path.length?238:183)
-    base(c,p,scale,w,h,true)
+    const indoor=inGallery(p)||inBasement(p)||!!rampAt(p)
+    const scale=w/(indoor?(s.transport==='car'?124:88):path.length?238:183)
+    if(indoor)mallMap(c,p,scale,w,h)
+    else base(c,p,scale,w,h,true)
     const project=(a:Point)=>({x:w*.5+(a.x-p.x)*scale,z:h*.5+(a.z-p.z)*scale})
-    if(path.length)pathLine(c,project,[p,...path],true)
-    for(const k of allPlaces){
+    if(path.length){
+      const transfer=indoor?path.findIndex(q=>floorIndex(q)!==floorIndex(p)):-1
+      pathLine(c,project,[p,...(transfer<0?path:path.slice(0,transfer))],true)
+    }
+    if(!indoor)for(const k of allPlaces){
       const a=project(places[k])
       dot(c,a.x,a.z,2.64,'#f3f1e6','#333938',1)
     }
-    if(g){
+    if(g&&(!indoor||g.manual&&floorIndex(g.point)===floorIndex(p))){
       const pt=project(g.point)
       const k=Math.max(1,Math.abs(pt.x-w*.5)/(w*.5-10),Math.abs(pt.z-h*.5)/(h*.5-10))
       const x=w*.5+(pt.x-w*.5)/k,z=h*.5+(pt.z-h*.5)/k
       dot(c,x,z,6,'#f3b760','#211f19',1.6);dot(c,x,z,2.64,'#49341c')
     }
-    if(s.parked&&distance(p,s.parked.center)*scale>16){
+    if(s.parked&&floorIndex(p)===floorIndex(s.parked.center)&&distance(p,s.parked.center)*scale>16){
       const a=project(s.parked.center)
       dot(c,a.x,a.z,7.2,'#256294','#fff',1.2)
       c.save()
@@ -135,16 +144,25 @@ export class Maps{
     const canvas=this.map=document.querySelector<HTMLCanvasElement>('#large-map')!
     const list=document.getElementById('place-list')!
     const search=document.querySelector<HTMLInputElement>('#street-search')!
+    const vehicle=this.state.parked
+    const car=vehicle?.kind==='car'&&inBasement(vehicle.center)?vehicle:undefined
+    const door=car&&doorSpace(car,[])
+    const parking:Target|undefined=door&&car?{
+      key:null,point:door,name:'我的车位 · '+floorName(floorIndex(car.center)),
+      yaw:Math.atan2(car.center.x-door.x,door.z-car.center.z),pitch:.2,
+      desc:'选择「沿路前往」走回停在万达的轿车。到车旁按 F 或点「上车」继续驾驶。',
+    }:undefined
     let coordinate:Target|undefined
     const suggestions=()=>{
       const value=search.value.trim()
       const items=value?dictionary.filter(t=>placeMatch(t.name,value))
-        .sort((a,b)=>placeMatch(b.name,value)-placeMatch(a.name,value)).slice(0,38):dictionary.slice(0,listed)
+        .sort((a,b)=>placeMatch(b.name,value)-placeMatch(a.name,value)).slice(0,38):dictionary.slice(0,listed+mallStops.length)
       const input=readLocation(value)
       coordinate=input?{...custom(input,'坐标选点'),focus:input}:undefined
+      if(parking&&(!value||parking.name.includes(value)))items.unshift(parking)
       if(coordinate)items.unshift(coordinate)
       list.innerHTML=items.map(item=>{
-        const index=dictionary.indexOf(item)
+        const index=item===parking?-2:dictionary.indexOf(item)
         return `<button data-spot="${index}" aria-label="选择${item.name}">${icon(item.key?places[item.key].icon:'pin',16)}<span>${item.name}</span><em>${icon('enter',13)}</em></button>`
       }).join('')||'<p>这片城区里没有匹配的地点</p>'
       list.scrollTop=0
@@ -159,7 +177,8 @@ export class Maps{
     list.onclick=e=>{
       const hit=(e.target as HTMLElement).closest<HTMLButtonElement>('[data-spot]')
       if(hit){
-        const target=Number(hit.dataset.spot)===-1?coordinate:dictionary[Number(hit.dataset.spot)]
+        const index=Number(hit.dataset.spot)
+        const target=index===-2?parking:index===-1?coordinate:dictionary[index]
         if(target)this.select(target,true)
         search.blur()
       }
@@ -276,7 +295,7 @@ export class Maps{
     el('coordinates').textContent=co.lat.toFixed(5)+'° N   '+co.lon.toFixed(5)+'° E'
     el('pin-choice').textContent=this.isPinned?'取消导航':'标记地点'
     for(const btn of document.querySelectorAll<HTMLButtonElement>('[data-spot]')){
-      const it=dictionary[Number(btn.dataset.spot)]??(t.name==='坐标选点'?t:null)
+      const it=dictionary[Number(btn.dataset.spot)]??(t.name==='坐标选点'||t.name.startsWith('我的车位')?t:null)
       btn.classList.toggle('selected',it?.name===t.name)
     }
     this.updateRoute(el('spot-distance'))
@@ -291,6 +310,10 @@ export class Maps{
     const tag=key?(this.state.visited.includes(key)?'已到访':'未到访'):'自选地点'
     const plan=()=>{
       if(this.state.transport==='car'){
+        if(floorIndex(point)||inBasement(this.state.position)){
+          status.textContent=inBasement(this.state.position)?'沿出口指示驾驶 · 下车后可步行带路':'请先下车或驾车前往万达车库入口'
+          return
+        }
         const route=previewDrive(this.state.position,this.state.heading,point,3)
         if(route===undefined){
           this.planning=window.setTimeout(plan,0)
@@ -305,7 +328,7 @@ export class Maps{
         this.queueDraw()
         return
       }
-      const path=previewRoute(this.state.position,point,4)
+      const path=previewRoute(this.state.position,point,4,this.state.parked)
       if(!path){
         this.planning=window.setTimeout(plan,0)
         return
@@ -321,7 +344,7 @@ export class Maps{
     status.textContent=tag+'  ·  正在规划路线…'
     plan()
   }
-  get isPinned(){return this.choice.key?this.state.pin===this.choice.key:!!this.state.waypoint&&distance(this.state.waypoint,this.choice.point)<1}
+  get isPinned(){return this.choice.key?this.state.pin===this.choice.key:!!this.state.waypoint&&floorIndex(this.state.waypoint)===floorIndex(this.choice.point)&&distance(this.state.waypoint,this.choice.point)<1}
   private draw(){
     const canvas=this.map,w=canvas.clientWidth,h=canvas.clientHeight,dpr=mapDpr()
     if(!w||!h)return

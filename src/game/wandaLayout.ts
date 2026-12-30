@@ -1,8 +1,9 @@
 import { rectangle } from '../geo/city.ts'
+import { verticalLayout } from './verticalLayout.ts'
 import { jinshaLights } from './jinsha.ts'
 import { courtPlot, podiums, towers } from './huacheng.ts'
 import { overhang, polygon, prop, wall } from './physics.ts'
-import { arcadeBlocks, atGate, cafeTables, diningSets, estatePalms, foodStand, foodPlots, galleryBridges, galleryEscalators, garage, gatePosts, gates, hallPlots, lightPosts,
+import { arcadeBlocks, atGate, cafeTables, diningSets, estatePalms, foodStand, foodPlots, galleryBridges, gatePosts, gates, hallPlots, lightPosts,
   kiosks, mallHeight, palms, plazaBollards, plazaPoint, roofPlot, signpost, streetPlanters, tubs, wanda, welcomeSign } from './wanda.ts'
 
 export function wandaLayout(){
@@ -24,7 +25,8 @@ export function wandaLayout(){
   }
   for(const p of hallPlots)polygon(p,mallHeight)
   for(const p of foodPlots)polygon(p,11.5)
-  polygon(roofPlot,mallHeight,'ceiling',5.7)
+  polygon(roofPlot,mallHeight,'ceiling',23.65)
+  verticalLayout()
   for(const g of gates){
     const {x,z}=atGate(g,0,25)
     polygon(rectangle(plazaPoint(x,z),31,14,wanda.a+g.a),mallHeight,'ceiling',22.4)
@@ -32,10 +34,6 @@ export function wandaLayout(){
   for(const {x,z} of gatePosts){
     const p=plazaPoint(x,z)
     wall(p.x,p.z,1.34,1.34,mallHeight,'wall',wanda.a)
-  }
-  for(const {x,z} of galleryEscalators){
-    const p=plazaPoint(x,z)
-    wall(p.x,p.z,13.1,3.1,6.14,'wall',wanda.a)
   }
   for(const x of galleryBridges){
     const p=plazaPoint(x,-29)
@@ -45,8 +43,6 @@ export function wandaLayout(){
     const q=plazaPoint(x,z+d*.5+.25)
     wall(q.x,q.z,w,.61,11.5,'wall',wanda.a)
   }
-  const barrier=plazaPoint(garage.x+.79,garage.z)
-  wall(barrier.x,barrier.z,1.63,11.92,1.06,'wall',wanda.a)
   const inner=plazaPoint(58,-23.25)
   wall(inner.x,inner.z,150,.61,10.9,'wall',wanda.a)
   const balcony=plazaPoint(58,-24.1)

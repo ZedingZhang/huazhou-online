@@ -250,3 +250,12 @@ button:disabled{opacity:.38;cursor:default}
   .photo-top>div svg{display:none}
   .photo-help{font-size:12px}
 }
+
+.lift .panel{width:min(92vw,392px)}
+.lift .content{display:grid;gap:7px}
+.lift .content button{display:flex;align-items:center;gap:14px;padding:10px 14px 10px 10px;font-size:14px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;color:#264340}
+.lift .content b{width:48px;padding:6px 0;background:#164a48;color:white;border-radius:4px;font:700 18px system-ui}
+.lift .content span{margin-right:auto;font-weight:600}
+.lift .content button:disabled{background:#f2eada;color:#88561c;cursor:default}
+.lift .content button:disabled b{background:#ae7027}
+.lift .content button:enabled:is(:hover,:focus-visible){border-color:#1d7366;background:#e6f3ef}

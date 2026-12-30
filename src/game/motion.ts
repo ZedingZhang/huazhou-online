@@ -1,4 +1,7 @@
-import { clamp, damp, distance, angleDiff, type Point } from './math.ts'
+import { availableFlight, availableLift, flightRun, floorIndex, heightOf, inBasement, landing, laneOffset, layers,
+  liftDoor, mallYaw, restoreMallPosition, rideTime, type Flight } from './mallLevels.ts'
+import { plazaPoint } from './wanda.ts'
+import { apart, clamp, damp, distance, angleDiff, mix, type Point } from './math.ts'
 import { overlap, sidestep, type Footprint, type Pedestrian } from './contact.ts'
 import { advancePedestrian, pedestrian, startFall, type Reaction } from './pedestrian.ts'
 import { alignFall, LooseBike } from './spill.ts'
@@ -80,11 +83,16 @@ export class Motion {
   get mounted(){return this.transport!=='foot'}
   get body(){return this.car??this.loose?.body??this.parked}
   get driveState(){return this.driving?this.motor:this.rider}
-  get byVehicle(){return !this.recovering&&!this.loose?.moving&&this.parked&&distance(this.state.position,this.parked.center)<(this.parked.kind==='car'?3.65:2.4)?this.parked.kind:undefined}
+  get byVehicle(){
+    const p=this.state.position,v=this.parked
+    if(this.recovering||this.loose?.moving||!v||apart(p,v.center))return
+    if(distance(p,v.center)<(v.kind==='car'?3.65:2.4))return v.kind
+  }
   running=false
   speed=0
   constructor(state:Progress){
     this.state=state
+    restoreMallPosition(state.position)
     settle(state.position)
     if(state.parked)settle(state.parked.center)
     this.walker=pedestrian(state.position,state.heading)
@@ -115,7 +123,48 @@ export class Motion {
       else state.transport='foot'
     }
   }
+  private flight?: Flight & {start:Point,elapsed:number}
+  get escalator(){return this.flight}
+  get boarding(){return !this.mounted&&!this.recovering&&!this.flight?availableFlight(this.state.position):undefined}
+  get lift(){return !this.mounted&&!this.recovering&&!this.flight?availableLift(this.state.position):undefined}
+  board(){
+    const f=this.boarding
+    if(!f||this.y>.04||this.loose?.moving)return false
+    this.cancel()
+    this.stop()
+    this.vy=this.y=this.sightseeing=0
+    this.flight={...f,start:{...this.state.position},elapsed:0}
+    return true
+  }
+  takeLift(floor:number){
+    const x=this.lift
+    if(x===undefined||!layers.includes(floor)||floor===floorIndex(this.state.position))return false
+    this.stop()
+    this.y=this.vy=this.sightseeing=0
+    const s=this.state
+    Object.assign(s.position,liftDoor(x,floor))
+    s.yaw=mallYaw(Math.PI)
+    s.heading=Math.PI-s.yaw
+    this.pitch=.095
+    return true
+  }
+  private carry(dt:number){
+    const s=this.state,f=this.flight!
+    const {bank,dir,from,start}=f
+    const t=clamp((f.elapsed+=dt)/rideTime)
+    const along=clamp((t-.1)/.8)
+    const x=bank.x+dir*(flightRun*(along-.5)+1.78*clamp((t-.9)/.1))
+    const q=plazaPoint(x,bank.z-dir*laneOffset)
+    const align=clamp(10*t)
+    s.position.x=mix(start.x,q.x,align)
+    s.position.z=mix(start.z,q.z,align)
+    s.position.y=mix(heightOf(from),heightOf(from+dir),along)
+    s.heading+=angleDiff(s.heading,Math.PI-mallYaw(dir*Math.PI/2))*clamp(dt*9)
+    if(t<.1)s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*clamp(dt*8)
+    if(t>=1)this.flight=undefined
+  }
   resetTransport(){
+    this.flight=undefined
     this.walker.reaction=this.reacted=undefined
     this.activeBike=undefined
     this.stop()
@@ -142,7 +191,10 @@ export class Motion {
     this.motor.rollover.reset()
     this.motor.dents=s.carDents=undefined
     s.carRest=undefined
-    p.x=body.center.x;p.z=body.center.z
+    if(p!==body.center){
+      delete p.y
+      Object.assign(p,body.center)
+    }
     s.heading=body.heading;s.yaw=Math.PI-s.heading
     this.car=vehicleBody('car',p,s.heading)
     return true
@@ -150,13 +202,13 @@ export class Motion {
   // One personal vehicle is on the street at a time. Leave it beside the
   // player on dismount, or call it back after walking away.
   toggleRide(kind:VehicleKind='scooter'){
-    if(this.recovering||this.loose?.moving||this.y>.01||this.vy>0||this.driving&&this.motor.rollover.tipped)return false
+    if(this.flight||floorIndex(this.state.position)>0||this.recovering||this.loose?.moving||this.y>.01||this.vy>0||this.driving&&this.motor.rollover.tipped)return false
     const s=this.state,p=s.position
     if(s.transport===kind){
       const parked=vehicleBody(kind,{...p},s.heading)
       const door=doorSpace(parked,this.traffic)
       this.resetTransport()
-      if(door){p.x=door.x;p.z=door.z;this.parked=parked}
+      if(door){p.x=door.x;p.z=door.z;settle(p);this.parked=parked}
       return true
     }
     let next=this.byVehicle===kind?this.parked:undefined
@@ -166,7 +218,9 @@ export class Motion {
     }
     this.resetTransport()
     if(next){
-      p.x=next.center.x;p.z=next.center.z
+      delete p.y
+      Object.assign(p,next.center)
+      settle(p)
       s.heading=next.heading
     }
     s.transport=kind
@@ -181,7 +235,7 @@ export class Motion {
     return true
   }
   jump(){
-    if(this.recovering||this.mounted||this.y>.001)return false
+    if(this.flight||this.recovering||this.mounted||this.y>.001)return false
     this.vy=5.46
     return true
   }
@@ -198,9 +252,10 @@ export class Motion {
   get planning(){return this.destination!==undefined}
   get guiding(){return this.directions.active||this.planning||this.tour.length>0}
   guide(to:Point){
-    if(this.recovering||this.loose?.moving)return false
+    if(this.flight||this.recovering||this.loose?.moving)return false
+    if(this.mounted&&(floorIndex(to)||floorIndex(this.state.position)))return false
     if(this.driving)return this.directions.start(this.state.position,this.state.heading,to)
-    this.parked=undefined
+    if(this.parked&&!inBasement(this.parked.center))this.parked=undefined
     this.cancel()
     this.destination={...to}
     this.stuck=0
@@ -210,7 +265,7 @@ export class Motion {
     return this.guiding
   }
   private plan(budgetMs:number){
-    const path=previewRoute(this.state.position,this.destination!,budgetMs)
+    const path=previewRoute(this.state.position,this.destination!,budgetMs,this.parked)
     // Keep the start fixed until the next slice, even if the player was
     // coasting on a scooter. Steering and braking still cancel immediately.
     if(!path){this.stop();return}
@@ -306,6 +361,7 @@ export class Motion {
     }
   }
   move(dt:number,t:number,horizontal:number,forward:number,run:boolean,brake=false){
+    if(this.flight){this.carry(dt);return null}
     const event=this.step(dt,t,horizontal,forward,run,brake)
     settle(this.state.position)
     return event
@@ -342,7 +398,7 @@ export class Motion {
       this.looking=false
       return routeEvent??null
     }
-    if(this.parked&&distance(p,this.parked.center)>42)this.parked=undefined
+    if(this.parked&&!inBasement(this.parked.center)&&distance(p,this.parked.center)>42)this.parked=undefined
     if(this.planning){
       this.plan(3)
       if(!this.guiding)result='unreachable'
@@ -352,13 +408,19 @@ export class Motion {
     if(this.tour.length){
       const last=this.tour[this.tour.length-1]
       const d=distance(p,last)
-      if(d<(isClear(last,1.55)?.93:.631)) {
+      if(!apart(p,last)&&d<(isClear(last,1.55)?.93:.631)) {
         this.stop()
         this.cancel()
         result='arrived'
       }else {
-        if(this.tour.length>1&&distance(p,this.tour[0])<(this.ride?.79:.52))this.tour.shift()
-        dx=this.tour[0].x-p.x;dz=this.tour[0].z-p.z
+        if(this.tour.length>1&&!apart(p,this.tour[0])&&distance(p,this.tour[0])<(this.ride?.79:.52))this.tour.shift()
+        const next=this.tour[0]
+        if(distance(p,next)<.66&&floorIndex(next)!==floorIndex(p)&&this.lift!==undefined){
+          this.takeLift(floorIndex(next))
+          this.stuck=0
+          return null
+        }
+        dx=next.x-p.x;dz=next.z-p.z
         const l=Math.hypot(dx,dz)||1
         dx/=l;dz/=l
         for(const car of this.traffic){
@@ -433,6 +495,13 @@ export class Motion {
       if(this.parked)overlap(p,radius,this.parked,true)
       for(const car of this.traffic)overlap(p,radius,car,true)
       constrain(p,radius)
+    }
+    if(active&&!this.guiding&&!this.mounted){
+      const f=this.boarding
+      if(f&&distance(p,landing(f.bank,f.dir,f.from))<1.23){
+        const a=mallYaw(f.dir*Math.PI/2)
+        if(dx*Math.sin(a)-dz*Math.cos(a)>.72&&this.board())return null
+      }
     }
     const delta=Math.hypot(p.x-ox,p.z-oz)
     this.speed=delta/Math.max(.001,dt)

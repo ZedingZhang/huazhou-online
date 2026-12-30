@@ -7,6 +7,8 @@ import GridWorker from '../game/raster.worker.ts?worker&inline'
 import { baoshan, dongshan } from './parks.ts'
 import { publicSquare, riverHotel } from './landmarks.ts'
 import { huacheng } from './huacheng.ts'
+import { buildGarage } from './garage.ts'
+import { movingParts } from './escalators.ts'
 import { shoppingPlaza } from './wanda.ts'
 import { kangjing } from './kangjing.ts'
 import { passengerStation } from './station.ts'
@@ -66,16 +68,20 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,ink:Promi
 }
 
 function finishTown(world:World,renderer:T.WebGLRenderer,business:ShopActivity,districts:Districts,drains:Drainage){
+  const mallMotion=movingParts(world)
+  const garage=buildGarage(world)
   const scene=world.scene
   const plants=new Plants(world,renderer)
   world.lamps.finish(scene)
   return {
     world,
     update(p:Point,night:number,q:number,picked:number[],high:boolean,t:number,minutes:number){
+      mallMotion(p,t)
       business.update(p,t,minutes)
       districts.update(p,high,q)
       drains.update(p,high)
       world.update(p,night,q,high)
+      garage(p)
       plants.update(p,night,picked,high,q)
     }
   }

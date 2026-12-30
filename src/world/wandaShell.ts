@@ -121,6 +121,7 @@ function elevations(w:TownBuilder){
   function bay(p:Point,q:Point,side:boolean){
     const x=(p.x+q.x)/2,z=(p.z+q.z)/2
     const terrace=side&&x<0,corner=!side&&x< -65
+    const cut=x===132&&z===-13?4.5:0
     panel(w,p,q,len=>{
       const n=Math.max(1,Math.round(len/2.43)),step=len/n,r=len/2
       const glass=w.layer('curtainWall'),metal=w.layer('steel')
@@ -128,8 +129,8 @@ function elevations(w:TownBuilder){
       for(let i=0;i<n;i++){
         const mid=(i+.5)*step-r
         const tone=shade(terrace?0x92c3d6:0x7398a2,1+.095*Math.sin(i*3.91+z))
-        glass.plane(mid,11.9,-.024,step+.025,23.88,tone,0,0,[u+du*(i%6)/6,v,du/6,dv])
-        b.box(mid-step/2,11.9,.066,.098,23.84,.224,ink)
+        glass.plane(mid,11.9+cut/2,-.024,step+.025,23.88-cut,tone,0,0,[u+du*(i%6)/6,v,du/6,dv])
+        b.box(mid-step/2,11.9+cut/2,.066,.098,23.84-cut,.224,ink)
         if(!terrace){
           const red=[0xa83239,0xba2a3a,0xd16156,0x862633,0xcb5351,0x842336]
           for(let k=0;k<4;k++){
@@ -176,6 +177,7 @@ function elevations(w:TownBuilder){
   for(const g of gates){
     const points=flank(g)
     if(g.s<0)points.reverse()
+    else points.splice(points.length-1,0,{x:132,z:-7},{x:132,z:-19})
     for(let i=1;i<points.length;i++)bay(points[i-1],points[i],true)
   }
   const signs=w.layer('plazaSigns')

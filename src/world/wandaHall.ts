@@ -1,3 +1,7 @@
+import { balconies, balconyRadius, basementBank, stairHole } from '../game/mallLevels.ts'
+import { retail } from './mallRetail.ts'
+import { boardUV, floorUV, type Board } from './mallSigns.ts'
+import { escalators } from './escalators.ts'
 import { aisle, atria, galleryEscalators, galleryLevel as floor, kiosks, shopFronts } from '../game/wanda.ts'
 import { TAU, type Point } from '../game/math.ts'
 import type { TownBuilder } from './builder.ts'
@@ -23,7 +27,7 @@ function dome(w:TownBuilder,ring:Point[],x:number){
     const j=i+1,q=w.layer('gallery')
     q.face(pos(i,23.65),pos(j,23.65),pos(j,26.65),0xdcd8cb,pos(i,26.65))
     b.rod(pos(i,26.66),pos(j,26.66),.189,silver,5)
-    w.layer('trim').rod(pos(i,23.57),pos(j,23.57),.105,0xffd398,6)
+    w.layer('mallGlow').rod(pos(i,23.57),pos(j,23.57),.105,0xffd398,6)
     const point=(i:number,r:number)=>pos(i,26.65+3.74*(1-(1-r/4)**2),1-r/4)
     for(let k=0;k<4;k++){
       const a=point(i,k),c=point(j,k),d=point(j,k+1),e=point(i,k+1)
@@ -38,20 +42,18 @@ function dome(w:TownBuilder,ring:Point[],x:number){
 }
 
 function arcades(w:TownBuilder){
-  const b=w.base,g=w.layer('gallery'),d=w.detail,glow=w.layer('trim')
-  slab(w.layer('polished'),aisle,[],.036,0xe3d7c4)
+  const b=w.base,g=w.layer('gallery'),d=w.detail,glow=w.layer('mallGlow')
+  const holes=[...balconies,...galleryEscalators.map(stairHole)]
+  slab(w.layer('polished'),aisle,[stairHole(basementBank)],.036,0xe3d7c4)
   for(const y of [floor,2*floor,3*floor]){
-    slab(g,aisle,roofLights,y-.91,0xf8ecda,true)
-    slab(b,aisle,roofLights,y,0xcfbcaa)
+    slab(g,aisle,holes,y-.91,0xf8ecda,true)
+    slab(w.layer('polished'),aisle,holes,y,0xe0d4c7)
   }
-  for(const [k,ring] of roofLights.entries()){
+  for(const [k,ring] of balconies.entries()){
     const {x}=atria[k],n=ring.length
     const p=(i:number,y:number,scale=1):XYZ=>[x+(ring[i%n].x-x)*scale,y,ring[i%n].z*scale]
     for(let i=0;i<n;i++){
       const j=i+1
-      for(const [r,width] of [[.763,.047],[.846,.011],[.378,.017]]){
-        w.layer('polished').face(p(i,.043,r),p(j,.043,r),p(j,.043,r+width),0x7e6c5e,p(i,.043,r+width))
-      }
       for(const y of [floor,2*floor,3*floor]){
         const f=y-.931
         g.face(p(j,f),p(i,f),p(i,y+.075),white,p(j,y+.075),rim)
@@ -63,11 +65,34 @@ function arcades(w:TownBuilder){
         if(i%2===0)glow.cyl(p(i,f,1.18)[0],f-.015,p(i,f,1.18)[2],.104,.052,white,7)
       }
     }
+    const o=roofLights[k]
+    const circle=(i:number,k:number):XYZ=>[x+(o[i%o.length].x-x)*k,.045,o[i%o.length].z*k]
+    for(let i=0;i<o.length;i++)for(const [r,width] of [[.763,.047],[.846,.011],[.378,.017]]){
+      w.layer('polished').face(circle(i,r),circle(i+1,r),circle(i+1,r+width),0x7e6c5e,circle(i,r+width))
+    }
     for(const s of [-1,1])w.lamp(x+8*s,4.71,0,14,.685,.19)
   }
   for(const s of [-1,1]){
-    const strip=w.layer('polished')
-    for(const z of [-6.3,6.3])strip.plane(49*s,.042,z,61,.562,0x66594e,0,-Math.PI/2)
+    for(let i=0;i<=3;i++)w.local(s*49,i*floor,0,0,()=>{
+      const tiles=w.layer('polished')
+      for(const r of [-1,1]){
+        tiles.plane(0,.043,r*5.69,56,.342,0x67554c,0,-Math.PI/2)
+        tiles.plane(0,.044,r*5.31,56,.071,0x887461,0,-Math.PI/2)
+        if(i)w.layer('mallGlow').box(0,5.169,r*4.314,59,.077,.162,0xffdb97)
+      }
+      for(const u of [-14,0,14]){
+        g.cyl(u,5.142,0,3.284,.078,0xdcc3a3,32)
+        g.cyl(u,5.08,0,2.97,.077,0xfff0d3,32)
+        w.layer('mallGlow').hoop(u,5.021,0,3.03,.062,0xffd38d,0,Math.PI/2)
+        for(let k=0;k<12;k++)w.layer('mallGlow').cyl(u+2.62*Math.sin(k*TAU/12),5.025,2.62*Math.cos(k*TAU/12),.101,.074,0xffebbf,7)
+      }
+      if(!i)return
+      b.box(8,3.84,0,.22,1.011,5.269,ink)
+      for(const side of [-1,1]){
+        w.layer('mallSigns').plane(8+side*.119,3.84,0,5.211,.96,0xffffff,side*Math.PI/2,0,floorUV(i))
+        d.cyl(8,4.74,side*2.12,.041,1.304,ink,6)
+      }
+    })
     for(const z of [-3.21,3.21]){
       glow.box(47.75*s,5.182,z,62.68,.082,.12,0xffe6b8)
       for(let i=0;i<12;i++)d.cyl(s*(18.5+i*5.28),5.18,z*1.714,.154,.091,white,8)
@@ -84,6 +109,13 @@ function arcades(w:TownBuilder){
   }
 }
 
+const tenantTypes=[
+  [15,14,6,5,13,14],[0,1,2,3,13,2],[7,4,7,1,7,5],[9,10,11,12,9],
+]
+const mallTitles:Board[][]=[
+  ['gold','cosmetics','bakery','cafe','fashion','cosmetics'],['fashion','sport','shoes','fashion','sport','shoes'],
+  ['baby','book','toys','baby','toys','cafe'],['meal','cafe','grill','noodles','food'],
+]
 function shopWindows(w:TownBuilder){
   for(const [idx,path] of shopFronts.entries()){
     const order=idx?path:path.slice().reverse()
@@ -94,14 +126,15 @@ function shopWindows(w:TownBuilder){
         const jamb=m%2?0x382f2d:0x827167
         b.box(x,11.93,-.28,step+.08,23.97,.39,0x4d4341)
         for(let level=0;level<4;level++){
-          const y=level*floor,i=level===3?8+(m%5):[1,4,6,2,7,14,0,13,15,3,5,12][(m+level*5)%12]
+          const y=level*floor,i=tenantTypes[level][m%tenantTypes[level].length]
           const window=[0,1,2,3,4,5,6,2,4,7,5,6,7,1,3,4][i]
           const prints=w.layer('plazaSigns')
           prints.plane(x,y+2.07,0,step+.015,4.23,0xfff4e7,0,0,tenantUV(window,true))
           b.box(x-step/2,y+2.66,.068,.421,5.34,.37,jamb)
           b.box(x,y+4.71,.052,step+.02,1.128,.27,jamb)
-          prints.plane(x,y+4.634,.207,Math.min(step-.525,6.46),.92,0xffffff,0,0,tenantUV(i))
-          w.layer('trim').box(x,y+4.12,.285,step-.21,.051,.067,0xffda97)
+          const label=mallTitles[level][m%mallTitles[level].length]
+          w.layer('mallSigns').plane(x,y+4.634,.207,Math.min(step-.525,6.46),.92,0xffffff,0,0,boardUV(label))
+          w.layer('mallGlow').box(x,y+4.12,.285,step-.21,.051,.067,0xffda97)
           for(const s of [-1,1])d.box(x+s*step*.283,y+2.09,.069,.048,4.076,.076,0x61594e)
         }
         w.layer('glass').plane(x,2.02,.087,step-.379,4,0x9eb5be)
@@ -112,59 +145,11 @@ function shopWindows(w:TownBuilder){
   }
 }
 
-function escalators(w:TownBuilder){
-  const b=w.base,d=w.detail
-  const run=10.88,len=Math.hypot(run,floor),angle=Math.atan2(floor,run)
-  for(const {x,z} of galleryEscalators)w.local(x,0,z,0,()=>{
-    for(let i=0;i<3;i++){
-      const y=floor*i
-      const high=y+floor
-      // Twin inclined flights, with staggered treads between the return
-      // belts. Landings keep the public ground-floor aisle clear.
-      b.box(0,high-.347,-3.38,13.34,.707,4.41,rim)
-      for(const s of [-1,1]){
-        b.box(s*6.103,high-.354,-1.083,1.49,.72,5.63,rim)
-      }
-      // Project the landing into the outer concourse, with a glazed
-      // balustrade above the rounded fascia.
-      for(const s of [-1,1]){
-        w.layer('glass').box(s*6.768,high+.532,-1.073,.076,1.083,5.53,0x899d9d)
-        b.box(s*6.812,high+1.099,-1.073,.087,.107,5.67,bronze)
-        b.box(s*6.812,high-.349,-1.073,.135,.742,5.67,white)
-        w.layer('trim').box(s*6.812,high-.687,-1.073,.149,.051,5.73,0xffda9b)
-        b.box(s*6.078,high+.057,1.629,1.58,.196,.172,bronze)
-        b.box(s*6.078,high+1.079,1.629,1.58,.137,.112,bronze)
-        w.layer('glass').plane(s*6.078,high+.551,1.617,1.442,1.04,0x748786)
-      }
-      b.box(0,y+floor/2-.5,0,len,1.034,3.16,0x938677,0,0,angle)
-      b.box(0,y+floor/2+.02,0,len,.182,3.09,0x292a2a,0,0,angle)
-      b.box(-5.98,y+.1,0,1.22,.242,3.16,steel)
-      for(let k=0;k<34;k++){
-        const t=(k+.5)/34
-        d.box((t-.5)*run,y+floor*t+.12,0,.32,.262,2.97,k%2?0x494943:0x5c5e58)
-        d.box((t-.5)*run-.138,y+floor*t+.249,0,.026,.019,2.94,0xe1bc61)
-      }
-      for(let k=-1;k<=1;k++){
-        const v=k*1.51
-        b.box(0,y+floor/2+.209,v,len,.34,.156,ink,0,0,angle)
-        w.layer('glass').box(0,y+floor/2+.67,v,len,.91,.089,0x708999,0,0,angle)
-        b.box(0,y+floor/2+1.157,v,len,.153,.166,ink,0,0,angle)
-        w.layer('bulbs').box(0,y+floor/2+1.05,v,len,.039,.158,0xf6d5a3,0,0,angle)
-        for(const s of [-1,1]){
-          const a=s>0?high:y
-          b.box(5.883*s,a+1.152,v,1.03,.158,.166,ink)
-          b.cyl(6.281*s,a+.746,v,.464,.143,ink,14,1,Math.PI/2)
-        }
-      }
-    }
-  })
-}
-
 function skyGarden(w:TownBuilder){
   const b=w.base,colors=[0xe45467,0xf8b732,0x5a93ce,0xf57098,0x68a78c]
   for(let i=0;i<12;i++){
-    const a=TAU*i/12,dx=9.2*Math.sin(a),dz=6.87*Math.cos(a)
-    const h=10.62+9.51*((i*7)%12)/11,s=.68+.27*(i%4),c=colors[i%5]
+    const a=TAU*i/12,dx=9.2*Math.sin(a),dz=4.25+4.74*Math.cos(a)
+    const h=7.62+12.51*((i*7)%12)/11,s=.68+.27*(i%4),c=colors[i%5]
     b.rod([dx,h,dz],[dx,27.64,dz],.017,0xac9a8e,4)
     w.local(dx,h,dz,-a,()=>{
       const g=w.layer('gallery')
@@ -181,6 +166,8 @@ export function mallHall(w:TownBuilder){
   shopWindows(w)
   escalators(w)
   skyGarden(w)
+  retail(w)
+  overlooks(w)
   islandCounters(w)
 }
 
@@ -199,7 +186,7 @@ function islandCounters(w:TownBuilder){
         for(let i=0;i<4;i++){
           const y=.602+i*.423
           d.box(0,y,1.412,1.821,.037,.228,0xe5d4b4)
-          w.layer('bulbs').box(0,y-.03,1.532,1.787,.024,.022,light)
+          w.layer('mallGlow').box(0,y-.03,1.532,1.787,.024,.022,light)
           for(let k=0;k<7;k++){
             const r=(k*5+i+u+9+j)%6
             const c=[0xc33346,0xf5c842,0xababef,0x588a89,0xfae4c1,0xf5a27c][r]
@@ -209,13 +196,13 @@ function islandCounters(w:TownBuilder){
         }
         for(const s of [-1,1]){
           b.box(s*.966,1.229,1.386,.119,2.106,.131,bronze)
-          w.layer('bulbs').box(s*.946,1.234,1.467,.041,2.084,.042,light)
+          w.layer('mallGlow').box(s*.946,1.234,1.467,.041,2.084,.042,light)
         }
         const arc=(i:number):XYZ=>[Math.cos(i*Math.PI/16)*.952,2.261+Math.sin(i*Math.PI/16)*.774,1.404]
         for(let i=0;i<16;i++){
           const p=arc(i),q=arc(i+1)
           w.layer('gallery').face([p[0],2.237,p[2]],p,q,shell,[q[0],2.237,q[2]])
-          w.layer('bulbs').rod(p,q,.051,light,6)
+          w.layer('mallGlow').rod(p,q,.051,light,6)
         }
         w.layer('plazaSigns').plane(0,2.536,1.462,1.423,.315,0xffffff,0,0,tenantUV([5,1,14][j]))
       })
@@ -224,4 +211,39 @@ function islandCounters(w:TownBuilder){
       w.lamp(0,2.11,2.04,5.22,.64,.147)
     })
   })
+}
+
+function overlooks(w:TownBuilder){
+  const g=w.layer('gallery'),light=w.layer('mallGlow'),r=balconyRadius
+  for(const {x,rz} of atria)if(x)for(const y of [floor,2*floor,3*floor]){
+    // Bronze curved spandrel, brass reveal and a broad luminous annulus.
+    g.cyl(x,y-.498,rz,r+.052,1.094,0x795034,36)
+    g.cyl(x,y-1.071,rz,r+.153,.105,0xb69461,36)
+    g.cyl(x,y-1.146,rz,r-.029,.076,0x553720,36)
+    light.cyl(x,y-1.193,rz,r*.68,.038,0xfff7dc,36)
+    g.cyl(x,y-1.224,rz,r*.368,.051,0x674831,32)
+    for(const radius of [r*.91,r*.402])light.hoop(x,y-1.255,rz,radius,.031,0xffd487,0,Math.PI/2)
+    for(let i=0;i<20;i++){
+      const t=Math.PI*(i/19-.5)
+      w.detail.cyl(x+r*Math.sin(t),y-.531,rz-r*Math.cos(t),.014,.964,0xc49768,4)
+    }
+    for(let i=0;i<13;i++){
+      const t=(i/12-.5)*1.22
+      const c=[0xa82132,0xe55d53,0xfbe8c0][i%3]
+      g.oval(x+(r-.11)*Math.sin(t),y+.372+(i%2)*.23,rz-(r-.11)*Math.cos(t),.222,.248,.211,c)
+    }
+  }
+  // A suspended wraparound display over the court, clear of the treads.
+  const n=36,cx=93,cz=1.19,h=13.14
+  const point=(i:number,y:number):XYZ=>[cx+2.214*Math.sin(i*TAU/n),y,cz+2.214*Math.cos(i*TAU/n)]
+  for(let i=0;i<n;i++){
+    const [u,v,du,dv]=printUV(i<12?'treat':i<24?'flowers':'mall')
+    w.layer('plazaSigns').patch(point(i,h),point(i+1,h),point(i+1,h+4.551),point(i,h+4.551),
+      0xffffff,u+(i%12)*du/12,v,du/12,dv)
+    if(i%6===0)w.base.rod(point(i,h+4.55),point(i,27.6),.034,0x574136,5)
+  }
+  for(const top of [h,h+4.55]){
+    g.cyl(cx,top,cz,2.23,.116,ink,n)
+    light.hoop(cx,top-.064,cz,2.22,.042,0xffca95,0,Math.PI/2)
+  }
 }

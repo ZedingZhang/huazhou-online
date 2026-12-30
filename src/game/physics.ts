@@ -50,9 +50,9 @@ function closest(p:Point,o:Obstacle,r:number){
   const d=Math.sqrt(best)
   return inside(x,z,a)?-d:d
 }
-// Whether someone standing at height y walks into the obstacle. Only the
-// underpass has solid parts below street level.
-export const blocks=(o:Obstacle,y:number)=>!o.dynamic&&o.h>y+.04&&(y<-1?o.base<y+1.8:o.base<=0)
+// Test the standing interval, so low furniture and railings only obstruct
+// the correct storey. Ordinary ground-level overhangs retain their clearance.
+export const blocks=(o:Obstacle,y:number)=>!o.dynamic&&o.h>y+.04&&(y< -1||y>0?o.base<y+1.8:o.base<=0)
 // Share the collision bins with rain cover and the moving light texture.
 // Long obstacles span multiple bins and must only be painted once.
 export function obstaclesNear(p:Point,r:number){
@@ -177,7 +177,7 @@ export function cameraClearance(p:Point,y:number,dx:number,dy:number,dz:number){
   for(let j=1;j<=n;j++){
     const t=j/n,cy=y+t*dy
     probe.x=p.x+dx*t;probe.z=p.z+dz*t
-    if(probe.x< -489&&probe.z>28&&probe.z<216&&cy<parkGround(probe.x,probe.z)+.32)return (j-1)/n
+    if(probe.x< -489&&probe.x> -673&&probe.z>28&&probe.z<216&&cy<parkGround(probe.x,probe.z)+.32)return (j-1)/n
     if(cy<concourse+.32&&nearArena(probe)){
       const floor=arenaGround(probe)
       if(floor>0&&cy<floor+.32)return (j-1)/n

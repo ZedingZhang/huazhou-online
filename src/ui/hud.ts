@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { floorName, inGallery } from '../game/mallLevels.ts'
 import { vehicleNames } from '../game/driving.ts'
 import { skyIcon } from '../game/weather.ts'
 import { clockText, goal, nearby, type Progress } from '../game/progress.ts'
@@ -143,7 +144,8 @@ export class Hud {
     }
     if(!force&&t-this.lastTick<.084)return
     this.lastTick=t
-    text('area',streetName(p))
+    const f=actor.escalator
+    text('area',f?floorName(f.from)+' → '+floorName(f.from+f.dir)+' · 扶梯':inGallery(p)&&!p.y?'化州万达 · 1F':streetName(p))
     text('day','第 '+s.day+' 天')
     text('clock',clockText(s.minutes))
     const sky=skyIcon(s)
@@ -179,8 +181,11 @@ export class Hud {
       arrow.style.transform='rotate('+angle+'rad)'
       text('recovery-label',vehicleNames[bike.kind]+'在 '+Math.ceil(distance(p,bike.center))+' 米外 · 走近后扶车')
     }
-    el('prompt').hidden=!!hit||tipped||(!spot&&!parked)||actor.guiding||actor.driving&&actor.speed>.5
-    if(spot||parked)el('prompt').querySelector('b')!.textContent=parked&&loose?'扶起并骑上'+vehicleNames[parked]:
+    const flight=actor.boarding
+    const service=flight?(flight.dir>0?'上行':'下行')+'扶梯 · '+floorName(flight.from+flight.dir):actor.lift!==undefined?'乘直梯 · 选择楼层':''
+    el('prompt').hidden=!!hit||tipped||(!spot&&!parked&&!service)||actor.guiding||!!f||actor.driving&&actor.speed>.5
+    if(service)el('prompt').querySelector('b')!.textContent=service
+    else if(spot||parked)el('prompt').querySelector('b')!.textContent=parked&&loose?'扶起并骑上'+vehicleNames[parked]:
       actor.driving?'下车 · '+spot?.name:spot?.name??(parked==='car'?'上车':'骑上'+vehicleNames[parked!])
     el('auto').hidden=!actor.guiding
     if(actor.guiding)text('guide-state',actor.driving?actor.directions.instruction:actor.planning?'规划路线中':'前往目的地')

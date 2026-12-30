@@ -3,9 +3,9 @@ export const clamp = (value: number, min = 0, max = 1) => Math.max(min, Math.min
 export const mix = (a: number, b: number, k: number) => a + (b - a) * k
 export const damp = (a: number, b: number, rate: number, dt: number) => mix(a, b, 1 - Math.exp(-rate * dt))
 export const angleDiff = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a))
-// The height only matters where one street passes under another.
+// Saved y denotes a walkable deck or ramp. Landscape elevations are sampled separately.
 export type Point = { x: number, z: number, y?: number }
-export const level = (p: Point) => Math.min(0, p.y ?? 0)
+export const level = (p: Point) => p.y ?? 0
 export const apart = (a: Point, b: Point) => Math.abs(level(a) - level(b)) > 2.5
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { profiles } from './bridges.ts'
 import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
+import { garageCameraLimit, inBasement, mallYaw, nearMall, rampAt, rideTime } from './mallLevels.ts'
 import { settle } from './underpass.ts'
 import { clamp, damp, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
@@ -111,9 +112,13 @@ export class Player extends Motion {
     this.state.heading=Math.atan2(dx,dz)
   }
   travel(key:Place|null,point:Point=home,roadYaw?:number,viewPitch?:number){
+    const parked=this.parked
     this.resetTransport()
+    if(!key&&nearMall(point)&&parked?.kind==='car'&&inBasement(parked.center)&&!overlap(point,.4,parked)){
+      this.state.parked=parked
+    }
     this.y=this.vy=this.shake=this.waving=this.speedFov=this.gradeAngle=this.groundView=this.fallOrbit=0
-    const destination=key?approach(key):{x:point.x,z:point.z}
+    const destination=key?approach(key):{x:point.x,z:point.z,y:point.y}
     settle(destination)
     constrain(destination,.41)
     this.state.position=destination
@@ -129,6 +134,11 @@ export class Player extends Motion {
     this.updateBody(0,.25)
   }
   distanceChange(change:number){this.zoom=clamp(this.zoom+change,2.61,7.81)}
+  override takeLift(floor:number){
+    if(!super.takeLift(floor))return false
+    this.lookAt(this.state.yaw,.095)
+    return true
+  }
   override toggleRide(kind:VehicleKind='scooter'){
     if(!super.toggleRide(kind))return false
     this.sightseeing=this.shoulder=this.speedFov=0
@@ -260,6 +270,20 @@ export class Player extends Motion {
     const follow=instant?1:1-Math.exp(-dt*17)
     this.lead.x+=(p.x-this.lead.x)*follow
     this.lead.z+=(p.z-this.lead.z)*follow
+    if(this.escalator&&this.view==='walk'){
+      // Track just behind the rider within the width of the well. A full
+      // chase boom would intersect the landing as the stair descends.
+      const {dir,elapsed}=this.escalator
+      const yaw=mallYaw(dir*Math.PI/2),h=p.y??0
+      const dx=Math.sin(yaw),dz=-Math.cos(yaw)
+      const angle=clamp((elapsed-.18)*1.8)*clamp((rideTime-.15-elapsed)*1.8)
+      const rise=dir*angle
+      this.lead.y=h
+      cam.position.set(p.x-dx*2.31,h+2.21-rise*.86,p.z-dz*2.31)
+      cam.lookAt(p.x+dx*1.61,h+1.46+rise*.78,p.z+dz*1.61)
+      cam.updateMatrixWorld()
+      return
+    }
     const liftY=this.driving&&this.motor.rollover.active?Math.max(0,this.motor.rollover.y-.8):0
     this.lead.y+=(groundHeight(p)+this.y*.71+liftY*.55-this.lead.y)*follow
     this.shake=damp(this.shake,0,12,dt)
@@ -287,7 +311,10 @@ export class Player extends Motion {
     }
     // Looking back never mutates the player's steering, orbit or saved yaw.
     const yaw=this.rearView?-s.heading:s.yaw+this.fallOrbit*(pose?.down??0)
-    const pitch=this.rearView?.255:this.pitch+low*clamp(.373-this.pitch,0,.37)
+    const garage=inBasement(p)
+    const road=garage&&this.driving&&rampAt(p)
+    const grade=road?Math.atan(axleGrade(p,s.heading,1.5,-1.5).slope):0
+    const pitch=(this.rearView?.255:this.pitch+low*clamp(.373-this.pitch,0,.37))+(this.rearView?grade:-grade)
     const x=-Math.sin(yaw)*Math.cos(pitch)
     const z=Math.cos(yaw)*Math.cos(pitch)
     const y=Math.sin(pitch)
@@ -302,7 +329,7 @@ export class Player extends Motion {
     // Raise the chase camera instead of letting a wall push it through
     // the rear glass. Keep the same sightline again when the street opens.
     let climb=0
-    if(this.driving&&fraction*d<4.48){
+    if(this.driving&&!garage&&fraction*d<4.48){
       climb=clamp(1-fraction*d/4.48)
       fraction=cameraClearance(this.lead,focusY,x*d+dx,(y+climb)*d+rise,z*d+dz)
     }
@@ -318,6 +345,7 @@ export class Player extends Motion {
     const swerve=Math.min(1,len/d)
     const cx=this.lead.x+dx*swerve,cz=this.lead.z+dz*swerve
     cam.position.set(cx+x*len,Math.max(this.lead.y+(this.driving?1.54:.345),focusY+y*len+lift*.115+rise*swerve+climb*3.4),cz+z*len)
+    cam.position.y=Math.min(cam.position.y,garageCameraLimit(cam.position,p))
     // Keep looking up after the camera reaches ground level, e.g. at
     // the foot of Wenguang Pagoda. Preserve landmark arrival framing.
     const raised=pitch<-.16&&this.sightseeing===0

@@ -1,12 +1,13 @@
 import { local } from '../geo/city.ts'
 import { lingxing } from './academy.ts'
-import { atGate, gates, gateStops, plazaPoint, threshold, wanda } from './wanda.ts'
+import { atGate, galleryEscalators, gates, gateStops, plazaPoint, threshold, wanda } from './wanda.ts'
 import { arena } from './kangjing.ts'
 import { bridgeHead } from './jucheng.ts'
 import { marketWalk } from './marketplaces.ts'
 import { monument, platform, platformBoards } from './sites.ts'
 import { drum, places, temple } from './town.ts'
-import { distance, type Point } from './math.ts'
+import { basementBank, carEntrance, exitLane, landing, liftDoor, mallPosition, mallYaw } from './mallLevels.ts'
+import { apart, distance, type Point } from './math.ts'
 
 // Camera stops don't change quest, stamp or save identifiers. Keep their
 // landing positions on the walkways and aim the travel camera along the view.
@@ -19,7 +20,16 @@ const aliases=new Map([
   ['万达广场1号门',['万达1号门','万达一号门','湖景路万达']],
   ['绿景佐阾购物中心',['绿景佐邻','绿景佐邻购物中心','佐阾广场','绿景ZOLL','绿景zoll']],
   ['罗州新墟',['罗州新圩','万达美食街']],
-  ['万达中庭',['万达广场中庭','万达商场']],
+  ['万达中庭',['万达广场中庭','万达商场','万达一楼','万达1F']],
+  ['万达扶梯',['绿景万达扶梯','万达自动扶梯','万达上楼','万达电扶梯']],
+  ['万达直梯',['万达电梯','万达客梯']],
+  ['万达二楼 · 服饰',['万达2F','万达2楼','万达二层','万达运动']],
+  ['万达三楼 · 游乐',['万达3F','万达3楼','万达三层','万达游戏厅','万达卡丁车','万达亲子']],
+  ['万达四楼 · 影城',['万达4F','万达4楼','万达四层','万达影城','万达电影院','万达美食']],
+  ['万达车库入口',['绿景万达停车场入口','万达停车场','万达西北门','万达地下车库入口']],
+  ['万达地下停车场 B1',['万达B1','万达负一楼','万达负一层','万达地下车库','万达充电站','E060']],
+  ['万达地下停车场 B2',['万达B2','万达负二楼','万达负二层','万达地下二层']],
+  ['万达超市',['惠顺多超市','万达B1超市']],
   [places.arch.name,['民主街']],
   [places.show.name,['鉴江夜游','鉴江一号','乘画舫夜游','北京桥夜游']],
   ['北京桥',['北京大桥']],
@@ -27,8 +37,36 @@ const aliases=new Map([
   ['宝山革命烈士纪念碑',['宝山烈士陵园','宝山烈士纪念碑','宝山纪念碑']],
 ])
 export const placeMatch=(name:string,query:string)=>name===query?3:name.includes(query)?2:
-  aliases.get(name)?.some(alias=>alias.includes(query))?1:0
-export const photoStop=(p:Point)=>viewpoints.find(v=>distance(p,v.point)<2.5)
+  aliases.get(name)?.some(alias=>alias.includes(query.toUpperCase()))?1:0
+export function photoStop(p:Point){
+  const nearby=(v:Viewpoint)=>!apart(p,v.point)&&distance(p,v.point)<2.5
+  return mallStops.find(nearby)??viewpoints.find(nearby)
+}
+
+// These stops also carry a storey, which is lost in a longitude/latitude
+// round-trip. They are searchable without stacking pins on the city map.
+export const mallStops:Viewpoint[]=[
+  {name:'万达扶梯',point:landing(galleryEscalators[1],1,0),yaw:mallYaw(Math.PI/2),pitch:-.12,
+    desc:'首层中庭。走向绿色箭头或按 E 上楼，另一侧扶梯可下楼。三座中庭都连通 1F 至 4F。'},
+  {name:'万达直梯',point:liftDoor(64,0),yaw:mallYaw(0),pitch:.015,
+    desc:'在直梯门前按 E 或点屏幕提示选择楼层。可到 B2 至 4F。'},
+  {name:'万达二楼 · 服饰',point:mallPosition(-34,1,1),yaw:mallYaw(-2.2),pitch:.035,
+    desc:'服饰橱窗与运动专柜。沿回廊可走到三个挑空中庭。'},
+  {name:'万达三楼 · 游乐',point:mallPosition(-33,1,2),yaw:mallYaw(-2.23),pitch:.025,
+    desc:'经过霓虹灯环和抓娃娃机，穿过中庭可见黄黑格旗的卡丁车展区。'},
+  {name:'万达四楼 · 影城',point:mallPosition(-29,1,3),yaw:mallYaw(-2.13),pitch:.015,
+    desc:'万达影城大堂、卖品柜台和餐饮街。沿玻璃栏杆俯瞰中庭。'},
+  {name:'万达地下扶梯',point:landing(basementBank,-1,0),yaw:mallYaw(-Math.PI/2),pitch:.31,
+    desc:'1 号门一侧的地下扶梯可下到 B1、B2。反方向的扶梯可回商场。'},
+  {name:'万达车库入口',point:carEntrance,yaw:mallYaw(-Math.PI/2),pitch:.1,
+    desc:'西北门双向坡道。按 F 上车，直行进 B1，继续沿坡道到 B2。停稳按 F 下车，可搭直梯逛商场。'},
+  {name:'万达地下停车场 B1',point:mallPosition(73,exitLane,-1),yaw:mallYaw(.5),pitch:.075,
+    desc:'E 区充电位与直梯相邻。按 F 上车后沿出口车道直行回西北门。'},
+  {name:'万达地下停车场 B2',point:mallPosition(-11,exitLane,-2),yaw:mallYaw(Math.PI/2),pitch:.09,
+    desc:'按 F 上车，直行沿两段坡道驶出。步行到直梯可前往商场各层。'},
+  {name:'万达超市',point:mallPosition(-79,11.56,-1),yaw:mallYaw(.14),pitch:.052,
+    desc:'B1 惠顺多超市。穿过货架之间的通道，出门沿人行道可到直梯。'},
+]
 
 function entrance(i:number){
   const g=gates[i],stop=gateStops[i],door=atGate(g,0,threshold)
@@ -41,7 +79,7 @@ export const viewpoints:Viewpoint[]=[
   {name:'万达广场1号门',...entrance(1),
     desc:'从湖景路口看向万达。左边是金沙路，沿右侧外墙走到转角可见罗州新墟。'},
   {name:'万达中庭',point:plazaPoint(-19.2,2.8),yaw:Math.PI/2-wanda.a-.126,pitch:-.265,
-    desc:'首层中央的采光天井。抬头看玻璃穹顶，穿过环廊下的商铺，向两端的门厅走可回到街上。'},
+    desc:'首层中央的采光天井。走近扶梯乘到楼上，或在直梯门前选层。地图可搜「万达扶梯」「万达车库入口」。'},
   {name:'罗州新墟',point:plazaPoint(151,-29),yaw:-Math.PI/2-wanda.a,pitch:-.157,
     desc:'万达侧面的露天美食街。沿灯笼下的步道往里走，两边的商铺由二层连桥相接。'},
   {name:'绿景佐阾购物中心',point:plazaPoint(-188,111),yaw:Math.PI-wanda.a-.466,pitch:-.19,

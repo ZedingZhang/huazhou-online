@@ -48,7 +48,8 @@ export const shopFronts=[
 ]
 export const hallPlots=[
   plazaLine([...shopFronts[0],...frontage.slice().reverse()]),
-  plazaLine([...shopFronts[1],...flank(west),...rear.slice(1,3).reverse(),...flank(east).reverse()]),
+  plazaLine([...shopFronts[1],...flank(west).slice(0,-1),
+    point(132,-7),point(114,-7),point(114,-19),point(132,-19),point(132,-23),...rear.slice(1,3).reverse(),...flank(east).reverse()]),
 ]
 export const aisle=shopFronts[0].concat(shopFronts[1].slice().reverse())
 export const foodStreet={x:59,z:-29,width:154,depth:12}
@@ -66,7 +67,7 @@ export const palms=[-65,-48,-31,-14,3,20,37,54,71].map(x=>point(x,57.5-.085*x))
 export const tubs=[-35,-24].map(x=>atGate(east,x,27))
 export const cafeTables=[-36,-31,-26,-21].map(x=>atGate(east,x,23))
 export const gatePosts=gates.flatMap(g=>[-1,1].map(s=>atGate(g,s*11.8,27.3)))
-export const galleryEscalators=atria.map(({x})=>point(x,-8.4))
+export const galleryEscalators=atria.map(({x})=>point(x,-5.35))
 export const kiosks=[point(-91,9.1),point(3.7,8.3),point(90,8.9)]
 export const diningSets=[3,31,55,79,107,119].map((x,i)=>point(x,i%2?-25.4:-32.8))
 export const gateStops=[atGate(east,-4,73),point(161,62)]
@@ -95,6 +96,10 @@ export const bikeRows=[
 ]
 export const plazaBollards=gates.flatMap(g=>[-8,-6,-4,-2,2,4,6,8].map(u=>atGate(g,u,31)))
 export const garage=point(132,-13)
+// The garage driveway continues beyond the paved plaza to the kerb on
+// Hujing Road. Keep both of its lanes free of generated curbside parking.
+const driveway=rectangle(plazaPoint(146,garage.z),35,16,wanda.a)
+export const inDriveway=(p:Point)=>p.x< -2710&&p.z<147&&inside(p.x,p.z,driveway)
 export const busStop=point(-68,75)
 export const estatePalms=Array.from({length:9},(_,i)=>point(-186+i*10,99.5))
 export const estateParking=Array.from({length:17},(_,k)=>point(-128+k*2.78,118+.276*k))

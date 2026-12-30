@@ -116,19 +116,17 @@ export function luozhou(w:TownBuilder){
     b.box(-6.35,17.433,2.193,14.3,8.583,.23,silver)
     w.layer('plazaSigns').plane(-6.35,17.45,2.37,14.01,8.266,0xffffff,0,0,printUV('screen'))
   })
-  // The B1 entrance beside the food street has lowered barriers. The
-  // playable area stays at street level.
+  // Open portal to the downhill carriageway. The lifting arms are animated.
   w.local(garage.x,0,garage.z,Math.PI/2,()=>{
-    b.box(0,2.19,.38,12.08,4.56,.33,0x26292c)
-    b.face([-5.8,.014,.58],[5.8,.014,.58],[5.8,4.42,.58],0x3e4244,[-5.8,4.42,.58],0x060911)
+    b.box(0,.18,1.22,.88,.36,3.14,0xf3bf38)
+    b.box(0,.794,1.5,.744,1.16,.531,ink)
     b.box(0,4.416,.91,12.34,.983,1.18,ink)
     w.layer('plazaSigns').plane(0,4.42,1.524,8.46,.934,0xffffff,0,0,printUV('garage'))
     for(const s of [-1,1]){
       const x=s*2.91
       b.box(s*5.91,2.29,.714,.56,4.65,1.374,steel)
-      b.box(x+2.45,.624,1.36,.49,1.22,.416,0xe39615)
-      b.box(x,1.026,1.366,4.826,.139,.085,0xf4f0e8)
-      for(let i=-2;i<=2;i++)b.box(x+i,1.026,1.417,.463,.145,.031,0xc31e21)
+      b.box(.29*s,.69,1.36,.236,1.37,.505,0xeb9811)
+      w.layer('trim').box(.29*s,1.19,1.621,.15,.147,.017,0x23ff89)
       w.layer('bulbs').box(x,3.77,.68,1.523,.1,.062,0xfff5e6)
     }
     w.lamp(0,4.12,1.762,7.6,.613,.19)

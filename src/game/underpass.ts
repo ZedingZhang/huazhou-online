@@ -1,5 +1,6 @@
 import { extent, local, segments, streets, type Line } from '../geo/city.ts'
 import { clamp, level, type Point } from './math.ts'
+import { mallSurface } from './mallLevels.ts'
 import { bridgeHeight } from './bridges.ts'
 
 // Jichang Avenue dips under the Hemao railway and the street beside it.
@@ -90,12 +91,12 @@ export function sunkHeight(p:Point){
   return s>t.open&&s<t.close&&!below?0:h
 }
 export const tunnelFloor=(p:Point)=>sunkHeight({x:p.x,z:p.z,y:-9})
-export const roadHeight=(p:Point)=>sunkHeight(p)||bridgeHeight(p)
+export const roadHeight=(p:Point)=>mallSurface(p)||sunkHeight(p)||bridgeHeight(p)
 // Remember the level while moving: under the deck it cannot be recovered
 // from the map position alone.
 export function settle(p:Point){
-  const y=sunkHeight(p)
-  if(y<0)p.y=y
+  const y=mallSurface(p)||sunkHeight(p)
+  if(y)p.y=y
   else if(p.y)p.y=0
 }
 export const throughTunnel=(id:number)=>joints.get(id)

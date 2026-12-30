@@ -5,6 +5,9 @@ import { isClear, roomFor } from './physics.ts'
 import { RoadMotion } from './impact.ts'
 import { Rollover, sedan } from './rollover.ts'
 import { addDent, crush, type Dents } from './damage.ts'
+import { carEntrance, exitLane, floorIndex, inBasement, mallPosition, rampAt } from './mallLevels.ts'
+import { bypassZ } from './garage.ts'
+import { mallPoint, wanda } from './wanda.ts'
 import { groundHeight } from './town.ts'
 import { laneLayout } from './lanes.ts'
 
@@ -79,6 +82,28 @@ function hasExit(car:VehicleBody){
 // Project onto the actual carriageway, favouring a right-hand lane aligned
 // with the player. Check several slots to avoid landing inside a passing bus.
 export function pickup(p:Point,heading:number,traffic:readonly Footprint[]){
+  if(distance(p,carEntrance)<14.5){
+    const car=vehicleBody('car',{...carEntrance},wanda.a-Math.PI/2)
+    if(carFits(car,traffic,.3))return car
+  }
+  if(inBasement(p)){
+    const {x}=mallPoint(p),f=floorIndex(p)
+    const candidates=[{...p}]
+    if(!rampAt(p)){
+      for(const u of [x,...(f===-1?[76,57,-10,-41,-90]:[-10,-38,-87,78,100])]){
+        if((f===-1?u>52&&u<93:u<8)&&u> -116)candidates.push(mallPosition(u,exitLane,f))
+        candidates.push(mallPosition(u,bypassZ,f))
+      }
+    }
+    for(const center of candidates){
+      const q=mallPoint(center)
+      const towardExit=q.z< -7 ? q.x<12||f===-1||rampAt(center) : q.x<0||f===-1&&q.x<87
+      const car=vehicleBody('car',center,wanda.a+(towardExit?1:-1)*Math.PI/2)
+      if(carFits(car,traffic,.22))return car
+    }
+    return
+  }
+  if(floorIndex(p)>0)return
   for(const range of [12,48,145]){
     const candidates:{car:VehicleBody,score:number}[]=[]
     for(const l of roadSegmentsNear(p,range)){
@@ -417,7 +442,7 @@ export class Motorist extends RoadMotion{
     }
     const p=car.center,grade=this.detached?0:axleGrade(p,car.heading,sedan.front,sedan.rear).slope
     const grip=1-.255*clamp(wet)
-    const offRoad=!this.detached&&nearestRoad(p,false,1,3).distance>1.4
+    const offRoad=!this.detached&&(inBasement(p)||distance(p,carEntrance)<16||nearestRoad(p,false,1,3).distance>1.4)
     if(!this.rollover.tipped&&(!this.fallen||this.length!==car.long)){
       this.width=car.width;this.length=car.long
     }

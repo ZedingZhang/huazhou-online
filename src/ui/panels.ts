@@ -1,3 +1,4 @@
+import { departments, floorIndex, floorName, layers } from '../game/mallLevels.ts'
 import { vehicleNames, type VehicleKind } from '../game/driving.ts'
 import { streetName } from '../game/town.ts'
 import type { Point } from '../game/math.ts'
@@ -169,6 +170,10 @@ export class Panels {
   }
   private vehicle(kind:VehicleKind){
     const p=this.player,s=this.s,label=vehicleNames[kind]
+    if(p.escalator||floorIndex(s.position)>0){
+      this.hud.toast('请步行到首层或车库再用车',true)
+      return
+    }
     if(p.recovering||p.loose?.moving){
       this.stopping=undefined
       if(!p.recovering)this.hud.toast('请等车停稳',true)
@@ -203,6 +208,15 @@ export class Panels {
   }
   private interact(){
     const s=this.s,p=this.player
+    if(p.escalator)return
+    if(p.board()){this.hud.render(this.time,true);return}
+    if(p.lift!==undefined){
+      const floor=floorIndex(s.position)
+      this.open('lift','万达广场 · 选择楼层',layers.slice().reverse().map(i=>
+        `<button data-action="lift-${i}" ${i===floor?'disabled':''}><b>${floorName(i)}</b><span>${departments[i+2]}</span>${i===floor?'当前层':icon('enter',18)}</button>`
+      ).join(''))
+      return
+    }
     const near=nearby(s)
     if(p.driving){this.vehicle('car');return}
     if(p.byVehicle&&(!near||p.loose)){this.vehicle(p.byVehicle);return}
@@ -317,6 +331,13 @@ export class Panels {
     if(p.recovering&&['jump','wave','sprint','repair','car','ride','bicycle','guide','interact','go'].includes(key))return
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
+    if(this.mode==='lift'&&key.startsWith('lift-')){
+      const floor=Number(key.slice(5))
+      if(p.takeLift(floor)){
+        this.finish(floorName(floor)+' · '+departments[floor+2])
+      }
+      return
+    }
     if(key.startsWith('weather-')){
       const mode=key.slice(8)
       if(!validWeather(mode))return

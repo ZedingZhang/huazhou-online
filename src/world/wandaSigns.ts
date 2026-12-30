@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { canvasTexture } from './geometry.ts'
 import { randomGenerator } from '../game/math.ts'
+import { mallSigns } from './mallSigns.ts'
 import { townLight } from './lighting.ts'
 
 // Locally typeset lettering, wayfinding and seasonal artwork. One atlas for
@@ -154,7 +155,9 @@ export function plazaMaterials(){
   const aluminium=townLight(new T.MeshLambertMaterial({map:panel,vertexColors:true,side:T.DoubleSide}))
   const gallery=townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'store')
   const polished=townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'polished')
-  return {plazaSigns,aluminium,gallery,polished}
+  const concrete=townLight(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),'garage')
+  const mallGlow=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false})
+  return {plazaSigns,aluminium,gallery,polished,concrete,mallGlow,mallSigns:mallSigns()}
 }
 
 // Fictional tenants keep the everyday street hardware stores out of the

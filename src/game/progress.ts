@@ -2,8 +2,9 @@ import { validWeather, type WeatherMode } from './weather.ts'
 import { readDents, type Dents } from './damage.ts'
 import { validRest, type RestingSide } from './rollover.ts'
 import { vehicleBody, type Transport, type VehicleBody } from './driving.ts'
+import { inBasement } from './mallLevels.ts'
 import { currentShop } from './interiors.ts'
-import { clamp, distance, type Point } from './math.ts'
+import { apart, clamp, distance, type Point } from './math.ts'
 import { allPlaces, bounds, cats, home, places, stamps, trees, streetName, type Place } from './town.ts'
 
 export const story = [
@@ -92,7 +93,7 @@ function decodeState(raw:string|null,partial=false){
     const car=s.parked
     if(car&&s.transport==='foot'&&['bicycle','scooter','car'].includes(car.kind)&&
       Number.isFinite(car.heading)&&Number.isFinite(car.center?.x)&&Number.isFinite(car.center?.z)&&
-      distance(s.position,car.center)<=42){
+      (inBasement(car.center)||distance(s.position,car.center)<=42)){
       if(car.center.y!==undefined&&!Number.isFinite(car.center.y))delete car.center.y
       s.parked=vehicleBody(car.kind,{...car.center},car.heading)
       if(car.kind!=='car'&&(car.fallen===1||car.fallen===-1))s.parked.fallen=car.fallen
@@ -103,7 +104,7 @@ function decodeState(raw:string|null,partial=false){
     if(s.transport!=='car'||!validRest(s.carRest))delete s.carRest
     if(!allPlaces.includes(s.pin as Place))s.pin=null
     const dest=s.waypoint
-    if(dest&&(!Number.isFinite(dest.x)||!Number.isFinite(dest.z)||dest.x<bounds.west||dest.x>bounds.east||dest.z<bounds.north||dest.z>bounds.south))s.waypoint=null
+    if(dest&&(!Number.isFinite(dest.x)||!Number.isFinite(dest.z)||dest.y!==undefined&&!Number.isFinite(dest.y)||dest.x<bounds.west||dest.x>bounds.east||dest.z<bounds.north||dest.z>bounds.south))s.waypoint=null
     if(s.stage<story.length||!deliveries.includes(s.delivery as Place))s.delivery=null
     if(!Array.isArray(s.visited)||!s.visited.every(k=>allPlaces.includes(k)))s.visited=[]
     s.visited=Array.from(new Set(s.visited))
@@ -298,7 +299,7 @@ export function nearby(s:Progress):Nearby|null {
 
 export function arrive(s:Progress) {
   const newStamps:Place[]=[]
-  if(s.waypoint&&distance(s.waypoint,s.position)<2.61)s.waypoint=null
+  if(s.waypoint&&!apart(s.waypoint,s.position)&&distance(s.waypoint,s.position)<2.61)s.waypoint=null
   for(const key of allPlaces){
     const radius=key==='school'||key==='tower'?8.5:4.5
     if(distance(s.position,places[key])>radius)continue

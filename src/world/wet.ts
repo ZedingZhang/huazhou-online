@@ -1,21 +1,21 @@
 import * as T from 'three'
 import { inside } from '../geo/city.ts'
-import { roofPlot } from '../game/wanda.ts'
+import { galleryLevel, roofPlot } from '../game/wanda.ts'
 import { clipAbove } from './clip.ts'
 import { airShader, climateUniforms, conditions } from './air.ts'
 import { roadProbe, probeStrength } from './reflections.ts'
 
 const mirrorMatrix={value:new T.Matrix4()}
 const reflectedRoad={value:null as T.Texture|null}
-const useMirror={value:0}
+const useMirror={value:0},mirrorFloor={value:0}
 export function wetUniforms(){
-  return {...climateUniforms(),mirrorMatrix,reflectedRoad,useMirror,roadProbe,probeStrength}
+  return {...climateUniforms(),mirrorMatrix,reflectedRoad,useMirror,mirrorFloor,roadProbe,probeStrength}
 }
 export const wetLibrary=airShader+`
 uniform mat4 mirrorMatrix;
 uniform sampler2D reflectedRoad;
 uniform samplerCube roadProbe;
-uniform float useMirror,probeStrength;
+uniform float useMirror,probeStrength,mirrorFloor;
 float puddleNoise(vec2 p){
   vec2 grid=floor(p),f=fract(p);
   f=f*f*(3.-2.*f);
@@ -79,7 +79,8 @@ export class RoadMirror{
   update(renderer:T.WebGLRenderer,scene:T.Scene,eye:T.PerspectiveCamera,t:number,enabled:boolean){
     const {x,z}=eye.position
     const inMall=x< -2470&&x> -2800&&z>50&&z<320&&inside(x,z,roofPlot)
-    if(!enabled||(!inMall&&conditions.value.z<.033)||eye.position.y>6.7||eye.position.y<.16){
+    const floor=inMall?Math.max(0,Math.min(3,Math.floor(eye.position.y/galleryLevel)))*galleryLevel:0
+    if(!enabled||(!inMall&&conditions.value.z<.033)||eye.position.y-floor>6.7||eye.position.y-floor<.16){
       useMirror.value=0
       return
     }
@@ -89,14 +90,15 @@ export class RoadMirror{
     const move=this.previous.distanceToSquared(eye.position)>.004||turn<.9995
     this.next=t+(move?.093:.221)
     this.previous.copy(eye.position);this.facing.copy(aim)
-    c.position.copy(eye.position);c.position.y*=-1
+    mirrorFloor.value=floor
+    c.position.copy(eye.position);c.position.y=2*floor-eye.position.y
     c.up.set(0,-1,0)
     aim.y*=-1
     c.lookAt(aim.add(c.position))
     c.aspect=eye.aspect;c.fov=eye.fov;c.zoom=eye.zoom;c.near=.106;c.far=162
     c.updateProjectionMatrix()
     c.updateMatrixWorld()
-    if(!clipAbove(c,.052)){useMirror.value=0;return}
+    if(!clipAbove(c,floor+.052)){useMirror.value=0;return}
     mirrorMatrix.value.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)
     const current=renderer.getRenderTarget(),shadows=renderer.shadowMap.autoUpdate
     renderer.shadowMap.autoUpdate=false

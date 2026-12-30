@@ -2,6 +2,8 @@ import * as T from 'three'
 import { clamp, mix, TAU, type Point } from '../game/math.ts'
 import { clipAbove } from './clip.ts'
 import { riverLevel } from '../game/boating.ts'
+import { rect } from '../game/mallLevels.ts'
+import { plazaPoint } from '../game/wanda.ts'
 import { tunnels } from '../game/underpass.ts'
 import { hill } from '../game/sites.ts'
 import { distanceToBank } from '../geo/city.ts'
@@ -104,13 +106,17 @@ void main(){
 const ca=new T.Color(),cb=new T.Color()
 function tint(t:T.Color,d:number,s:number,n:number,f:number,k:number){t.setHex(d).lerp(ca.setHex(s),f).lerp(cb.setHex(n),k)}
 export const level=riverLevel
-// One sheet lies below the whole city. The underpass is deeper than the
-// river, so leave an opening around its ramps.
+// The river sheet crosses both the underpass and the underground car park.
+// Cut both footprints, including their sloped approaches.
 function waterPlane(){
   const sheet=new T.Shape([[-3800,-3800],[3800,-3800],[3800,3800],[-3800,3800]].map(([x,y])=>new T.Vector2(x,y)))
   const x1=Math.min(...tunnels.map(t=>t.x1)),x2=Math.max(...tunnels.map(t=>t.x2))
   const z1=Math.min(...tunnels.map(t=>t.z1)),z2=Math.max(...tunnels.map(t=>t.z2))
   sheet.holes.push(new T.Path([[x1,-z2],[x1,-z1],[x2,-z1],[x2,-z2]].map(([x,y])=>new T.Vector2(x,y))))
+  sheet.holes.push(new T.Path(rect(4,0,266,78).map(({x,z})=>{
+    const p=plazaPoint(x,z)
+    return new T.Vector2(p.x,-p.z)
+  })))
   return new T.ShapeGeometry(sheet)
 }
 export class Sky {
