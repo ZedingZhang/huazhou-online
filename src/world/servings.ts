@@ -63,6 +63,28 @@ export function toppings(b:Batch,dish:Dish,i:number){
   }
   greens(b)
   switch(dish.recipe){
+    case 'duo':case 'quarters':case 'tomato':
+      if(dish.recipe==='tomato'){
+        if(i%2)for(const sign of [-1,1]){
+          b.oval(sign*.027,.023,.015,.032,.025,.04,0xffdbc6)
+          b.oval(sign*.027,.042,.016,.024,.012,.029,cream)
+        }else for(let k=-2;k<=2;k++){
+          b.rod([-.052,.01,k*.009],[.031,.034,k*.017],.006,cream,7)
+          b.oval(.038,.041,k*.017,.013,.012,.013,0xffe3a1)
+        }
+      }else if(i===0){
+        for(let k=-1;k<=1;k++)b.soft(.044*k,.027,.008,.046,.048,.065,0x712626,.29)
+      }else if(i===1){
+        for(let k=-1;k<=1;k++){
+          b.cyl(k*.041,.027,.008,.021,.093,0xc34a36,12,1,Math.PI/2)
+          b.hoop(k*.041,.026,.029,.021,.004,0xffbf9c)
+        }
+      }else if(i===2&&dish.recipe==='quarters')shiitake(b)
+      else{
+        b.cyl(0,.018,0,.056,.026,cream,16)
+        for(let k=0;k<7;k++)b.cyl(.036*Math.sin(TAU*k/7),.032,.036*Math.cos(TAU*k/7),.009,.004,dish.color,8)
+      }
+      break
     case 'seafood':
       if(i%2)prawn(b)
       else{

@@ -7,13 +7,13 @@ import { marketWalk } from './marketplaces.ts'
 import { monument, platform, platformBoards } from './sites.ts'
 import { drum, places, temple } from './town.ts'
 import { checkSpot } from './garage.ts'
-import { clawStart, inRoom, kartStart, shops, tenants } from './shops.ts'
+import { apparel, clawStart, footwear, inRoom, kartStart, shops, tenants } from './shops.ts'
 import { basementBank, carEntrance, exitLane, floorName, landing, liftDoor, mallPosition, mallYaw } from './mallLevels.ts'
 import { apart, distance, type Point } from './math.ts'
 
 // Camera stops don't change quest, stamp or save identifiers. Keep their
 // landing positions on the walkways and aim the travel camera along the view.
-type Viewpoint={name:string,desc:string,point:Point,yaw:number,pitch:number}
+export type Viewpoint={name:string,desc:string,point:Point,yaw:number,pitch:number}
 const academy=(z:number)=>local(temple,temple.a,0,z)
 // News stories and signs use several names for the same destinations.
 // Keep a single pin, travel camera and saved name for each one.
@@ -28,6 +28,27 @@ const aliases=new Map([
   ['万达二楼 · 服饰',['万达2F','万达2楼','万达二层','万达运动']],
   ['万达三楼 · 游乐',['万达3F','万达3楼','万达三层','万达游戏厅','万达亲子']],
   ['万达四楼 · 影城',['万达4F','万达4楼','万达四层','万达影城','万达电影院','万达美食']],
+  ['万达 2F · 以纯',['服装店','服饰店','试穿','买衣服','换装','换衣服','试衣间','YISHION']],
+  ['万达 1F · 耐克',['NIKE','运动服','时光运动']],
+  ['万达 1F · 阿迪达斯',['ADIDAS','运动鞋','运动装备','买球鞋']],
+  ['万达 1F · 361度',['361°','运动服','运动鞋']],
+  ['万达 1F · NBLLP',['鞋店','轻步','试鞋']],
+  ['万达 1F · 水云间',['女装','SHUI YUN JIAN']],
+  ['万达 1F · 安踏',['ANTA','运动服饰','运动鞋店']],
+  ['万达 1F · 鸿星尔克',['ERKE','运动鞋']],
+  ['万达 1F · 李宁',['LINING','李宁运动']],
+  ['万达 1F · 乔丹运动',['乔丹','QIAODAN']],
+  ['万达 1F · 回力1927',['回力','帆布鞋','WARRIOR']],
+  ['万达 1F · 小米',['MI','XIAOMI','小米之家']],
+  ['万达 1F · 苹果手机专柜',['苹果','APPLE','IPHONE','手机店']],
+  ['万达 1F · 荣耀',['HONOR']],
+  ['万达 1F · 小真',['SOFTJADE']],
+  ['万达 2F · 海澜之家',['HLA','男装','衬衫']],
+  ['万达 2F · 金利来',['GOLDLION','2012铺','西装']],
+  ['万达 2F · 骆克·骑士',['骆克骑士']],
+  ['万达 1F · 华为',['数码体验','HUAWEI']],
+  ['万达 2F · 大东',['DUSTO','大东鞋店','鞋店','买鞋','试鞋','换鞋','女鞋','鞋柜']],
+  ['万达 2F · 海底捞优选店',['海底捞','海底捞火锅','捞派','万达海底捞','二楼火锅','番茄锅','鸳鸯锅','HAIDILAO']],
   ['万达 4F · 万达影城',['看电影','电影院','万达影院','买票选座','四楼影城','绿景万达影城','观影']],
   ['万达 4F · 嗨吃围炉',['万达美食','餐厅','四楼餐饮区','万达点餐','海鲜烤肉自助','吃饭','自助餐']],
   ['万达 4F · 海龙阁酒家',['白切鸡','山姜头乳鸽','柠檬猪手','化州粤菜','四楼海龙阁']],
@@ -62,7 +83,7 @@ export const mallStops:Viewpoint[]=[
   {name:'万达直梯',point:liftDoor(64,0),yaw:mallYaw(0),pitch:.015,
     desc:'在直梯门前按 E 或点屏幕提示选择楼层。可到 B2 至 4F。'},
   {name:'万达二楼 · 服饰',point:mallPosition(-34,1,1),yaw:mallYaw(-2.2),pitch:.035,
-    desc:'服饰橱窗与运动专柜。沿回廊可走到三个挑空中庭。'},
+    desc:'走进服装店和大东试穿鞋服，沿回廊到中庭吃海底捞。'},
   {name:'万达三楼 · 游乐',point:mallPosition(-33,1,2),yaw:mallYaw(-2.23),pitch:.025,
     desc:'进游乐厅抓娃娃，穿过中庭去黄黑格旗的卡丁车馆。地图可分别搜索。'},
   {name:'万达四楼 · 影城',point:mallPosition(-29,1,3),yaw:mallYaw(-2.13),pitch:.015,
@@ -90,6 +111,7 @@ export const mallStops:Viewpoint[]=[
 // Share map selections without moving the player or changing a parked car.
 // Only known destinations can come from the URL.
 const wandaLinks=new Map([
+  ['fashion','万达 2F · 以纯'],['sports','万达 1F · 阿迪达斯'],['anta','万达 1F · 安踏'],['shoes','万达 2F · 大东'],['haidilao','万达 2F · 海底捞优选店'],
   ['cinema','万达 4F · 万达影城'],['dining','万达 4F · 嗨吃围炉'],['banquet','万达 4F · 海龙阁酒家'],['lift3','万达 B2 · 3 号梯'],
   ['kart','万达卡丁车'],['claw','万达抓娃娃'],['market','万达超市'],['parking','万达车库入口'],
 ])
@@ -105,6 +127,9 @@ export const shopStops:Viewpoint[]=shops.filter(r=>r.id!=='race'&&r.id!=='arcade
   return {name:'万达 '+floorName(r.floor)+' · '+tenants[r.id],point:mallPosition(at.x,at.z,r.floor),
     yaw:mallYaw(r.side>0?0:Math.PI),pitch:r.id==='cinema'?-.027:.062,
     desc:r.id==='cinema'?'4F 万达影城。按 E 或点提示，选原创短片、挑座位，再用游戏金币购票入场。':
+      r.id==='haidilao'?'2F 中庭 · 海底捞优选店。按 E 或点提示，选锅底、饮品和桌位，坐下吃火锅。':
+      apparel.includes(r.id)?floorName(r.floor)+' · 按 E 或点提示试穿'+(footwear.includes(r.id)?'鞋服':'新衣')+'。可转身看效果，买下后在背包里随时换装。':
+      footwear.includes(r.id)?floorName(r.floor)+' · 按 E 或点提示试鞋，近看鞋面和鞋底。买下后可在背包里换鞋。':
       r.floor===3?'4F 餐饮区。按 E 或点提示选菜、选桌，用游戏金币点餐，坐下来品尝。':
         floorName(r.floor)+' 店内。沿柜台参观，按 E 或点屏幕提示互动。'}
 })

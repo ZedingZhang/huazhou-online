@@ -90,12 +90,9 @@ button:disabled{opacity:.38;cursor:default}
 .fishes .specimen{margin-bottom:4px}
 .fishes b{position:absolute;right:1px;top:2px;font:600 12px system-ui;padding:1px 5px;color:white;text-shadow:0 1px 5px #000}
 .fishes .unseen i{opacity:.57;filter:grayscale(.92)}
-.suits{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin:14px 0}
-.suits button{background:#fff;border:1px solid #dbe0dd;padding:12px;border-radius:6px;display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;text-align:left}
-.suits button.worn{border:1px solid var(--pine);box-shadow:0 0 0 1px var(--pine)}
-.suits button>span{color:var(--faint);font-size:12px}
-.swatch{grid-column:1/-1;width:100%;height:clamp(42px,10dvh,100px);position:relative;border-radius:4px;background:repeating-linear-gradient(45deg,#ffffff0a 0 1px,#0000000a 1px 2px),repeating-linear-gradient(-45deg,#ffffff0c 0 1px,#0000000d 1px 3px),linear-gradient(132deg,var(--fabric) 25%,var(--trim) 69%,var(--fabric))}
-.swatch:after{content:"";position:absolute;inset:auto 0 9px;border-top:1px dashed #ffffff73;box-shadow:0 1px #0003}
+.look{border-block:1px solid var(--line);margin:14px 0;padding:12px 0;gap:6px}
+.look .primary{width:auto;flex:none;padding:0 13px;height:39px;margin:0}
+.look small{color:var(--faint)}
 .recipe,.recipe-steps{display:flex;align-items:center;justify-content:space-between}
 .recipe{gap:10px;background:#e9eeea;padding:15px;border-radius:6px}
 .recipe h3{font-size:17px}
@@ -164,7 +161,7 @@ button:disabled{opacity:.38;cursor:default}
   .primary:enabled:hover{background:#376160}
   .choices .primary:hover{background:#f7dfb3}
   .choices .sub:hover,.speech .cross:hover,.view-option:hover,.photo-top>button:hover{background:#42505a}
-  .foods button:enabled:hover,.suits button:enabled:hover{border-color:#476860}
+  .foods button:enabled:hover{border-color:#476860}
   .stamp-grid button:hover{color:#21494b}
 }
 @media(max-width:555px),(max-height:590px){
@@ -191,8 +188,6 @@ button:disabled{opacity:.38;cursor:default}
   .milestones,.items{gap:11px 12px;padding:15px 0 9px}
   .milestones>div,.items>div,.milestones b,.items b{font-size:12px;gap:4px}
   .milestones svg,.items svg{width:16px}
-  .suits{gap:10px}
-  .suits button{padding:8px;gap:6px;font-size:13px}
   .recipe{padding:9px;gap:6px}
   .recipe-steps{gap:3px}
   .slot b,.slot .specimen{width:37px}

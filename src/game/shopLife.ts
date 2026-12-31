@@ -13,8 +13,8 @@ function host(id:Tenant,floor:number,u:number,depth:number){
 }
 export const staffing=[
   [clerk(-41.27,15.91,-1,1.6),clerk(-32.71,15.91,-1,-1.6),clerk(-49.29,15.94,-1,1.6),clerk(-79.52,23.87,-1,1.62)],
-  [host('gold',0,-2.35,8.02),host('cosmetics',0,2,8.96),host('digital',0,-1.54,8.61),host('gifts',0,1.5,8.96)],
-  [host('fashion',1,1.88,8.34),host('sport',1,-2.18,8.36),host('bags',1,1.31,8.75),host('home',1,-1.5,8.79)],
+  [host('gold',0,-2.35,9.3),host('cosmetics',0,2,8.96),host('huawei',0,-.95,8.98),host('gifts',0,.98,5.98)],
+  [host('fashion',1,1.88,8.34),host('sport',1,-2.18,8.36),host('haidilao',1,-3.56,2.48),host('home',1,-.67,8.79)],
   [host('race',2,13.41,2.67),host('arcade',2,-12.83,3.17),host('arcade',2,12.77,5.76),host('toys',2,1.78,8.89)],
   [host('cinema',3,8.24,9.19),host('buffet',3,-3.58,3.99),host('grill',3,2.77,5.51),host('fish',3,2.61,9.14)],
 ]
@@ -25,9 +25,9 @@ export function shopStaff(p:Point){
 
 // These customers use the inner bench. The outer bench and all accessible
 // positions on the single-seat tables are reserved for the player.
-function companion(id:Tenant,index:number){
-  const r=room(id,3),f=tables(r)[index],{side,seat}=seating(f)
-  const p=host(id,3,f.u-seat,f.t)
+function companion(id:Tenant,index:number,floor=3){
+  const r=room(id,floor),f=tables(r)[index],{side,seat}=seating(f)
+  const p=host(id,floor,f.u-seat,f.t)
   return {...p,a:p.a+side*Math.PI/2,pose:'eating' as const}
 }
 const nearFoyer=[
@@ -36,12 +36,17 @@ const nearFoyer=[
   companion('buffet',2),companion('fish',1),
 ]
 const nearFood=[companion('hotpot',3),companion('cuifish',0),companion('banquet',1),companion('grill',1)]
-export const foodCourt=(p:Point)=>mallPoint(p).x<0?nearFoyer:nearFood
+const nearPot=[
+  {...host('haidilao',1,-9.55,1.164),pose:'waiting' as const},
+  {...host('haidilao',1,11.27,1.164),pose:'waiting' as const},
+  companion('haidilao',0,1),companion('haidilao',6,1),
+]
+export const foodCourt=(p:Point)=>floorIndex(p)===1?nearPot:mallPoint(p).x<0?nearFoyer:nearFood
 
 // Side trips from gallery to shop floor, with shoppers passing behind the
 // displays. Leave the green escalator landings and the service lane clear.
 export const visits=[0,1,2,3].flatMap(floor=>[-1,1].map(side=>{
-  const left=room((['sport','fashion','arcade','cinema'] as const)[floor],floor)
+  const left=room((['nike','fashion','arcade','cinema'] as const)[floor],floor)
   const right=room((['cosmetics','shoes','baby','cuifish'] as const)[floor],floor)
   const r=side<0?left:right
   const z=floor===0&&side===1?-1:-3.62

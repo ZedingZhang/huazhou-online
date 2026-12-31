@@ -355,7 +355,7 @@ export class Life {
     }
     // At this distance from the park reuse the party's actors for the
     // stationary cinema and dining guests. All are inside solid fixtures.
-    const diners=floor===3?foodCourt(p):undefined
+    const diners=floor===1||floor===3?foodCourt(p):undefined
     for(const [i,guest] of this.guests.entries()){
       const {person,body,home,bearing}=guest
       if(changed)this.resetResident(guest)
@@ -363,7 +363,7 @@ export class Life {
       if(spot){
         person.root.visible=distance(spot,p)<(q===1?54:31)
         if(!person.root.visible)continue
-        person.root.position.set(spot.x,heightOf(3),spot.z)
+        person.root.position.set(spot.x,heightOf(floor),spot.z)
         person.root.rotation.y=spot.a
         person.setDetail(eye,q)
         person.animate(t+i,dt,{speed:0})

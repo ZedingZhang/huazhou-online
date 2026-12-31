@@ -3,9 +3,9 @@ import { roadSpeeds } from '../game/driving.ts'
 import { weatherNames } from '../game/weather.ts'
 import { icon, coin, diamond, button } from './icons.ts'
 import { fishArt, ingredient } from './illustrations.ts'
-import { menu, story, stamped, clockText, foods, fishTypes, outfitPrices, type Progress } from '../game/progress.ts'
+import { menu, story, stamped, clockText, foods, fishTypes, type Progress } from '../game/progress.ts'
 import { places, stamps, allPlaces, cats } from '../game/town.ts'
-import { outfits } from '../world/people.ts'
+import { outfits, shoes } from '../game/wardrobe.ts'
 import type { Speech } from '../game/encounters.ts'
 
 export const money=(n:number)=>`<span class="price">${coin}${n}</span>`
@@ -89,10 +89,11 @@ export function journal(s:Progress,tab:string) {
       ${s.stage===1||s.delivery?`<div>${icon('bowl')}${s.delivery?menu[s.recipe].title:'清补凉'}<b>1 碗</b></div>`:''}
       ${s.stage===5||s.stage===6?`<div>${icon('cake')}拖罗饼<b>1 盒</b></div>`:''}
     </div>
+    <div class="line spread look"><div><h4>我的衣柜</h4><small>${outfits[s.outfit].name} · ${shoes[s.shoes].name}</small></div>
+      ${button('wardrobe','换衣换鞋','primary',true)}</div>
     ${shoppingBag(s)}
     <div class="spread line"><h4>鉴江鱼谱</h4><small>${s.caught.filter(Boolean).length} / 5</small></div>
-    <div class="fishes">${s.caught.map((n,i)=>`<div class="${n?'':'unseen'}">${fishArt(i)}<small>${fishTypes[i]}</small><b>${n}</b></div>`).join('')}</div>
-    ${button('wardrobe','换一身衣服','primary',true)}`
+    <div class="fishes">${s.caught.map((n,i)=>`<div class="${n?'':'unseen'}">${fishArt(i)}<small>${fishTypes[i]}</small><b>${n}</b></div>`).join('')}</div>`
   }else {
     page=s.photos.length?`<div class="photos">${s.photos.map((p,i)=>`<button data-action="pic-${i}"><img src="${p.data}" alt="旅行照片"><b>第 ${Number(p.day)} 天</b><span>${p.place}</span></button>`).join('')}</div>
     <p class="explain">手账保留最近 6 张照片，点击照片可下载留念。</p>`:
@@ -100,18 +101,6 @@ export function journal(s:Progress,tab:string) {
   }
   return `<nav class="tabs">${tabs.map(([k,v])=>button(k,v,k===tab?'chosen':'')).join('')}</nav>${page}`
 }
-export function clothes(s:Progress) {
-  const color=(c:number)=>'#'+c.toString(16).padStart(6,'0')
-  return `<div class="spread line"><p>选一套今天穿的衣服</p>${money(s.coins)}</div>
-  <div class="suits">${outfits.map((o,i)=>{
-    const eq=s.outfit===i,owned=s.owned.includes(i)
-    return `<button class="${eq?'worn':''}" data-action="wear-${i}">
-      <i class="swatch" style="--fabric:${color(o.shirt)};--trim:${color(o.trim)}"></i><b>${o.name}</b><span>${eq?'穿戴中':owned?'换上':i===3?'完成街坊宴解锁':money(outfitPrices[i])}</span>
-    </button>`
-  }).join('')}</div>
-  ${button('bag','返回背包','text-btn')}`
-}
-
 export function settings(s:Progress) {
   const toggle=(k:string,label:string,on:boolean)=>`<button data-action="${k}" role="switch" aria-checked="${on}" class="setting">${icon(k,20)}<b>${label}</b><i></i></button>`
   return `<div class="settings-head">${icon('compass',32)}<div><h3>化州漫游</h3><p>第 ${s.day} 天 · ${clockText(s.minutes)} · 本机自动存档</p></div></div>
@@ -135,8 +124,9 @@ export function helpPage(){
   return `<div class="instructions">${lines.map(([k,v])=>`<div><b>${k}</b><span>${v}</span></div>`).join('')}</div>
   <p class="notes">选车后再按同一个键会停稳下车。F 在附近道路上找车位。靠近停车处可重新上车。一般走出 42 米会自动收车，万达车库停车后可以跨层步行，逛完选「我的车位」返回。手机点右下角选车，摇杆上推前进，下拉减速倒车，左右转向，拖动空白处转动镜头。</p>
   <p class="notes">按 M 搜「万达超市」到 B1，按 E 或点屏幕提示选购。购物篮可以自助付款，也能带到收银台。按 B 使用商品、查看玩偶和卡丁车最佳用时。直梯前和普通店里可以打开「商场导览」。</p>
+  <p class="notes">地图搜「安踏」「以纯」或「大东」。进店按 E 或点提示免费试衣试鞋，拖动转身，点「对比原装」看区别。键盘可用上下键挑款，左右键转身，空格试走，F 切换近景。确认购买才会花游戏金币。按 B 选「换衣换鞋」，已买的衣服和鞋子可以分开换。</p>
   <p class="notes">搜「看电影」到四楼万达影城，用游戏金币买票选座。检票后自动入座，空格或 P 暂停，F 切换银幕视图。选「参观影厅」可沿过道行走，拖动环顾。离场后可凭票续看。</p>
-  <p class="notes">搜「点餐」或餐厅名，选菜、饮品和桌位。坐下后按 E 或点「吃一口」，也能选「自动吃完」。按 B 在背包里找影票和餐单，点「前往」回店。</p>
+  <p class="notes">搜「海底捞」去万达二楼，或搜「点餐」去四楼，选菜、饮品和桌位。坐下后按 E 或点「吃一口」，也能选「自动吃完」。按 B 在背包里找影票和餐单，点「前往」回店。</p>
   <p class="notes">搜「万达卡丁车」或「万达抓娃娃」去三楼，按 E 开玩。卡丁车用 W 加速、A 和 D 转向、S 减速倒车、空格刹车。娃娃机可点选玩偶或用方向键移动，绿圈时按空格下爪。两项都可按 P 暂停、Esc 退出。</p>
   <p class="notes">在道路上按住 W 或把摇杆推到底，电动车最高 ${roadSpeeds.scooter} 公里/小时，轿车最高 ${roadSpeeds.car} 公里/小时。转向时可持续给油，急弯前用 S 或空格减速。碰到行人或两轮车时会短暂自动制动。撞车后凹痕会保留，高速斜撞护栏可能翻车。停稳后按 T 或点屏幕上的修复按钮。</p>
   <p class="notes">突然进入车道，来车可能刹不住。主角、行人和骑手被撞倒后，会随撞击方向翻滚或滑行，停稳后自动起身。走近倒地的自行车或电动车，按 E 或点「扶起并骑上」继续骑行。</p>

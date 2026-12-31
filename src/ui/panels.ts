@@ -1,7 +1,9 @@
 import { changeCart, checkout, pieces, useItem } from '../game/shopping.ts'
 import { linkedStop, mallStops, shopStops } from '../game/viewpoints.ts'
-import { tenants } from '../game/shops.ts'
-import { marketPage, receipt, shopPage } from './shopping.ts'
+import { restaurant } from '../game/dining.ts'
+import { Fitting } from './fitting.ts'
+import { isBoutique, seatedDining, tenants, type Shop } from '../game/shops.ts'
+import { directoryPage, marketPage, receipt, shopPage } from './shopping.ts'
 import { retailSpot } from '../game/retail.ts'
 import { filmFor, finishFilm, recordFilm } from '../game/cinema.ts'
 import { Menu } from './menu.ts'
@@ -15,8 +17,8 @@ import { streetName } from '../game/town.ts'
 import type { Point } from '../game/math.ts'
 import type { Progress } from '../game/progress.ts'
 import { validWeather } from '../game/weather.ts'
-import { save, goal, nearby, giveBowl, tradeFruit, feast, changeOutfit, fresh, eat, cook, deliver, fishingScore, catchFish,
-  menu, foods, outfitPrices, sell, harvest, sleepUntil, passTime, story, fishTypes } from '../game/progress.ts'
+import { save, goal, nearby, giveBowl, tradeFruit, feast, fresh, eat, cook, deliver, fishingScore, catchFish,
+  menu, foods, sell, harvest, sleepUntil, passTime, story, fishTypes } from '../game/progress.ts'
 import { type Place, places, pavilion, temple } from '../game/town.ts'
 import { platformView } from '../game/sites.ts'
 import { conversation } from '../game/encounters.ts'
@@ -27,7 +29,7 @@ import { vendor, type Life } from '../world/life.ts'
 import { castDuration, reelDuration } from '../world/fishing.ts'
 import { Hud, el } from './hud.ts'
 import { icon, button } from './icons.ts'
-import { dialogue, kitchen, journal, settings, clothes, catchResult, fishing, helpPage } from './pages.ts'
+import { dialogue, kitchen, journal, settings, catchResult, fishing, helpPage } from './pages.ts'
 import { sources, exportMap, fullLicenses } from './sources.ts'
 import { boatPanel, cruisePanel, updatePanel } from './boating.ts'
 import { cruiseMinutes } from '../game/cruise.ts'
@@ -37,7 +39,7 @@ const mallTargets=[...mallStops.filter(v=>['万达抓娃娃','万达卡丁车','
 export class Panels {
   private section=0
   controls:Controls
-  game?:Arcade|Screening
+  game?:Arcade|Screening|Fitting
   private office=new BoxOffice()
   private menu?:Menu
   dining?:Dining
@@ -169,7 +171,7 @@ export class Panels {
     el('hud').hidden=true
     this.wrap.hidden=false
     this.wrap.className=mode
-    this.wrap.innerHTML=(this.canLook||mode==='dialogue'||mode==='fish'||mode==='arcade'||mode==='screening'||mode==='seated')?content:`<section role="dialog" aria-label="${title}" aria-modal="true" class="panel">
+    this.wrap.innerHTML=(this.canLook||mode==='dialogue'||mode==='fish'||mode==='arcade'||mode==='screening'||mode==='seated'||mode==='fitting')?content:`<section role="dialog" aria-label="${title}" aria-modal="true" class="panel">
       <header><h2>${title}</h2><button data-action="close" class="cross" aria-label="关闭">${icon('close',23)}</button></header>
       <div class="content">${content}</div>
     </section>`
@@ -287,15 +289,23 @@ export class Panels {
       const top=panel.scrollTop
       panel.innerHTML=menu.page(s)
       panel.scrollTop=top
-    }else this.open('ordering',tenants[menu.shop.id]+' · 4F',menu.page(s))
+    }else this.open('ordering',tenants[menu.shop.id]+' · '+floorName(menu.shop.floor),menu.page(s))
   }
-  private directory(){
-    const sections=[3,2,-1,0,1].map(floor=>{
-      const rows=mallTargets.map((spot,i)=>floorIndex(spot.point)===floor?
-        '<button class="'+(i<4||spot.name.endsWith('万达影城')||spot.name.endsWith('嗨吃围炉')?'featured':'')+'" data-action="visit-'+i+'">'+spot.name.split(' · ').pop()+'</button>':'')
-      return '<h4>'+floorName(floor)+' · '+departments[floor+2]+'</h4><div class="store-grid">'+rows.join('')+'</div>'
+  private fit(source:Shop|'bag'|'market'){
+    this.open('fitting','试穿','<section id="fitting" role="dialog" aria-label="试穿与换装" aria-modal="true"></section>')
+    this.game=new Fitting(this.s,source,()=>{
+      this.player.actor.dress(this.s.outfit,this.s.shoes)
+      this.sound.effect('pop')
+      this.persist()
     })
-    this.open('directory','商场导览','<p class="notes">选择店铺，自动步行到店。跨层时会搭乘直梯。</p>'+sections.join(''))
+  }
+  private directory(filter='all'){
+    const html=directoryPage(mallTargets,floorIndex(this.s.position),filter)
+    if(this.mode==='directory'){
+      const content=this.wrap.querySelector<HTMLElement>('.content')!
+      content.innerHTML=html
+      content.scrollTop=0
+    }else this.open('directory','商场导览',html)
   }
   private interact(){
     const s=this.s,p=this.player
@@ -320,8 +330,9 @@ export class Panels {
       return
     }
     if(store?.kind==='shop'){
+      if(isBoutique(store.shop.id)){this.fit(store.shop);return}
       if(store.shop.id==='cinema'){this.cinema();return}
-      if(store.shop.floor===3){this.menu=new Menu(store.shop);this.ordering();return}
+      if(seatedDining(store.shop)){this.menu=new Menu(store.shop);this.ordering();return}
       this.open('shop',tenants[store.shop.id],shopPage(store.shop,s))
       return
     }
@@ -401,20 +412,6 @@ export class Panels {
         if(eat(s,index))this.finish('体力已回满 · 95 秒内奔跑不消耗体力')
         else this.hud.toast('金币不够，钓鱼、送糖水都能赚金币')
         break
-      case 'wear':
-        if(index===s.outfit)return
-        if(!s.owned.includes(index)){
-          if(index===3){this.hud.toast('街坊宴后，阿晴会送你这套衣服');return}
-          if(s.coins<outfitPrices[index]){this.hud.toast('金币不够，去江边钓几条鱼吧');return}
-          this.open('buy','买下这套？',`<p class="notes">花 ${outfitPrices[index]} 枚金币买下，之后可随时免费换装。</p><div class="controls-row">${button('wardrobe','再看看')}${button('buy-'+index,'买下并换上','primary')}</div>`)
-          return
-        }
-      case 'buy':
-        if(changeOutfit(s,index,key==='buy')){
-          this.player.actor.dress(s.outfit)
-          this.finish('新衣服穿好啦')
-        }
-        break
       case 'pic':this.open('preview','橘城留影',this.photo.preview(index));break
       case 'add': {
         if(foods[index]!==menu[this.order].ingredients[this.ingredients.length]){
@@ -448,12 +445,15 @@ export class Panels {
     if(p.recovering&&['jump','wave','sprint','repair','car','ride','bicycle','guide','interact','go'].includes(key))return
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
+    if(this.game instanceof Fitting&&key!=='close')this.close()
     if(key==='mall-directory'){this.directory();return}
+    if(this.mode==='directory'&&key.startsWith('stores-')){this.directory(key.slice(7));return}
     if(key==='to-order'||key==='to-movie'){
       const id=key==='to-movie'?'cinema':s.outing.order?.place
-      const target=id&&shopStops.find(v=>v.name==='万达 4F · '+tenants[id])
+      const floor=key==='to-movie'?3:id&&restaurant(id)?.floor
+      const target=id&&floor!==undefined&&shopStops.find(v=>v.name==='万达 '+floorName(floor)+' · '+tenants[id])
       const inside=retailSpot(s.position)
-      if(target&&inside?.kind==='shop'&&inside.shop.floor===3&&inside.shop.id===id){
+      if(target&&inside?.kind==='shop'&&inside.shop.floor===floor&&inside.shop.id===id){
         this.close();this.interact()
       }else if(target){s.pin=null;s.waypoint=target.point;this.close();this.guide(target.point)}
       return
@@ -517,7 +517,7 @@ export class Panels {
       this.map()
       return
     }
-    if(/^(pick|pet|meal|wear|buy|add|pic)-\d+$/.test(key)){
+    if(/^(pick|pet|meal|add|pic)-\d+$/.test(key)){
       const [verb,arg]=key.split('-')
       this.shopAction(verb,Number(arg));return
     }
@@ -610,7 +610,8 @@ export class Panels {
         this.open(key,'橘城手账',journal(s,key));break
       case 'task-go':this.goToObjective(true);break
       case 'task-map':this.goToObjective(false);break
-      case 'wardrobe':this.open(key,'我的衣柜',clothes(s));break
+      case 'wardrobe':this.fit('bag');break
+      case 'market-clothes':this.fit('market');break
       case 'cook':
         this.order=s.stage===0?0:(s.orders+1)%menu.length
         this.ingredients=[]
@@ -754,7 +755,7 @@ export class Panels {
         p.lookAt(-.303);this.finish('已回到中山路')
         break
       case 'reset':
-        this.open('reset','重新开始？',`<p class="notes">将清空这一份进度，包括金币、任务、衣服和手账中的照片。已下载的照片会保留。</p>
+        this.open('reset','重新开始？',`<p class="notes">将清空这一份进度，包括金币、任务、鞋服和手账中的照片。已下载的照片会保留。</p>
           <div class="controls-row">${button('menu','保留存档','primary',true)}${button('new-game','清空并重新开始')}</div>`)
         break
       case 'new-game':

@@ -57,12 +57,12 @@ export function conversation(s:Progress,near:Nearby):Speech {
         ...extra?[[`卖掉 ${extra} 颗 · 得 ${extra*4} 金币`,'sell'] as Option]:[],['我去果园看看','close'])
     }
     case 'market':
-      return say('赶集咯！今天刚来了一批短袖，挑件喜欢的试试？',['挑选衣服','wardrobe'])
+      return say('赶集咯！今天刚来了一批短袖，挑件喜欢的试试？',['挑选衣服','market-clothes'])
     case 'park':
       if(s.stage===6)return say('就等你和陈叔的拖罗饼了！傍晚的灯一亮，咱们就开席。',['一起等到傍晚','feast'])
       return say('江风最舒服的时候就是傍晚。你也坐一会儿，听听风吹过树叶的声音？',['歇到傍晚','evening'],['休息一小时','rest'])
     case 'home':
-      return say('放下背包，给自己一点空闲。睡到明早会恢复体力，果园也会重新挂果。',['睡到明早 08:30','sleep'],['歇到傍晚','evening'],['换衣服','wardrobe'])
+      return say('放下背包，给自己一点空闲。睡到明早会恢复体力，果园也会重新挂果。',['睡到明早 08:30','sleep'],['歇到傍晚','evening'],['换衣换鞋','wardrobe'])
     case 'show':
       return say('鉴江和罗江在这里相汇。游戏里每晚七点到十点有水秀。想近看北京桥的水幕？随时可以乘画舫夜游，回来还是现在的时间。',['观看夜间水秀','water-show'],['乘画舫夜游','cruise'],['现在拍照','photo'])
     case 'hotel':

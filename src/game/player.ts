@@ -52,7 +52,8 @@ export class Player extends Motion {
     this.world=world
     if(this.driving)this.pitch=.237
     this.boat=new Boat(scene)
-    this.actor=new Person(0,1,state.outfit)
+    this.actor=new Person()
+    this.actor.dress(state.outfit,state.shoes)
     this.walker.capture=this.actor.captureFall
     this.fishing=new Fishing(scene,this.actor)
     this.actor.root.rotation.order='YXZ'

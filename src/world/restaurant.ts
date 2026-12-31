@@ -19,14 +19,42 @@ function foliage(w:TownBuilder,potted=true){
 export function booth(w:TownBuilder,r:Shop,f:Fixture,finish:number){
   const g=w.layer('gallery'),d=w.detail,glow=w.layer('mallGlow')
   const {side,single,seat,top}=seating(f)
-  const pot=r.id==='buffet'||r.id==='hotpot',color=pot?0x236147:r.id==='fish'?0x703531:finish
+  const hot=r.id==='haidilao',pot=r.id==='buffet'||r.id==='hotpot'||hot
+  const color=pot?0x236147:r.id==='fish'?0x703531:finish
   const width=single?.981:1.278
   g.box(top,.825,0,width,.134,1.422,0x68402e)
-  g.box(top,.888,0,width+.017,.056,1.434,pot?0xf3e4cc:0xc08555)
+  g.box(top,.888,0,width+.017,.056,1.434,hot?0xfff7eb:pot?0xf3e4cc:0xc08555)
   g.box(top,.3,0,.19,.523,.64,ink)
   g.box(top,.086,0,.576,.098,.873,ink)
   for(const dir of single?[side]:[-1,1]){
     const x=dir*Math.abs(seat)
+    if(hot){
+      // Individual ivory chairs with squared ash armrests, under a white
+      // tabletop with a flush black induction hob.
+      const wood=0xc4996a,pad=0xe8d3ae
+      g.box(x,.447,0,.649,.111,.738,wood)
+      g.soft(x,.531,0,.641,.104,.714,pad)
+      g.soft(x+dir*.343,.858,0,.138,.694,.739,pad,0,0,-dir*.069)
+      for(const s of [-1,1]){
+        for(const end of [-1,1]){
+          const u=x+dir*end*.26
+          d.rod([u+dir*end*.031,.061,s*.34],[u,.793,s*.343],.033,wood,7)
+        }
+        g.box(x,.794,.343*s,.666,.073,.064,wood)
+      }
+      if(dir!==side){
+        const hob=seat-.753*side
+        g.box(hob,.916,0,.581,.005,.601,ink)
+        d.cyl(hob,.919,0,.252,.002,0x454041,24)
+        d.cyl(hob,.921,0,.222,.002,0x221e20,24)
+        for(let i=-1;i<=1;i++)d.box(hob+i*.054,.919,.279,.026,.002,.018,i?0x82796d:0xe5321e)
+        d.cyl(-side*.467,.957,-.096,.143,.099,cream,14,1.16)
+        d.cyl(-side*.469,1.013,-.096,.123,.017,0xb95526,14)
+        d.cyl(-side*.459,1.027,.301,.064,.21,0xfffbef,10)
+        for(const j of [0,1])d.box(-side*(.486+.026*j),.928,-.461,.016,.015,.237,wood)
+      }
+      continue
+    }
     g.box(x,.262,0,.592,.432,1.281,0x402e25)
     g.box(x,.507,0,.673,.134,1.318,color)
     g.box(x+dir*.361,.816,0,.138,.919,1.335,color,0,0,-dir*.099)
@@ -49,6 +77,7 @@ export function booth(w:TownBuilder,r:Shop,f:Fixture,finish:number){
   w.local(top,.922,-.538,0,()=>foliage(w))
   d.box(top,.982,.521,.164,.119,.119,0xffddae)
   d.box(top,1.072,.521,.116,.071,.035,0xfffdf8,0,.23)
+  if(hot)return
   // Short pendants, well above the guest's head and the table camera.
   d.cyl(top,3.928,0,.018,2.128,ink,6)
   if(pot){

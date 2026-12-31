@@ -71,3 +71,23 @@
 .outing-record button{font-size:14px;gap:8px}
 .outing-record span{display:grid;min-width:0;gap:3px;flex:1;text-align:left}
 .outing-record small{font-weight:400}
+
+.directory .panel .content{padding-top:0}
+.directory nav{position:sticky;top:0;background:#f8f8f5;border-bottom:1px solid var(--line);margin-bottom:10px;padding:12px 0}
+.directory nav div{display:flex;gap:5px}
+.directory nav div+div{margin-top:6px}
+.directory nav button{flex:1;min-width:0;background:#e7eeea;color:#305653;border-radius:6px;padding:9px 0;font-size:14px}
+.directory nav button[aria-pressed=true]{color:white;background:#266153;font-weight:600}
+.directory h4 small{margin-left:10px;font-weight:400}
+.directory .store-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.directory .store-grid button{min-height:40px;overflow-wrap:anywhere}
+@media(max-width:420px){
+  .directory nav button{font-size:13px}
+  .directory .store-grid{gap:5px}
+  .directory .store-grid button{font-size:12px}
+}
+@media(max-height:450px){
+  .directory nav{position:static;padding:5px 0}
+  .directory nav button{padding:7px 0}
+  .directory .panel{width:min(92vw,720px)}
+}

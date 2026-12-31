@@ -1,5 +1,5 @@
 import { courses, drinks, type Dish } from '../game/dining.ts'
-import { shops, type Tenant } from '../game/shops.ts'
+import { seatedDining, shops, type Tenant } from '../game/shops.ts'
 import { TAU } from '../game/math.ts'
 import { Ink } from './shorts/ink.ts'
 
@@ -69,6 +69,24 @@ function plate(b:Ink,d:Dish){
       break
     default:
       b.dot(0,0,41,char);b.dot(0,0,37,d.recipe==='chilled'?milk:fill)
+      if(d.recipe==='quarters'||d.recipe==='duo'){
+        const stock=d.recipe==='duo'?['#b12515','#f77439','#f77439','#b12515']:['#ae2412','#f76834','#f4c97b','#fff3cf']
+        stock.forEach((tone,i)=>{
+          b.c.beginPath()
+          b.c.moveTo(0,0)
+          b.c.arc(0,0,37,i*TAU/4,(i+1)*TAU/4)
+          b.c.fillStyle=tone;b.c.fill()
+        })
+        b.line(milk,3,0,-38,0,38)
+        if(d.recipe==='quarters')b.line(milk,3,-38,0,38,0)
+        b.at(-14,-16,1,0,sprig)
+        b.at(14,14,1,0,sprig)
+        for(let j=-1;j<=1;j++){
+          b.dot(15+j*7,-15,5,milk);b.dot(15+j*7,-15,3,red)
+          b.oval(-14,15+j*7,8,3,'#92301d',.27)
+        }
+        break
+      }
       if(d.plate==='noodles')for(let i=-2;i<=2;i++)b.line('#fff3a9',3,-24,i*8+3,-8,i*8-3,8,i*8+3,23,i*8-2)
       circle(4,22,i=>{
         if(d.recipe==='chilled'||d.recipe==='beans'){
@@ -100,7 +118,7 @@ export function dishIcon(d:Dish){
 
 // Share the cinema print texture. Each row holds six 256 × 112 panels.
 const sides=drinks.slice(1).map(d=>({...d,plate:'tea' as const,detail:'随餐饮品',recipe:undefined}))
-const items=shops.filter(r=>r.floor===3).flatMap(r=>courses(r.id)).concat(sides)
+const items=shops.filter(seatedDining).flatMap(r=>courses(r.id)).concat(sides)
 export const menuBase=1216
 export const printHeight=menuBase+112*Math.ceil(items.length/6)
 export function paintMenu(b:Ink){

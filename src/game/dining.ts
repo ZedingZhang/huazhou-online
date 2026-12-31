@@ -1,14 +1,18 @@
 import type { Progress } from './progress.ts'
-import { fixtures, shops, type Fixture, type Shop, type Tenant } from './shops.ts'
+import { fixtures, seatedDining, shops, type Fixture, type Shop, type Tenant } from './shops.ts'
 
 // The kitchen, menu illustrations and place settings use the same dishes.
 export type Plating='pot'|'fish'|'grill'|'platter'|'noodles'|'pizza'|'dim'|'ice'|'soup'|'tea'|'bun'
-type Recipe='seafood'|'mushrooms'|'beef'|'meatballs'|'tofu'|'chilled'|'beans'|'chicken'|'pigeon'|'trotter'
+type Recipe='seafood'|'mushrooms'|'beef'|'meatballs'|'tofu'|'chilled'|'beans'|'chicken'|'pigeon'|'trotter'|'duo'|'tomato'|'quarters'
 function dish(name:string,plate:Plating,price:number,color:number,detail:string,recipe?:Recipe){
   return {name,plate,price,color,detail,recipe}
 }
 export type Dish=ReturnType<typeof dish>
 const menus:Partial<Record<Tenant,Dish[]>>={
+  haidilao:[
+    dish('番茄麻辣鸳鸯锅','pot',8,0xe94422,'肥牛卷 · 鸭血 · 藕片','duo'),
+    dish('浓香番茄锅','pot',6,0xf86739,'捞派虾滑 · 番茄 · 金针菇','tomato'),
+    dish('四宫格小聚','pot',10,0xe8b455,'麻辣 · 番茄 · 菌汤 · 清水','quarters')],
   buffet:[
     dish('海鲜小火锅','pot',8,0xf66836,'鲜虾 · 青口 · 时蔬','seafood'),
     dish('炭烤双拼','grill',7,0xb64e2c,'牛小排 · 烤玉米'),
@@ -37,10 +41,11 @@ export const drinks=[
   {name:'温水',price:0,color:0xbbe9e7},{name:'橘红茶',price:1,color:0xd67b35},{name:'荔枝冰饮',price:2,color:0xf28b96},
 ]
 export const courses=(id:Tenant)=>menus[id]??[]
-export const restaurant=(id:Tenant)=>shops.find(r=>r.floor===3&&r.id===id&&menus[id])
+export const restaurant=(id:Tenant)=>shops.find(r=>seatedDining(r)&&r.id===id&&menus[id])
 export const tables=(r:Shop)=>fixtures(r).filter(f=>f.kind==='table').sort((a,b)=>a.t-b.t||a.u-b.u)
 export function tableLabel(r:Shop,index:number){
   const {u,t,w}=tables(r)[index]
+  if(r.id==='haidilao')return (index+1)+' 号桌 · '+(u<0?'左':'右')+(t>6?'里':'前')+(Math.abs(u)>8?'窗边':'走道')
   return (index+1)+' 号桌 · '+(u<0?'左':'右')+(w<2?'单座':t>6?'里侧':'临廊')
 }
 // One seat on the outer side of each table. Narrow counters have no

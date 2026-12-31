@@ -98,7 +98,8 @@ function arcades(w:TownBuilder){
       glow.box(47.75*s,5.182,z,62.68,.082,.12,0xffe6b8)
       for(let i=0;i<12;i++)d.cyl(s*(18.5+i*5.28),5.18,z*1.714,.154,.091,white,8)
     }
-    for(const x of [34,65]){
+    // Keep the suspended wayfinding board clear of the cosmetics canopy.
+    for(const x of [s>0?28:34,65]){
       w.lamp(s*x,4.57,.4,14,.75,.12)
       const u=x*s
       b.box(u,3.92,0,.223,1.03,6.36,ink)

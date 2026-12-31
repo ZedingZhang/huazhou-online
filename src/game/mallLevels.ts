@@ -8,7 +8,7 @@ export const layers=[-2,-1,0,1,2,3]
 export const deck=5.4
 export const heightOf=(floor:number)=>floor*(floor<0?deck:galleryLevel)
 export const floorName=(floor:number)=>floor<0?'B'+(-floor):(floor+1)+'F'
-export const departments=['地下停车场','超市 · 充电车位','中庭 · 珠宝美妆','服饰 · 运动','亲子 · 游乐','餐饮 · 影城']
+export const departments=['地下停车场','超市 · 充电车位','时装 · 珠宝美妆','鞋服 · 海底捞','亲子 · 游乐','餐饮 · 影城']
 export const mallPosition=(x:number,z:number,floor=0):Point=>({...plazaPoint(x,z),y:heightOf(floor)})
 export const mallYaw=(heading:number)=>Math.PI-wanda.a-heading
 export const nearMall=(p:Point)=>Math.abs(p.x-wanda.x)<182&&Math.abs(p.z-wanda.z)<149

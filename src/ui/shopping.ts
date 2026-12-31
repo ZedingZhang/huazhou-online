@@ -1,10 +1,12 @@
 import { duration, filmFor, hallName, movies, seatName } from '../game/cinema.ts'
-import { bites, courses } from '../game/dining.ts'
-import { floorName } from '../game/mallLevels.ts'
+import { restaurant, bites, courses } from '../game/dining.ts'
+import { departments, floorIndex, floorName } from '../game/mallLevels.ts'
 import { timeText } from '../game/kart.ts'
 import type { Progress } from '../game/progress.ts'
 import { goods, pieces, prizes, sections, totalPrice } from '../game/shopping.ts'
-import { apparel, cases, eateries, tenants, type Shop } from '../game/shops.ts'
+import { retailSpot } from '../game/retail.ts'
+import type { Viewpoint } from '../game/viewpoints.ts'
+import { apparel, cases, eateries, footwear, seatedDining, tenants, type Shop } from '../game/shops.ts'
 import { button, coin, icon } from './icons.ts'
 import './shopping.css'
 
@@ -67,11 +69,11 @@ export function shoppingBag(s:Progress){
   const {bag,plush,races,best}=s.mall
   const {order,ticket,seen,meals}=s.outing
   const movie=ticket&&filmFor(ticket.hall)
-  const plans=ticket||order||seen.length||meals?`<div class="outing-record"><div class="line spread"><h4>万达四楼</h4><small>看过 ${seen.length} / ${movies.length} 部 · 用餐 ${meals} 次</small></div>
+  const plans=ticket||order||seen.length||meals?`<div class="outing-record"><div class="line spread"><h4>电影与用餐</h4><small>看过 ${seen.length} / ${movies.length} 部 · 用餐 ${meals} 次</small></div>
     ${movie&&ticket?`<button class="sub" data-action="to-movie">${icon('play',16)}
       <span>电影票 · ${movie.title}<small>${hallName(ticket.hall)}　${seatName(ticket)}　${ticket.started?'已看 '+duration(ticket.elapsed):'待检票'}</small></span>前往</button>`:''}
     ${order?`<button class="sub" data-action="to-order">${icon('bowl',18)}
-      <span>餐单 · ${courses(order.place)[order.main].name}<small>${tenants[order.place]}　${order.table+1} 号桌　已吃 ${order.eaten} / ${bites}</small></span>前往</button>`:''}
+      <span>餐单 · ${courses(order.place)[order.main].name}<small>${floorName(restaurant(order.place)!.floor)} · ${tenants[order.place]}　${order.table+1} 号桌　已吃 ${order.eaten} / ${bites}</small></span>前往</button>`:''}
     ${seen.length?'<small>已看完　'+seen.map(i=>movies[i].title).join(' · ')+'</small>':''}</div>`:''
   return `${plans}<div class="line spread"><h4>超市购物</h4><small>${pieces(bag)} 件 · 畅跑剩余 ${Math.ceil(s.boost)} 秒</small></div>
     <div class="goods-list">${bag.map((q,i)=>q?line(s,i,true):'').join('')||'<small>在地图搜索「万达超市」选购商品。</small>'}</div>
@@ -80,12 +82,40 @@ export function shoppingBag(s:Progress){
     <div class="line spread kart-record"><h4>卡丁车</h4><small>${races?'完赛 '+races+' 次 · 最佳 '+timeText(best):'在地图搜索「万达卡丁车」'}</small></div>`
 }
 export function shopPage(r:Shop,s:Progress){
-  const meal=eateries.includes(r.id),clothes=apparel.includes(r.id),cinema=r.id==='cinema'
-  const title=meal?'到店歇歇脚':clothes?'试试今天的搭配':cinema?'影城卖品部':cases.includes(r.id)?'逛逛展示柜':'慢慢挑，慢慢逛'
+  const meal=eateries.includes(r.id),cinema=r.id==='cinema'
+  const title=meal?'到店歇歇脚':cinema?'影城卖品部':cases.includes(r.id)?'逛逛展示柜':'慢慢挑，慢慢逛'
   const info=meal||cinema?'购买一份'+(cinema?'爆米花套餐':'店内招牌餐点')+'，回满体力，获得 95 秒畅跑。':
-    clothes?'可以试穿或换上背包里已有的衣服。':'可以用相机拍下喜欢的店内陈设，或前往其他店铺。'
+    '可以用相机拍下喜欢的店内陈设，或前往其他店铺。'
   return `<div class="line spread wallet-title"><small>${floorName(r.floor)} · ${tenants[r.id]}</small>${price(s.coins)}</div>
     <h3>${title}</h3><p class="notes">${info}</p>
-    ${meal||cinema?`<button class="primary" data-action="meal-6" ${s.coins>=6?'':'disabled'}>${s.coins>=6?'购买套餐 · 6 金币':'金币不足 · 需要 6 金币'}</button>`:clothes?button('wardrobe','试穿衣服','primary'):''}
+    ${meal||cinema?`<button class="primary" data-action="meal-6" ${s.coins>=6?'':'disabled'}>${s.coins>=6?'购买套餐 · 6 金币':'金币不足 · 需要 6 金币'}</button>`:''}
     <div class="controls-row shop-tools">${button('photo','拍照留念')}${button('mall-directory','商场导览')}</div>`
+}
+
+const floors=[0,1,2,3,-1]
+const categories=[['wear','试衣'],['shoes','试鞋'],['food','点餐'],['play','游乐观影']]
+export function directoryPage(targets:Viewpoint[],here:number,filter:string){
+  const tab=(key:string,name:string)=>
+    `<button data-action="stores-${key}" aria-pressed="${filter===key}">${name}</button>`
+  const nav=`<nav aria-label="商场导览筛选">
+      <div>${tab('all','全部')}${floors.map(k=>tab(floorName(k),floorName(k))).join('')}</div>
+      <div>${categories.map(([key,name])=>tab(key,name)).join('')}</div>
+    </nav>`
+  const stops=targets.map((v,i)=>{
+    const spot=retailSpot(v.point),r=spot?.kind==='shop'?spot.shop:undefined
+    const wear=r&&apparel.includes(r.id),shoes=r&&footwear.includes(r.id)
+    const food=r&&seatedDining(r),play=r?.id==='cinema'||spot?.kind==='kart'||spot?.kind==='claw'
+    const floor=floorIndex(v.point)
+    const match=filter==='all'||filter===floorName(floor)||filter==='wear'&&wear||filter==='shoes'&&shoes||
+      filter==='food'&&food||filter==='play'&&play
+    const featured=play||spot?.kind==='market'||r&&['anta','adidas','yishion','dusto','haidilao','buffet'].includes(r.id)
+    const name=v.name.split(' · ').pop()
+    return {floor,html:match?`<button class="${featured?'featured':''}" data-action="visit-${i}">${name}</button>`:''}
+  })
+  const ordered=floors.includes(here)?[here,...floors.filter(k=>k!==here)]:floors
+  const sections=ordered.map(k=>{
+    const rows=stops.filter(t=>t.floor===k).map(t=>t.html).join('')
+    return rows?`<h4>${floorName(k)} · ${departments[k+2]}${here===k?'<small>当前层</small>':''}</h4><div class="store-grid">${rows}</div>`:''
+  })
+  return nav+'<p class="notes">选店后自动步行，跨层会搭乘直梯。</p>'+sections.join('')
 }

@@ -1,7 +1,7 @@
 import { atRegister, bayAt, inMarket, sectionAt, zoneAt } from './garage.ts'
 import { floorIndex, floorName, heightOf, nearMall } from './mallLevels.ts'
 import type { Point } from './math.ts'
-import { gameAt, shopAt, tenants } from './shops.ts'
+import { apparel, footwear, gameAt, seatedDining, shopAt, tenants } from './shops.ts'
 import { mallPoint } from './wanda.ts'
 
 export function retailSpot(p:Point){
@@ -18,7 +18,9 @@ export function retailSpot(p:Point){
   const name=tenants[shop.id],area=floorName(floor)+' · '+name
   const game=gameAt(q,floor)
   if(game)return {kind:game,title:game==='kart'?'卡丁车 · 两圈计时':'抓娃娃 · 免费试玩',area}
-  const title=shop.id==='cinema'?'万达影城 · 购票观影':floor===3?name+' · 点餐入座':'逛逛'+name
+  const title=shop.id==='cinema'?'万达影城 · 购票观影':seatedDining(shop)?name+' · 点餐入座':
+    apparel.includes(shop.id)?name+(footwear.includes(shop.id)?' · 试穿鞋服':' · 试穿衣服'):
+      footwear.includes(shop.id)?name+' · 试鞋换鞋':'逛逛'+name
   return {kind:'shop' as const,title,shop,area}
 }
 export function parkingArea(p:Point){

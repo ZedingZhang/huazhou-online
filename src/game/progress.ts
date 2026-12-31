@@ -1,3 +1,4 @@
+import { equip, outfits, shoes } from './wardrobe.ts'
 import { validWeather, type WeatherMode } from './weather.ts'
 import { readDents, type Dents } from './damage.ts'
 import { validRest, type RestingSide } from './rollover.ts'
@@ -28,7 +29,7 @@ export const menu = [
 export const foods=['红豆','椰奶','凉粉','西瓜','芋圆','莲子']
 export const fishTypes=['罗非鱼','鲫鱼','鲤鱼','草鱼','金色锦鲤']
 export const deliveries:Place[]=['drum','market','park','school','pier','tower','grove','cakes','noodles']
-export const outfitPrices=[0,32,48,0]
+export const outfitPrices=outfits.map(item=>item.price)
 export const slot='hz-real-v2'
 
 export type Photo={place:string,day:number,time:string,data:string}
@@ -47,6 +48,8 @@ export type Progress = {
   visited:Place[]
   outfit:number
   owned:number[]
+  shoes:number
+  ownedShoes:number[]
   stage:number
   orders:number
   delivery:Place|null
@@ -71,7 +74,7 @@ export type Progress = {
 export function fresh():Progress{
   return {
     day:1,minutes:510,mall:mallSave(),outing:{seen:[],meals:0},coins:26,energy:100,boost:0,fruit:0,caught:[0,0,0,0,0],
-    visited:[],cats:[],picked:[],stage:0,orders:0,recipe:0,delivery:null,owned:[0],outfit:0,pin:null,waypoint:null,
+    visited:[],cats:[],picked:[],stage:0,orders:0,recipe:0,delivery:null,owned:[0],outfit:0,ownedShoes:[0],shoes:0,pin:null,waypoint:null,
     position:{...home},transport:'foot',heading:Math.PI+.303,yaw:-.303,music:true,sound:true,weather:'auto',quality:'auto',photos:[],totalMeters:0,bonus:false,
   }
 }
@@ -94,7 +97,7 @@ function decodeState(raw:string|null,partial=false){
     const booking=readTicket(ticket),dinner=readOrder(order)
     if(booking)s.outing.ticket=booking
     if(dinner)s.outing.order=dinner
-    const ints=[s.day,s.stage,s.orders,s.outfit,s.fruit,s.coins,s.recipe]
+    const ints=[s.day,s.stage,s.orders,s.fruit,s.coins,s.recipe]
     if(!ints.every(n=>Number.isSafeInteger(n)&&n>=0)||s.stage>story.length||s.day<1||s.recipe>=menu.length)return undefined
     const numbers=[s.minutes,s.heading,s.yaw,s.energy,s.boost,s.position.x,s.position.z,s.totalMeters]
     if(!numbers.every(Number.isFinite)||s.minutes<0||s.minutes>=1440)return undefined
@@ -129,6 +132,10 @@ function decodeState(raw:string|null,partial=false){
     s.cats=indices(s.cats,cats.length)
     s.owned=indices(s.owned,outfitPrices.length)
     if(!s.owned.includes(0))s.owned.unshift(0)
+    s.ownedShoes=indices(s.ownedShoes,shoes.length)
+    if(!s.ownedShoes.includes(0))s.ownedShoes.unshift(0)
+    if(!s.ownedShoes.includes(s.shoes))s.shoes=0
+    if(s.stage<story.length)s.owned=s.owned.filter(i=>i!==3)
     if(s.stage===story.length&&!s.owned.includes(3))s.owned.push(3)
     if(s.stage===4&&s.fruit<3)s.stage=3
     if(s.stage===3&&s.fruit>=3)s.stage=4
@@ -244,15 +251,7 @@ export function feast(s:Progress){
   return true
 }
 export function changeOutfit(s:Progress,index:number,buy=false){
-  const price=outfitPrices[index]
-  if(!Number.isInteger(index)||price===undefined)return false
-  if(!s.owned.includes(index)){
-    if(!buy||price===0||s.coins<price)return false
-    s.coins-=price
-    s.owned.push(index)
-  }
-  s.outfit=index
-  return true
+  return equip(s,'outfit',index,buy)
 }
 export const stamped=(s:Progress)=>stamps.filter(k=>s.visited.includes(k)).length
 

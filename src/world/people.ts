@@ -17,17 +17,11 @@ import { part } from './geometry.ts'
 import { model, rig } from './assets.ts'
 import { clamp, damp } from '../game/math.ts'
 import { reactionPose, type Reaction } from '../game/pedestrian.ts'
+import { Garments } from './garments.ts'
 
-export const outfits=[
-  {name:'岩灰',shirt:0x999b9b,trim:0x717575},
-  {name:'松柏绿',shirt:0x357363,trim:0x2b504c},
-  {name:'赤陶',shirt:0xa75b45,trim:0x743d32},
-  {name:'藏青',shirt:0x284360,trim:0x112e4d},
-]
 const bodies=['man','woman-in-sweater','farmer-woman','business-woman','fisherman','hoodie-teen','chef-woman']
 type Motion={speed:number,plant?:boolean,returning?:boolean,air?:number,run?:boolean,ride?:boolean,wave?:boolean,steer?:number,braking?:boolean,land?:number,umbrella?:boolean,reaction?:Reaction,helmet?:boolean}
 type Pose={node:T.Object3D,q:T.Quaternion,p:T.Vector3}
-const neutral=new T.Color(1,1,1)
 
 export class Person {
   readonly root=new T.Group()
@@ -49,7 +43,7 @@ export class Person {
   private canopy?:T.Mesh
   private opened=0
   private close=true
-  private tint={value:new T.Color()}
+  private garments?:Garments
   private footing?:Footing
   private helmet?:T.Mesh
   private phase:number
@@ -59,6 +53,7 @@ export class Person {
   private rigByName:Record<string,T.Object3D>={}
   private base=0
   constructor(style=0,scale=1,clothes=0,variant=0,face?:number){
+    if(style===0)this.garments=new Garments()
     this.phase=variant+style*.85
     const id=bodies[style%bodies.length],gltf=rig(id)
     const source=this.body=clone(gltf.scene)
@@ -74,21 +69,8 @@ export class Person {
         m.side=T.DoubleSide
         if(m.map)m.map.anisotropy=6
         m.normalScale.setScalar(.6)
-        if(!style){
-          m.onBeforeCompile=shader=>{
-            shader.uniforms.shirtTint=this.tint
-            shader.vertexShader='varying float garment;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-              #include <begin_vertex>
-              garment=smoothstep(-.047,-.004,position.y)*(1.-smoothstep(.688,.718,position.y));
-            `)
-            shader.fragmentShader='uniform vec3 shirtTint; varying float garment;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-              #include <map_fragment>
-              float skinTone=smoothstep(.012,.064,diffuseColor.r-diffuseColor.b);
-              diffuseColor.rgb*=mix(vec3(1.),shirtTint,garment*(1.-skinTone));
-            `)
-          }
-          m.customProgramCacheKey=()=> 'playerTop'
-        }else m.color.setHex([0xffffff,0xf6ede1,0xe4edff,0xf3e0d5,0xe0ede1][Math.abs(variant)%5])
+        if(this.garments)this.garments.apply(m)
+        else m.color.setHex([0xffffff,0xf6ede1,0xe4edff,0xf3e0d5,0xe0ede1][Math.abs(variant)%5])
         townLight(m,'actor')
       }
     })
@@ -177,10 +159,7 @@ export class Person {
     this.close=d<(quality===1?20:13)
     this.detail.update(d,quality===1?13.5:9)
   }
-  dress(i:number) {
-    if(i===0)this.tint.value.copy(neutral)
-    else this.tint.value.setHex(outfits[i]?.shirt??0xffffff).multiplyScalar(3.7)
-  }
+  dress(outfit:number,shoes=0){this.garments?.set(outfit,shoes)}
   // Analytic two-link inverse kinematics in the avatar's frame. A pole vector
   // bends each elbow outwards and down even as the body turns or leans.
   private reach(side:1|-1,wrist:T.Vector3,pole:T.Vector3){

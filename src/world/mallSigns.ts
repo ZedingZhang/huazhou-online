@@ -6,6 +6,53 @@ import { canvasTexture } from './geometry.ts'
 import { townLight } from './lighting.ts'
 
 const boards={
+  anta:['ANTA  安踏','','#69645f'],
+  freshStyles:['本 季 上 新','NEW','#ba181b'],
+  erke:['鸿 星 尔 克','ERKE','#153766'],
+  warrior:['回 力 1927','WARRIOR','#9c1b20'],
+  lining:['李 宁','LI-NING','#292929'],
+  qiaodan:['乔 丹 运 动','','#312f32'],
+  yoz:['优 主 义','','#b78967'],
+  softjade:['小 真','SOFTJADE','#83695c'],
+  aijing:['爱 境','','#717b70'],
+  jane:['简 潮','','#5f526c'],
+  lansitu:['兰 思 图','','#415369'],
+  hla:['海 澜 之 家','HLA','#202b46'],
+  danny:['丹 豪 尼','','#393335'],
+  knight:['骆 克 · 骑 士','','#605347'],
+  ajug:['AJUG','','#171717'],
+  goldlion:['金 利 来','2012','#312523'],
+  efantu:['衣 梵 图','','#a18c71'],
+  chinaGold:['中 国 黄 金','CHINA GOLD','#921d20'],
+  starbucks:['星 巴 克','COFFEE','#015541'],
+  molly:['茉 莉 奶 白','','#b56975'],
+  passion:['派 森 健 身','FITNESS','#2143a4'],
+  xiaomi:['小 米','XIAOMI','#ea5f15'],
+  vivo:['vivo','','#2446be'],
+  oppo:['OPPO','','#125445'],
+  apple:['苹果手机专柜','','#414249'],
+  honor:['HONOR  荣耀','','#182840'],
+  yishion:['以 纯','YISHION','#faf7ef'],
+  nike:['NIKE','','#151517'],
+  adidas:['adidas','','#4a4743'],
+  degrees:['361°','','#303338'],
+  nbllp:['NBLLP','','#f6f4f2'],
+  dusto:['DUSTO  大东','','#831b2b'],
+  amonavis:['AMONAVIS','','#79766c'],
+  mokin:['mokin.','','#ac9283'],
+  shuijian:['水云间','SHUI YUN JIAN','#eee9df'],
+  huawei:['HUAWEI','','#535254'],
+  haidilao:['海 底 捞 优 选 店','','#2e211f'],
+  hotSign:['海 底 捞 火 锅','','#978772'],
+  hotWelcome:['Hi','','#ffedcd'],
+  fitting:['试 衣 间','FITTING ROOM','#644635'],
+  checkout:['收 银 台','CASHIER','#333438'],
+  waiting:['等 位 取 号','A026    B018','#1652a5'],
+  sauces:['自 选 小 料 台','SAUCES','#ffedc5'],
+  vegetables:['蔬 菜 自 取','VEGETABLES','#ffedc5'],
+  nails:['美 甲 区','','#87573d'],
+  teashop:['茶 水 铺','','#87573d'],
+  refreshment:['冷 饮　·　茶 饮','','#ffedc5'],
   cinema:['万 达 影 城','WANDA CINEMAS','#211d1a'],
   concessions:['卖 品 部','SNACKS','#382928'],
   screen:['检 票 口   →','SCREEN  01 – 08','#312321'],
@@ -47,6 +94,7 @@ const boards={
   cafe:['小 城 茶 饮','TEA','#255347'],
   shoes:['轻 步','WALK','#203852'],
   book:['花 城 书 局','BOOKS','#5a442d'],
+  beautyBar:['美 妆 体 验','','#fff9dc'],
   cosmetics:['花 间 美 妆','BEAUTY','#973854'],
   gold:['永 信 珠 宝','GOLD','#95211d'],
   gifts:['创 意 生 活','LIFESTYLE','#2b775b'],
@@ -137,7 +185,26 @@ function paint(c:CanvasRenderingContext2D){
         }
         return
       }
-      const accent=name==='race'?'#ffdb1c':name==='arcade'?'#f4ffe0':'#fff2da'
+      if(name==='hotWelcome'){
+        c.translate(256,51);c.scale(3.14,1)
+        c.fillStyle='#d62920';c.font='italic bold 84px Georgia, serif';c.fillText('Hi',0,1,137)
+        return
+      }
+      if(name==='anta')for(let j=0;j<512;j+=6){
+        c.fillStyle='#36383c80'
+        c.fillRect(j,0,2.1,102)
+      }
+      const pale=['yishion','shuijian','nbllp','sauces','vegetables','refreshment','beautyBar'].includes(name)
+      if(!sub){
+        const dark=pale
+        c.font=(name==='mokin'?'italic 76px Georgia, serif':'bold 71px Arial, "Microsoft YaHei", sans-serif')
+        c.fillStyle=dark?'#191a20':'#fffef7'
+        c.shadowBlur=dark?0:7
+        c.shadowColor='#ffffff88'
+        c.fillText(title,256,53,468)
+        return
+      }
+      const accent=pale?'#25262a':name==='race'?'#ffdb1c':name==='arcade'?'#f4ffe0':'#fff2da'
       text(title,178,55,accent,315)
       c.fillStyle=accent;c.fillRect(350,28,2,47)
       text(sub,429,25,accent,136)

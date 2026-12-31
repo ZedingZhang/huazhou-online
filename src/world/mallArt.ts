@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { randomGenerator, TAU } from '../game/math.ts'
-import type { Tenant } from '../game/shops.ts'
+import { apparel, footwear, jewellers, mobile, type Tenant } from '../game/shops.ts'
 import { canvasTexture } from './geometry.ts'
 import { townLight } from './lighting.ts'
 
@@ -31,16 +31,17 @@ export function artUV(id:Print):[number,number,number,number]{
   return [(i%4+.008)/4,1-(Math.floor(i/4)+.992)/4,.246,.246]
 }
 export function promotion(id:Tenant):Print{
+  if(jewellers.includes(id))return 'pearl'
+  if(mobile.includes(id))return 'digital'
+  if(footwear.includes(id)&&id!=='goldlion')return 'shoes'
+  if(apparel.includes(id))return 'cotton'
   switch(id){
-    case 'jewelry':case 'gold':return 'pearl'
     case 'cosmetics':case 'skincare':return 'scent'
-    case 'sport':case 'shoes':case 'jersey':return 'shoes'
-    case 'fashion':case 'denim':case 'baby':return 'cotton'
-    case 'bags':case 'outdoor':case 'home':return 'bags'
+    case 'passion':return 'shoes'
+    case 'bags':case 'home':return 'bags'
     case 'art':case 'book':case 'gifts':return 'book'
-    case 'digital':return 'digital'
     case 'toys':case 'kids':case 'arcade':return 'play'
-    case 'tea':case 'cafe':case 'ice':case 'coffee':return 'tea'
+    case 'tea':case 'cafe':case 'molly':case 'starbucks':case 'ice':case 'coffee':return 'tea'
     case 'snacks':case 'dessert':return 'fruit'
     case 'grill':case 'steak':case 'buffet':return 'grill'
     case 'fish':case 'cuifish':return 'fish'

@@ -1,5 +1,5 @@
 import { heightOf, nearMall } from '../game/mallLevels.ts'
-import { fixtures, inRoom, kartClub, shops, type Fixture, type Shop } from '../game/shops.ts'
+import { cases, fixtures, inRoom, isBoutique, kartClub, seatedDining, shops, type Fixture, type Shop } from '../game/shops.ts'
 import { onTrack } from '../game/kart.ts'
 import { type Point } from '../game/math.ts'
 import { mallPoint, plazaPoint, wanda } from '../game/wanda.ts'
@@ -7,6 +7,9 @@ import { TownBuilder, type World } from './builder.ts'
 import { black, course, kartBody, yellow } from './kartTrack.ts'
 import { booth, curvedBar, restaurant } from './restaurant.ts'
 import { boxOffice, entry, foyer, lounge, waitingBench, yellowKiosk } from './foyer.ts'
+import { hotpotFront, hotpotRoom, reception } from './haidilao.ts'
+import { beautyIsland, displayStock, studio } from './showrooms.ts'
+import { boutique, fronts, stock } from './boutique.ts'
 import { arcade, claw, dining, fashion } from './mallRetail.ts'
 import { boardUV, type Board } from './mallSigns.ts'
 import { menuUV } from './menuPrint.ts'
@@ -26,8 +29,7 @@ function finish(r:Shop){
   const id=r.id
   if(id==='race')return yellow
   if(id==='arcade')return 0x427c13
-  if(r.floor===0&&id==='sport')return 0x15151b
-  if(r.floor===0&&id==='fashion')return 0xede8dd
+  if(r.floor<=1&&fronts[id]!==undefined)return fronts[id]
   if(id==='cinema')return 0x221c1c
   if(id==='buffet')return 0x7c2223
   if(id==='banquet')return 0x782e1a
@@ -45,14 +47,16 @@ export function shopShells(w:TownBuilder){
   const g=w.layer('gallery'),glow=w.layer('mallGlow'),glass=w.layer('glass')
   for(const r of shops)inShop(w,r,()=>{
     const {w:span,d,door,id}=r,c=finish(r),edge=(span-door)/2
-    const dark=id==='arcade'||id==='cinema'||id==='digital'||(r.floor===0&&id==='sport')
+    const dark=id==='arcade'||id==='cinema'||id==='digital'||id==='nike'||id==='passion'
+    const wear=r.floor<=1&&isBoutique(id)
     const wall=id==='cinema'?0x1b1818:id==='buffet'?0x752623:id==='fish'?0x261b1d:dark?night:id==='race'?yellow:r.floor===3?0xd4b185:0xf2e2d0
     g.box(0,2.58,-d,span,5.35,.226,wall)
-    g.box(0,5.116,-d/2,span,.168,d,dark?0x15142b:0xf3ecdf)
-    w.layer('polished').plane(0,.046,-d/2,span,d,id==='cinema'?0x282321:id==='fish'?0x4b3731:dark?0x6a546a:r.floor===3?0xae896a:0xd6c4a7,0,-Math.PI/2)
+    g.box(0,5.116,-d/2,span,.168,d,id==='nike'||id==='anta'||id==='haidilao'?0x211f20:dark?0x15142b:0xf3ecdf)
+    w.layer('polished').plane(0,.046,-d/2,span,d,id==='cinema'?0x282321:id==='fish'?0x4b3731:id==='haidilao'?0xbb9877:wear?id==='anta'?0xb9b6b2:id==='nike'?0x81796e:id==='adidas'?0xb1a89a:0xe4d6c2:dark?0x6a546a:r.floor===3?0xae896a:0xd6c4a7,0,-Math.PI/2)
     g.box(0,4.598,0,span,1.27,.414,c)
     const len=Math.min(span-1.46,id==='race'||id==='arcade'?8.91:6.58)
-    if(id!=='cinema')title(w,id,0,4.568,.218,len,1.024)
+    if(id==='haidilao')hotpotFront(w,span)
+    else if(id!=='cinema')title(w,id,0,4.568,.218,len,1.024)
     glow.box(0,3.99,.213,span-.33,.054,.048,id==='arcade'?0xc0ff40:0xffe7be)
     g.box(0,.093,-.416,door,.063,.42,steel)
     for(const s of [-1,1]){
@@ -88,11 +92,7 @@ export function shopShells(w:TownBuilder){
         g.box(s*(span/2-.383),1.972,-.11,.668,4.08,.601,c)
         glow.box(s*(span/2-.383),2.043,.213,.224,3.736,.062,0x95ed3c)
       }
-      if(r.floor===0&&(id==='fashion'||id==='sport')){
-        const u=s*(span/2-.679)
-        g.box(u,1.954,0,1.04,3.959,.44,c)
-        for(let i=-2;i<=2;i++)glow.box(u+i*.191,1.988,.241,.044,3.871,.023,dark?0x62605f:0xffffff)
-      }
+      if(wear||id==='haidilao')continue
       if(d>6&&id!=='cinema'){
         const yaw=-s*Math.PI/2
         // Wall-mounted displays leave the same floor clearance as the
@@ -105,7 +105,7 @@ export function shopShells(w:TownBuilder){
           g.box(s*(span/2-.167),2.143,z,.128,size+.21,size+.206,c)
           posters.plane(s*(span/2-.239),2.143,z,size,size,0xffffff,yaw,0,art)
         }
-        if(span>9&&id!=='arcade'){
+        if(span>9&&id!=='arcade'&&!cases.includes(id)&&id!=='passion'&&id!=='home'){
           const u=s*(span/2-1.663),h=id==='race'?2.91:1.89
           g.box(u,2.914,-d+.166,h+.16,h+.16,.12,c)
           posters.plane(u,2.914,-d+.237,h,h,0xffffff,0,0,art)
@@ -124,7 +124,7 @@ export function shopShells(w:TownBuilder){
       for(let i=-7;i<=7;i++)glow.box(i*2,4.677,-6.56,.033,.052,12.73,i%3?0xf53583:0x51dafa)
       for(let i=1;i<7;i++)glow.box(0,4.672,-i*2,31.5,.061,.035,0x5954db)
     }
-    if(!['arcade','cinema','race','grill','meal'].includes(id)&&!(r.floor===1&&(id==='fashion'||id==='sport'))){
+    if(!wear&&!['arcade','cinema','race','grill','meal','haidilao'].includes(id)){
       const width=Math.min(span*.64,5.72)
       g.box(0,3.537,-d+.147,width+.36,1.18,.13,c)
       title(w,id,0,3.537,-d+.218,width,1.07)
@@ -148,31 +148,6 @@ function products(w:TownBuilder,r:Shop,f:Fixture){
         d.box(x,1.83,0,.111,.156,.822,cloth,0,0,.19)
         b.box(x,1.33,.014,.193,1.012,.673,cloth,.061)
         d.box(x,1.65,.408,.165,.234,.161,cloth)
-      }
-    }else if(f.kind==='showcase'){
-      b.box(0,.52,0,width-.042,.945,1.31,r.id==='digital'?0xfdf9ee:c)
-      b.box(0,1.012,0,width,.096,1.43,cream)
-      const digital=r.id==='digital',beauty=r.id==='cosmetics'||r.id==='skincare'
-      if(!digital){
-        w.layer('glass').box(0,1.245,0,width-.082,.419,1.33,0x96c3bd)
-        b.box(0,1.486,0,width,.054,1.397,gold)
-        w.layer('mallGlow').box(0,1.44,.662,width,.039,.048,cream)
-      }
-      for(let i=-3;i<=3;i++){
-        const x=i*(width-.32)/7
-        if(digital){
-          b.box(x,1.212,.01,.218,.342,.038,ink,0,-.32)
-          d.box(x,1.218,.035,.192,.3,.029,tint(i+3),0,-.32)
-          d.box(x,1.101,0,.16,.088,.353,steel)
-        }else if(beauty){
-          for(const s of [-1,1]){
-            d.cyl(x,1.192,s*.248,.123,.27,tint(i+s+5),7)
-            d.cyl(x,1.368,s*.248,.077,.11,gold,7)
-          }
-        }else{
-          b.box(x,1.128,0,.435,.16,.645,i%2?0x62182d:0xe8d3ad)
-          d.hoop(x,1.217,0,.142,.022,0xffc345,0,Math.PI/2)
-        }
       }
     }else{
       const book=r.id==='book'||r.id==='art',footwear=r.id==='shoes'||r.id==='sport'
@@ -233,7 +208,7 @@ function counter(w:TownBuilder,r:Shop,f:Fixture){
     title(w,r.id==='race'?'goKart':'concessions',0,.62,f.d/2-.076,f.w-.42,.613)
   }else{
     for(let j=0;j<4;j++){
-      const x=(j-1.5)*(f.w-.57)/4,print=j===0?'tea':j===3?'fruit':promotion(r.id)
+      const x=(j-1.5)*(f.w-.57)/4,print=r.id==='passion'?j%2?'tea':'fruit':j===0?'tea':j===3?'fruit':promotion(r.id)
       b.box(x,2.523,-.33,(f.w-.59)/4,1.117,.178,ink)
       const fourth=r.floor===3
       w.layer(fourth?'foyer':'mallArt').plane(x,2.521,-.223,(f.w-.775)/4,1.014,cream,0,0,fourth?menuUV(r.id,j):artUV(print))
@@ -252,7 +227,12 @@ function furniture(w:TownBuilder,r:Shop,f:Fixture,i:number){
   if(f.kind!=='track'){
     w.layer('contact').plane(0,.069,0,f.w*1.42+.85,f.d*1.5+.74,cream,0,-Math.PI/2)
   }
+  if(r.floor<=1&&isBoutique(r.id)&&f.kind!=='fashion'&&f.kind!=='sport')return stock(w,r,f)
   switch(f.kind){
+    case 'showcase':case 'console':case 'jog':case 'weights':case 'bed':case 'sofa':
+      displayStock(w,r,f,finish(r));break
+    case 'post':case 'drinks':case 'produce':case 'nails':
+    case 'welcome':case 'queue':case 'sauce':reception(w,f);break
     case 'machine':
       claw(w,i)
       title(w,'claw',0,2.4,.957,1.534,.29)
@@ -293,7 +273,7 @@ function furniture(w:TownBuilder,r:Shop,f:Fixture,i:number){
     case 'bar':dining(w,r.id==='grill');break
     case 'sport':case 'fashion':fashion(w,f.kind==='sport');break
     case 'table':
-      if(r.floor===3)booth(w,r,f,finish(r))
+      if(seatedDining(r))booth(w,r,f,finish(r))
       else table(w,finish(r))
       break
     case 'counter':counter(w,r,f);break
@@ -318,21 +298,28 @@ function furniture(w:TownBuilder,r:Shop,f:Fixture,i:number){
 // Separate upper and lower merchandise meshes. Keep signs and the shop
 // shells visible across the atrium while culling the hidden stock.
 export function buildStock(world:World){
-  const groups=[0,1,2,3].map(floor=>{
+  // Group stock by stretch of corridor. The far end still has its glass and
+  // fascia, but tiny hangers, clasps and laces can leave the draw list.
+  const groups=[0,1,2,3].flatMap(floor=>[-2,-1,0,1,2].map(zone=>{
+    const centre=plazaPoint(zone*49,0)
     const meshes=world.capture(()=>{
       const w=new TownBuilder(world)
       w.local(wanda.x,0,wanda.z,wanda.a,()=>{
-        for(const r of shops)if(r.floor===floor)inShop(w,r,()=>{
+        if(floor===0&&zone===1)beautyIsland(w)
+        for(const r of shops)if(r.floor===floor&&Math.round(r.x/49)===zone)inShop(w,r,()=>{
           if(r.id==='cinema')foyer(w)
+          else if(r.id==='haidilao')hotpotRoom(w)
+          else if(r.id==='passion')studio(w)
           else if(floor===3)restaurant(w,r)
+          else if(floor<=1&&isBoutique(r.id))boutique(w,r)
           for(const [i,f] of fixtures(r).entries())w.local(f.u,0,-f.t,0,()=>furniture(w,r,f,i))
         })
       })
-      w.flush(wanda.x,wanda.z,271,234,0)
+      w.flush(centre.x,centre.z,121,61,0)
     })
     for(const mesh of meshes)mesh.userData.noCast=true
-    return {floor,meshes}
-  })
+    return {floor,meshes,details:meshes.filter(m=>m.name==='detail')}
+  }))
   const track=fixtures(kartClub).find(f=>f.kind==='track')!
   const origin=inRoom(kartClub,track.u,track.t)
   const cars=[0xf4362c,0x00b4cb].map(color=>{
@@ -354,9 +341,14 @@ export function buildStock(world:World){
       car.position.set(at.x,heightOf(2)+.148,at.z)
       car.rotation.y=wanda.a+Math.PI*1.5-q.angle
     }
-    for(const {floor,meshes} of groups){
-      if(!pos||Math.abs(pos.x)>153||Math.abs(pos.z)>65||Math.abs(heightOf(floor)-(p.y??0))>7.21){
+    for(const {floor,meshes,details} of groups){
+      const dy=Math.abs(heightOf(floor)-(p.y??0))
+      // From another floor only the fronts and large displays are visible
+      // past the balcony. Show the small stock on the escalator landing.
+      if(!pos||Math.abs(pos.x)>153||Math.abs(pos.z)>65||dy>7.21){
         for(const mesh of meshes)mesh.visible=false
+      }else if(dy>4.57){
+        for(const mesh of details)mesh.visible=false
       }
     }
   }

@@ -23,9 +23,47 @@ function bowl(b:Batch,pot:boolean){
     b.hoop(s*.243,.149,0,.051,.012,copper,Math.PI/2,Math.PI/2)
   }
 }
+function hotpotSetting(b:Batch,dish:Dish,side:number){
+  // Dividers stay fixed while each portion of stock recedes.
+  if(dish.recipe!=='tomato'){
+    b.box(0,.126,0,.011,.113,.388,steel)
+    if(dish.recipe==='quarters')b.box(0,.126,0,.388,.112,.011,steel)
+  }
+  b.at(side*.378,0,-.04,0,()=>{
+    b.cyl(0,.026,0,.076,.048,ceramic,16,1.28)
+    b.cyl(0,.05,0,.09,.017,0x873212,16)
+    for(let i=0;i<19;i++){
+      const a=i*2.4,r=.073*Math.sqrt(i/19)
+      b.rock(r*Math.sin(a),.061,r*Math.cos(a),.009,.006,.01,[leaf,cream,chilli][i%3],a,true)
+    }
+  })
+  b.at(side*.389,0,.217,.097*side,()=>{
+    b.soft(0,.021,0,.219,.041,.262,ceramic)
+    b.soft(0,.033,0,.199,.032,.242,0xaace72)
+    for(let j=-1;j<=1;j++){
+      const z=.069*j
+      if(dish.recipe==='tomato'){
+        for(const s of [-1,1])b.oval(.046*s,.071,z,.041,.027,.031,0xffdfc5)
+      }else{
+        b.cyl(0,.079,z,.034,.164,0xde5a4b,14,1,0,Math.PI/2)
+        for(const s of [-1,1]){
+          b.cyl(s*.083,.079,z,.026,.006,0xffc8b1,12,1,0,Math.PI/2)
+          b.cyl(s*.086,.079,z,.016,.006,chilli,11,1,0,Math.PI/2)
+          b.hoop(.034*s,.079,z,.033,.004,0xffd4ae,Math.PI/2)
+        }
+      }
+    }
+  })
+}
 function broth(b:Batch,dish:Dish){
   const base=dish.recipe==='seafood'?0xc3431c:dish.recipe==='chilled'?0xffefd4:dish.color
-  b.cyl(0,.162,0,.196,.008,base,32)
+  if(dish.recipe==='duo'||dish.recipe==='quarters'){
+    const stocks=dish.recipe==='duo'?[0xad1d09,0xf7682e,0xf7682e,0xad1d09]:[0xbc230d,0xf75d27,0xe6b76d,0xffdfb4]
+    for(let i=0;i<32;i++){
+      const a=i*TAU/32,k=(i+1)*TAU/32
+      b.face([0,.166,0],[.196*Math.cos(k),.166,.196*Math.sin(k)],[.196*Math.cos(a),.166,.196*Math.sin(a)],stocks[Math.floor(i/8)])
+    }
+  }else b.cyl(0,.162,0,.196,.008,base,32)
   for(let i=0;i<51;i++){
     const a=i*2.405,r=.011+.178*(i%11)/11
     b.cyl(r*Math.sin(a),.167,r*Math.cos(a),.001+.002*(i%4),.003,i%3?0xffe2af:lemon,6)
@@ -125,6 +163,7 @@ export class PlaceSetting{
     const liquid=['pot','soup','noodles'].includes(dish.plate)
     if(liquid){
       bowl(main,dish.plate==='pot')
+      if(dish.recipe==='duo'||dish.recipe==='quarters'||dish.recipe==='tomato')hotpotSetting(main,dish,side)
       const soup=new Batch()
       broth(soup,dish)
       this.broth=soup.mesh(this.material,false,false)
