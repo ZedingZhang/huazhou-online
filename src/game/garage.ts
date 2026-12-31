@@ -34,9 +34,10 @@ export const marketWalls=[
   {x:-98,z:22,w:.34,d:26},{x:-20,z:22,w:.34,d:26},{x:-59,z:35,w:78,d:.36},
   {x:-90,z:9,w:16,d:.32},{x:-58,z:9,w:36,d:.32},{x:-27,z:9,w:14,d:.32},
 ]
-// Aisle letters other than the documented E zone are local wayfinding.
-export const zones='ABCDEFGHIJ'
-export const zoneAt=(x:number,floor:number)=>zones[(floor===-2?5:0)+(x< -67?0:x< -25?1:x<14?2:x<58?3:4)]
+// B1 E060 chargers and the B2 K zone at lift 3 are documented.
+// Place the latter at the existing lift nearest the cinema.
+export const zones='ABCDEFGHIJK'
+export const zoneAt=(x:number,floor:number)=>floor===-2&&x>=-61&&x< -40?'K':zones[(floor===-2?5:0)+(x< -67?0:x< -25?1:x<14?2:x<58?3:4)]
 export const crossings=(floor:number)=>floor===-1?[-79,-49,-37,0,64]:[-66,-49,0,64,87]
 export function stalls(floor:number){
   const rows=[]

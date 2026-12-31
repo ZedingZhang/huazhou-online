@@ -1,3 +1,4 @@
+import { seating, tables } from './dining.ts'
 import { type Point } from './math.ts'
 import { floorIndex, mallPosition, nearMall } from './mallLevels.ts'
 import { inRoom, room, type Tenant } from './shops.ts'
@@ -15,18 +16,33 @@ export const staffing=[
   [host('gold',0,-2.35,8.02),host('cosmetics',0,2,8.96),host('digital',0,-1.54,8.61),host('gifts',0,1.5,8.96)],
   [host('fashion',1,1.88,8.34),host('sport',1,-2.18,8.36),host('bags',1,1.31,8.75),host('home',1,-1.5,8.79)],
   [host('race',2,13.41,2.67),host('arcade',2,-12.83,3.17),host('arcade',2,12.77,5.76),host('toys',2,1.78,8.89)],
-  [host('cinema',3,11.21,5.26),host('cinema',3,-11.47,5.29),host('grill',3,2.77,5.51),host('fish',3,2.61,9.99)],
+  [host('cinema',3,8.24,9.19),host('buffet',3,-3.58,3.99),host('grill',3,2.77,5.51),host('fish',3,2.61,9.14)],
 ]
 export function shopStaff(p:Point){
   if(!nearMall(p)||Math.abs(mallPoint(p).z)>40)return
   return staffing[floorIndex(p)+1]
 }
 
+// These customers use the inner bench. The outer bench and all accessible
+// positions on the single-seat tables are reserved for the player.
+function companion(id:Tenant,index:number){
+  const r=room(id,3),f=tables(r)[index],{side,seat}=seating(f)
+  const p=host(id,3,f.u-seat,f.t)
+  return {...p,a:p.a+side*Math.PI/2,pose:'eating' as const}
+}
+const nearFoyer=[
+  {...host('cinema',3,-3.69,10.53),pose:'clerk' as const},
+  {...host('cinema',3,-5.386,2.927),a:wanda.a+1.34,pose:'waiting' as const},
+  companion('buffet',2),companion('fish',1),
+]
+const nearFood=[companion('hotpot',3),companion('cuifish',0),companion('banquet',1),companion('grill',1)]
+export const foodCourt=(p:Point)=>mallPoint(p).x<0?nearFoyer:nearFood
+
 // Side trips from gallery to shop floor, with shoppers passing behind the
 // displays. Leave the green escalator landings and the service lane clear.
 export const visits=[0,1,2,3].flatMap(floor=>[-1,1].map(side=>{
   const left=room((['sport','fashion','arcade','cinema'] as const)[floor],floor)
-  const right=room((['cosmetics','shoes','baby','sushi'] as const)[floor],floor)
+  const right=room((['cosmetics','shoes','baby','cuifish'] as const)[floor],floor)
   const r=side<0?left:right
   const z=floor===0&&side===1?-1:-3.62
   return {floor,line:plazaLine([inRoom(r,0,6.66),{x:r.x,z},{x:side*72.43,z}])}

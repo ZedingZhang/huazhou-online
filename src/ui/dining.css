@@ -1,0 +1,73 @@
+#overlay.ordering{--dish:#8a311d;--edge:20px}
+.ordering .panel{width:min(96vw,540px);background:#faf6ef;color:#43271e}
+.ordering .panel .content{padding-block:13px}
+.ordering .panel header{background:#742b20;color:#fff1d9;padding-block:9px}
+.ordering .panel .price{font-weight:700;font-size:14px}
+.ordering h4{font-size:15px}
+.dishes,.drinks,.choose-table{display:grid;gap:7px;margin:8px 0 15px}
+.dishes button,.choose-table button,.drinks button{background:#fffdf8;border:1px solid #dcd3c7;font-size:14px;padding:9px 7px;border-radius:6px}
+.dishes button,.served-meal,.cafe-tools{display:flex;align-items:center;gap:13px}
+.dishes button{padding:5px 13px 5px 7px;text-align:left}
+.dishes button div{display:grid;gap:2px}
+.dishes strong{margin-left:auto;white-space:nowrap;font-size:13px}
+.dish-icon{width:49px;height:49px}
+.ordering button[aria-pressed=true]{background:#ffeed6;border-color:var(--dish);box-shadow:inset 0 0 0 .5px var(--dish);color:var(--dish)}
+.ordering button[aria-pressed=false]:hover{border-color:var(--dish)}
+.drinks{grid-template-columns:repeat(3,1fr)}
+.drinks span{font-size:12px;color:#845236}
+.choose-table{grid-template-columns:1fr 1fr}
+.ordering .primary{background:var(--dish);color:#fff4e0;border-color:#762815}
+.cafe-tools{margin-top:7px}
+.cafe-tools button{flex:1;font-size:14px;min-height:32px;padding:3px 9px;background:none;border-color:transparent;color:var(--dish)}
+.dinner-note{display:block;text-align:center;padding-top:10px}
+.served-meal{margin:9px auto 20px}
+.served-meal .dish-icon{width:75px;height:75px}
+#dining{position:absolute;inset:0;color:#fff;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
+.dining-top{display:flex;align-items:flex-start;justify-content:space-between;padding:max(15px,env(safe-area-inset-top)) var(--pad) 32px;background:linear-gradient(#160d0ed9,transparent)}
+.dining-top small,.dining-top b{display:block;letter-spacing:.06em;text-shadow:1px 1px 5px #251915}
+.dining-top small{color:#ffe3bf;font-size:14px}
+.dining-top b{margin-top:5px;font-size:20px}
+.dining-footer{display:grid;place-items:center;gap:12px;padding:52px 5px max(21px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#1c0f0cbd)}
+.dining-footer>div{display:flex;align-items:center;gap:9px}
+.dining-footer .bite-meter{font-size:14px;gap:5px;letter-spacing:.05em;text-shadow:0 1px 5px #39231b;line-height:31px;padding-inline:16px;background:#1d120d9c;border-radius:60px}
+.bite-meter i{height:7px;width:16px;background:#ffffff57;border-radius:3px}
+.bite-meter i.tasted{background:#ffc576}
+.bite-meter span{margin-left:9px}
+#dining button{font-weight:600;font-size:15px;padding:12px 23px;background:#241e19cf;border:1px solid #ffffff67;color:#fff0da;border-radius:7px;min-height:43px}
+#dining button:hover{background:#583725}
+#dining button[data-eat=taste],#dining .dining-footer button[data-action=close]{border-color:#ffedbf99;background:#ffcd7f;color:#372217;min-width:124px}
+#dining button:disabled{opacity:.78}
+@media(max-width:530px){
+  #overlay.ordering{--edge:14px}
+  .dishes button{gap:9px}
+  .drinks button,.dishes button small{font-size:12px;padding-inline:1px}
+  #dining button{font-size:14px;padding:11px 12px}
+  #dining button[data-eat=taste]{min-width:96px}
+  .dining-top b{font-size:16px}
+  .dining-top small{font-size:12px}
+}
+@media(max-height:545px){
+  .dining-top{padding:8px 13px}
+  .dining-footer{gap:4px;padding-bottom:7px}
+  .dining-top b{font-size:14px}
+  #dining button{min-height:34px;padding:5px 12px}
+  .ordering .panel header{padding-block:4px}
+}
+
+@media(max-height:680px){
+  .ordering .panel:has(.table-order){max-height:96dvh}
+  .ordering .panel:has(.table-order) header{padding-block:5px}
+  .ordering .panel .content:has(.table-order){padding-block:9px}
+  .table-order .dish-icon{width:41px;height:41px}
+  .table-order .dishes,.table-order .drinks,.table-order .choose-table{gap:5px;margin:5px 0 10px}
+  .table-order .dinner-note{padding-top:6px}
+}
+@media(min-width:590px) and (max-height:550px){
+  .ordering .panel:has(.table-order){width:min(95vw,754px);--edge:14px}
+  .table-order{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px}
+  .table-order .dishes button{font-size:14px;padding:5px 8px;gap:9px}
+  .table-order .dishes small,.table-order .drinks button{font-size:12px;padding-inline:0}
+  .table-order .choose-table button{padding-block:7px}
+  .table-order .primary{min-height:37px;padding-block:7px;font-size:14px}
+  .table-order .cafe-tools{grid-column:1/-1;margin:0}
+}

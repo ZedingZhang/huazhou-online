@@ -236,6 +236,25 @@ export class Person {
       this.reach(s,new T.Vector3(s*.124,.674,.254),new T.Vector3(s*.76,-1,-.22))
     }
   }
+  dine(t:number,lift:number,wrist:T.Vector3){
+    const hip=this.root.worldToLocal(this.hips.getWorldPosition(new T.Vector3()))
+    this.body.position.y+=.666-hip.y
+    this.body.position.z+=.038-hip.z
+    this.chest.rotateX(.116+.058*lift)
+    this.head.rotateX(.276-.17*lift+.039*Math.cos(4*t))
+    this.head.rotateY(-.051)
+    for(const s of [-1,1])this.seatFoot(s,new T.Vector3(s*.132,.147,.451))
+    this.reach(1,new T.Vector3(.239,.948,.441),new T.Vector3(.724,-1,-.17))
+    this.reach(-1,wrist.clone(),new T.Vector3(-.47,-1,-.02))
+    // The hand is the last bone in this rig. Aim its local +Y down the
+    // palm, so the fingertips wrap over the handle as the elbow drops.
+    const hand=this.rigByName.RightHand
+    const q=hand.getWorldQuaternion(new T.Quaternion())
+    const axis=new T.Vector3(0,1,0).applyQuaternion(q)
+    const towards=new T.Vector3(.67+.32*lift,-.094+.193*lift,.81-.96*lift).transformDirection(this.root.matrixWorld)
+    const goal=new T.Quaternion().setFromUnitVectors(axis,towards).multiply(q)
+    hand.quaternion.copy(hand.parent!.getWorldQuaternion(q).invert().multiply(goal))
+  }
   poseHelm(steer:number){
     this.chest.rotateX(.079)
     this.head.rotateY(-.61*steer)

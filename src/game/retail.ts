@@ -18,7 +18,8 @@ export function retailSpot(p:Point){
   const name=tenants[shop.id],area=floorName(floor)+' · '+name
   const game=gameAt(q,floor)
   if(game)return {kind:game,title:game==='kart'?'卡丁车 · 两圈计时':'抓娃娃 · 免费试玩',area}
-  return {kind:'shop' as const,title:'逛逛'+name,shop,area}
+  const title=shop.id==='cinema'?'万达影城 · 购票观影':floor===3?name+' · 点餐入座':'逛逛'+name
+  return {kind:'shop' as const,title,shop,area}
 }
 export function parkingArea(p:Point){
   if(!nearMall(p))return

@@ -5,8 +5,11 @@ import { type Point } from '../game/math.ts'
 import { mallPoint, plazaPoint, wanda } from '../game/wanda.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { black, course, kartBody, yellow } from './kartTrack.ts'
-import { arcade, cinema, claw, dining, fashion } from './mallRetail.ts'
+import { booth, curvedBar, restaurant } from './restaurant.ts'
+import { boxOffice, entry, foyer, lounge, waitingBench, yellowKiosk } from './foyer.ts'
+import { arcade, claw, dining, fashion } from './mallRetail.ts'
 import { boardUV, type Board } from './mallSigns.ts'
+import { menuUV } from './menuPrint.ts'
 import { artUV, promotion } from './mallArt.ts'
 import { Batch, footShadow } from './geometry.ts'
 import { ink, steel } from './wandaShapes.ts'
@@ -25,7 +28,11 @@ function finish(r:Shop){
   if(id==='arcade')return 0x427c13
   if(r.floor===0&&id==='sport')return 0x15151b
   if(r.floor===0&&id==='fashion')return 0xede8dd
-  if(id==='cinema')return 0x832032
+  if(id==='cinema')return 0x221c1c
+  if(id==='buffet')return 0x7c2223
+  if(id==='banquet')return 0x782e1a
+  if(id==='fish')return 0x19191d
+  if(id==='rice'||id==='cuifish')return 0xac261d
   if(id==='gold'||id==='jewelry')return 0x9b251f
   if(id==='gifts')return 0x4e994a
   if(id==='digital'||id==='jersey')return 0x282735
@@ -39,13 +46,13 @@ export function shopShells(w:TownBuilder){
   for(const r of shops)inShop(w,r,()=>{
     const {w:span,d,door,id}=r,c=finish(r),edge=(span-door)/2
     const dark=id==='arcade'||id==='cinema'||id==='digital'||(r.floor===0&&id==='sport')
-    const wall=dark?night:id==='race'?yellow:r.floor===3?0xd4b185:0xf2e2d0
+    const wall=id==='cinema'?0x1b1818:id==='buffet'?0x752623:id==='fish'?0x261b1d:dark?night:id==='race'?yellow:r.floor===3?0xd4b185:0xf2e2d0
     g.box(0,2.58,-d,span,5.35,.226,wall)
     g.box(0,5.116,-d/2,span,.168,d,dark?0x15142b:0xf3ecdf)
-    w.layer('polished').plane(0,.046,-d/2,span,d,dark?0x6a546a:r.floor===3?0xae896a:0xd6c4a7,0,-Math.PI/2)
+    w.layer('polished').plane(0,.046,-d/2,span,d,id==='cinema'?0x282321:id==='fish'?0x4b3731:dark?0x6a546a:r.floor===3?0xae896a:0xd6c4a7,0,-Math.PI/2)
     g.box(0,4.598,0,span,1.27,.414,c)
     const len=Math.min(span-1.46,id==='race'||id==='arcade'?8.91:6.58)
-    title(w,id,0,4.568,.218,len,1.024)
+    if(id!=='cinema')title(w,id,0,4.568,.218,len,1.024)
     glow.box(0,3.99,.213,span-.33,.054,.048,id==='arcade'?0xc0ff40:0xffe7be)
     g.box(0,.093,-.416,door,.063,.42,steel)
     for(const s of [-1,1]){
@@ -61,7 +68,7 @@ export function shopShells(w:TownBuilder){
         glass.plane(u,2,0,edge-.18,3.86,0x92bbc2)
         g.box(u,.171,0,edge,.24,.237,c)
         glow.box(x+.043*s,2.03,.12,.037,3.843,.023,cream)
-        if(edge>2.2)g.box(u,2,0,.039,3.951,.078,steel)
+        if(edge>2.2&&id!=='fish'&&id!=='rice')g.box(u,2,0,.039,3.951,.078,steel)
       }
       if(id==='race'){
         g.box(x,2.06,0,1.32,4.099,.664,yellow)
@@ -86,21 +93,22 @@ export function shopShells(w:TownBuilder){
         g.box(u,1.954,0,1.04,3.959,.44,c)
         for(let i=-2;i<=2;i++)glow.box(u+i*.191,1.988,.241,.044,3.871,.023,dark?0x62605f:0xffffff)
       }
-      if(d>6){
+      if(d>6&&id!=='cinema'){
         const yaw=-s*Math.PI/2
         // Wall-mounted displays leave the same floor clearance as the
         // skirting. Position a poster over each end of the back counter.
-        const art=promotion(id)
+        const art=r.floor===3?menuUV(id,s===1?0:1,true):artUV(promotion(id))
+        const posters=w.layer(r.floor===3?'foyer':'mallArt')
         const size=id==='race'?2.91:2.19
         for(const z of (d>10?[-2.28,-d*.61]:[-d*.44])){
           if(id==='race'&&z< -5)continue
           g.box(s*(span/2-.167),2.143,z,.128,size+.21,size+.206,c)
-          w.layer('mallArt').plane(s*(span/2-.239),2.143,z,size,size,0xffffff,yaw,0,artUV(art))
+          posters.plane(s*(span/2-.239),2.143,z,size,size,0xffffff,yaw,0,art)
         }
-        if(span>9&&id!=='arcade'&&id!=='cinema'){
+        if(span>9&&id!=='arcade'){
           const u=s*(span/2-1.663),h=id==='race'?2.91:1.89
           g.box(u,2.914,-d+.166,h+.16,h+.16,.12,c)
-          w.layer('mallArt').plane(u,2.914,-d+.237,h,h,0xffffff,0,0,artUV(art))
+          posters.plane(u,2.914,-d+.237,h,h,0xffffff,0,0,art)
         }
         g.box(s*(span/2-.19),3.326,-d*.55,.27,.362,d*.8,c)
         glow.box(s*(span/2-.37),3.166,-d*.55,.19,.069,d*.8,cream)
@@ -227,7 +235,8 @@ function counter(w:TownBuilder,r:Shop,f:Fixture){
     for(let j=0;j<4;j++){
       const x=(j-1.5)*(f.w-.57)/4,print=j===0?'tea':j===3?'fruit':promotion(r.id)
       b.box(x,2.523,-.33,(f.w-.59)/4,1.117,.178,ink)
-      w.layer('mallArt').plane(x,2.521,-.223,(f.w-.775)/4,1.014,cream,0,0,artUV(print))
+      const fourth=r.floor===3
+      w.layer(fourth?'foyer':'mallArt').plane(x,2.521,-.223,(f.w-.775)/4,1.014,cream,0,0,fourth?menuUV(r.id,j):artUV(print))
     }
     for(let k=0;k<6;k++){
       const x=f.w*(k-3)/9
@@ -274,11 +283,19 @@ function furniture(w:TownBuilder,r:Shop,f:Fixture,i:number){
         d.box(x,.592,-.29,.112,1.043,.121,cream)
       }
       break
-    case 'screen':cinema(w);break
+    case 'screen':boxOffice(w);break
+    case 'kiosk':yellowKiosk(w);break
+    case 'lounge':lounge(w);break
+    case 'bench':waitingBench(w);break
+    case 'tickets':entry(w);break
+    case 'curved':curvedBar(w,f,r.id==='buffet');break
     case 'bank':arcade(w);break
     case 'bar':dining(w,r.id==='grill');break
     case 'sport':case 'fashion':fashion(w,f.kind==='sport');break
-    case 'table':table(w,finish(r));break
+    case 'table':
+      if(r.floor===3)booth(w,r,f,finish(r))
+      else table(w,finish(r))
+      break
     case 'counter':counter(w,r,f);break
     case 'play':
       g.box(0,.261,0,4.12,.417,2.96,0x46bfc4)
@@ -306,6 +323,8 @@ export function buildStock(world:World){
       const w=new TownBuilder(world)
       w.local(wanda.x,0,wanda.z,wanda.a,()=>{
         for(const r of shops)if(r.floor===floor)inShop(w,r,()=>{
+          if(r.id==='cinema')foyer(w)
+          else if(floor===3)restaurant(w,r)
           for(const [i,f] of fixtures(r).entries())w.local(f.u,0,-f.t,0,()=>furniture(w,r,f,i))
         })
       })

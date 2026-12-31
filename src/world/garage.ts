@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { baySide, bypass, bypassZ, chargers, crossings, garageDepth, garageWidth, parkingRows, perimeterWalls, pillars, rampWalls, zoneAt } from '../game/garage.ts'
+import { baySide, bypass, bypassZ, chargers, crossings, garageDepth, garageWidth, parkingRows, perimeterWalls, pillars, rampWalls, zoneAt, zones } from '../game/garage.ts'
 import { basementBank, deck, entryLane, exitLane, heightOf, nearMall, rampLength, ramps, rampWidth, rect, stairHole } from '../game/mallLevels.ts'
 import { type Point, randomGenerator } from '../game/math.ts'
 import { garage, mallPoint, wanda } from '../game/wanda.ts'
@@ -131,7 +131,7 @@ function deckShell(w:TownBuilder,floor:number){
       }
     }
   }
-  for(const x of (upper?[92,72,54,-15,-49,-90]:[6,-29,-69,-98])){
+  for(const x of (upper?[92,72,54,-15,-49,-90]:[6,-29,-49,-69,-98])){
     const next=upper?x<50?'b1':'second':'b2'
     overhead(w,x,3.642,entryLane,next)
     overhead(w,x,3.642,exitLane,upper?(x===-15?'right':'out'):'first',-1)
@@ -185,7 +185,7 @@ function deckShell(w:TownBuilder,floor:number){
   b.plane(0,.024,6.282,235,2.72,color,0,-Math.PI/2)
   for(const s of [-1,1])b.plane(0,.029,6.282+s*1.296,235,.077,white,0,-Math.PI/2)
 }
-const sector=(zone:string)=>[0xbf6047,0xa27731,0x32838d,0x7376ad,0x128775,0x515dac,0x2d83a9,0x724988,0x975170,0x327884]['ABCDEFGHIJ'.indexOf(zone)]
+const sector=(zone:string)=>[0xbf6047,0xa27731,0x32838d,0x7376ad,0x128775,0x515dac,0x2d83a9,0x724988,0x975170,0x327884,0xc07235][zones.indexOf(zone)]
 function stripeStalls(w:TownBuilder,slots:typeof parkingRows[number]['slots']){
   const b=w.layer('concrete')
   for(const {x,z,charge,parked,code,access,zone} of slots){

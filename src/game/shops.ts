@@ -31,12 +31,12 @@ export function shopOutline(path:Point[]){
 export const tenants={
   gold:'永信珠宝',cosmetics:'花间美妆',fashion:'南方服饰',sport:'时光运动',shoes:'轻步',
   cafe:'小城茶饮',bakery:'面包烘焙',baby:'童装童鞋',book:'花城书局',toys:'宝贝王',
-  arcade:'1 号机长',race:'卡丁车',cinema:'万达影城',meal:'广府点心',grill:'炭炉烤肉',
+  arcade:'1 号机长',race:'卡丁车',cinema:'万达影城',meal:'广府点心',grill:'东和烤肉',
   noodles:'化州牛腩粉',gifts:'创意生活',digital:'数码体验',denim:'牛仔工坊',tea:'喜茶',
   fish:'探鱼',jersey:'运动装备',kids:'童趣乐园',dessert:'化州糖水',pizza:'手作披萨',
   jewelry:'金饰工坊',skincare:'香氛护理',outdoor:'户外旅行',snacks:'零食铺',coffee:'咖啡工坊',
-  bags:'箱包皮具',home:'家居生活',hotpot:'鲜牛肉火锅',dim:'粤式茶点',soup:'老火靓汤',
-  sushi:'回转寿司',steak:'铁板烧',ice:'冰淇淋',rice:'煲仔饭',art:'文具美术',bistro:'西餐厅',
+  bags:'箱包皮具',home:'家居生活',hotpot:'湛龙牛庄',dim:'粤式茶点',banquet:'海龙阁酒家',
+  cuifish:'萃渔',steak:'铁板烧',ice:'冰淇淋',rice:'大鼓米线',art:'文具美术',buffet:'嗨吃围炉',
 } as const
 export type Tenant=keyof typeof tenants
 
@@ -49,20 +49,21 @@ const mix:Tenant[][][]=[
     ['sport','digital'],['ice'],['book','gifts'],['cosmetics','tea'],['jewelry'],['art'],['coffee'],['gold']],
   [['arcade','kids'],['toys','baby','art'],['gifts'],['home'],
     ['race'],['ice'],['book','fashion'],['bakery','cafe'],['shoes'],['snacks'],['dessert'],['sport']],
-  [['cinema','bistro'],['hotpot','sushi','fish'],['rice'],['pizza'],
-    ['grill','meal'],['ice'],['dim','steak'],['coffee','bakery'],['noodles'],['dessert'],['tea'],['soup']],
+  [['buffet','cinema'],['hotpot','cuifish','pizza'],['rice'],['fish'],
+    ['grill','meal'],['ice'],['dim','steak'],['coffee','bakery'],['noodles'],['dessert'],['tea'],['banquet']],
 ]
 
 export type Shop={id:Tenant,floor:number,x:number,z:number,w:number,d:number,side:number,door:number}
 export const shops:Shop[]=mix.flatMap((floorMix,floor)=>floorMix.flatMap((list,i)=>{
   const {left,right,z,depth}=bays[i]
-  const widths=list[0]==='cinema'?[29,19]:list[0]==='arcade'?[32,16]:list.map(()=>(right-left)/list.length)
+  const widths=list[0]==='buffet'?[19,29]:list[0]==='arcade'?[32,16]:list.map(()=>(right-left)/list.length)
   let u=left
   return list.map((id,j)=>{
     const w=widths[j],x=u+w/2
     u+=w
-    return {id,floor,x,z,w,d:id==='race'?depth:Math.min(depth,13),side:Math.sign(z),
-      door:id==='race'||id==='arcade'||id==='cinema'?w-1.5:Math.min(w-.94,Math.max(4.2,w*.57))}
+    const open=id==='race'||id==='arcade'||id==='cinema'||id==='buffet'||id==='cuifish'
+    const door=open?w-1.5:id==='fish'?5.54:id==='rice'?7.84:Math.min(w-.94,Math.max(4.2,w*.57))
+    return {id,floor,x,z,w,d:id==='race'?depth:Math.min(depth,13),side:Math.sign(z),door}
   })
 }))
 export const shopAt=(p:Point,floor:number)=>shops.find(r=>r.floor===floor&&Math.abs(p.x-r.x)<r.w/2&&
@@ -71,9 +72,9 @@ export const inRoom=(r:Shop,u:number,depth:number)=>({x:r.x-u*r.side,z:r.z+r.sid
 export const room=(id:Tenant,floor:number)=>shops.find(r=>r.id===id&&r.floor===floor)!
 export const kartClub=room('race',2),arcadeHall=room('arcade',2)
 
-export type FixtureKind='rail'|'shelf'|'showcase'|'table'|'counter'|'track'|'bleacher'|'machine'|'bank'|'screen'|'bar'|'fashion'|'sport'|'play'
+export type FixtureKind='rail'|'shelf'|'showcase'|'table'|'counter'|'track'|'bleacher'|'machine'|'bank'|'screen'|'bar'|'fashion'|'sport'|'play'|'lounge'|'kiosk'|'tickets'|'curved'|'bench'
 export type Fixture={kind:FixtureKind,u:number,t:number,w:number,d:number}
-export const eateries:Tenant[]=['meal','grill','noodles','fish','pizza','bistro','sushi','hotpot','rice','dim','dessert','steak','soup','tea','coffee','cafe','ice','bakery']
+export const eateries:Tenant[]=['meal','grill','noodles','fish','pizza','buffet','cuifish','hotpot','rice','dim','dessert','steak','banquet','tea','coffee','cafe','ice','bakery']
 export const apparel:Tenant[]=['sport','fashion','baby','jersey','denim','outdoor']
 export const cases:Tenant[]=['gold','jewelry','cosmetics','digital','skincare']
 export function fixtures({id,w,d,floor}:Shop){
@@ -91,14 +92,23 @@ export function fixtures({id,w,d,floor}:Shop){
       put('play',s*12.2,10.67,4.2,3.14)
     }
   }else if(id==='cinema'){
-    put('screen',0,d-2.29,19.4,4.51)
-    for(const s of [-1,1])put('counter',s*11.55,4,3.52,1.32)
+    put('screen',-2.02,d-2.29,19.4,4.51)
+    put('tickets',11.09,d-1.47,6.22,2.86)
+    put('kiosk',-9.18,4.16,4.1,2.06)
+    put('bench',3.92,3.51,3.88,2.24)
+    for(const t of [2.12,5.62])put('lounge',11.38,t,3.89,2.35)
+    put('lounge',-4.27,2.94,3.81,2.35)
   }else if(eateries.includes(id)){
     if(id==='grill'||id==='meal')put('bar',0,d-2.92,w-1.2,5.72)
     else put('counter',0,d-1.1,Math.min(w-.9,10.5),1.65)
-    if(w>=10&&d>=8)for(const s of [-1,1]){
-      put('table',s*(w/2-2.63),2.86,3.16,1.72)
-      if(d>9&&id!=='grill'&&id!=='meal')put('table',s*(w/2-2.63),d-4.61,3.16,1.72)
+    const curved=id==='buffet'||id==='cuifish'
+    for(const s of [-1,1]){
+      if(curved)put('curved',s*(w/4+.63),1.9,w/2-1.61,3.31)
+      if(w>=10){
+        const u=s*(w/2-2.63)
+        if(floor===3||d>=8)put('table',u,curved?5.62:d>=8?2.86:1.45,3.16,1.72)
+        if(d>9&&id!=='grill'&&id!=='meal')put('table',u,d-4.61,3.16,1.72)
+      }else if(floor===3)put('table',s*1.93,3.16,1.9,1.72)
     }
   }else{
     const rail=apparel.includes(id),casesOnly=cases.includes(id)

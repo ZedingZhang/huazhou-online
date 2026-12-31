@@ -4,7 +4,7 @@ import { streets, segments, local, extent } from '../geo/city.ts'
 import { cats, groundHeight, isClear, pavilion, places, type Place } from '../game/town.ts'
 import { byWater } from '../game/riverside.ts'
 import { profiles } from '../game/bridges.ts'
-import { shopStaff, visits } from '../game/shopLife.ts'
+import { foodCourt, shopStaff, visits } from '../game/shopLife.ts'
 import { floorIndex, groceryRoute, heightOf, shopperRoutes } from '../game/mallLevels.ts'
 import { walks as mallWalks } from '../game/wanda.ts'
 import { arenaPromenade, arenaWalks } from '../game/kangjing.ts'
@@ -353,8 +353,25 @@ export class Life {
       body.heading=a.root.rotation.y
       a.animate(t,dt,{speed:blocked?0:w.v,umbrella:true,plant:d<24&&!!flightAt(a.root.position)})
     }
-    for(const guest of this.guests){
+    // At this distance from the park reuse the party's actors for the
+    // stationary cinema and dining guests. All are inside solid fixtures.
+    const diners=floor===3?foodCourt(p):undefined
+    for(const [i,guest] of this.guests.entries()){
       const {person,body,home,bearing}=guest
+      if(changed)this.resetResident(guest)
+      const spot=diners?.[i]
+      if(spot){
+        person.root.visible=distance(spot,p)<(q===1?54:31)
+        if(!person.root.visible)continue
+        person.root.position.set(spot.x,heightOf(3),spot.z)
+        person.root.rotation.y=spot.a
+        person.setDetail(eye,q)
+        person.animate(t+i,dt,{speed:0})
+        if(spot.pose==='eating')person.dine(t+i,0,new T.Vector3(-.184,1.002,.409))
+        else if(spot.pose==='waiting')person.sitOnBench(.48*Math.sin(t*.719))
+        else person.poseCounter(t,.326)
+        continue
+      }
       person.root.visible=(view==='feast'||t<this.partyUntil||!!body.reaction)&&distance(p,pavilion)<35
       if(!person.root.visible){this.resetResident(guest);continue}
       if(this.recovering(person,body,t,dt,eye,q)||this.returnTo(person,body,home,t,dt,p))continue

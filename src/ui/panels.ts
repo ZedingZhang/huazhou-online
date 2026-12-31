@@ -3,6 +3,11 @@ import { linkedStop, mallStops, shopStops } from '../game/viewpoints.ts'
 import { tenants } from '../game/shops.ts'
 import { marketPage, receipt, shopPage } from './shopping.ts'
 import { retailSpot } from '../game/retail.ts'
+import { filmFor, finishFilm, recordFilm } from '../game/cinema.ts'
+import { Menu } from './menu.ts'
+import { Dining } from './dining.ts'
+import { BoxOffice } from './cinema.ts'
+import { Screening } from './screening.ts'
 import { Arcade } from './arcade.ts'
 import { departments, floorIndex, floorName, layers } from '../game/mallLevels.ts'
 import { vehicleNames, type VehicleKind } from '../game/driving.ts'
@@ -32,7 +37,10 @@ const mallTargets=[...mallStops.filter(v=>['万达抓娃娃','万达卡丁车','
 export class Panels {
   private section=0
   controls:Controls
-  arcade?:Arcade
+  game?:Arcade|Screening
+  private office=new BoxOffice()
+  private menu?:Menu
+  dining?:Dining
   private hud:Hud
   private s:Progress
   private player:Player
@@ -63,7 +71,7 @@ export class Panels {
       else if(this.mode==='aerial')p.aerial.zoom(delta)
       else if(!this.mode||this.mode==='photo')p.distanceChange(delta)
     }
-    c.onBlur=()=>{this.arcade?.pause();p.stop();if(this.started)save(s)}
+    c.onBlur=()=>{this.game?.pause();this.dining?.stop();p.stop();if(this.started)save(s)}
     p.onKnock=hit=>{
       this.stopping=undefined
       this.setSprint(false)
@@ -81,7 +89,7 @@ export class Panels {
   }
   get sceneMinutes(){return this.mode==='cruise'?cruiseMinutes:this.photo.minutes}
   get paused(){return !!this.mode}
-  get covered(){return this.paused&&!this.arcade&&!this.canLook&&this.mode!=='dialogue'&&this.mode!=='fish'}
+  get covered(){return this.paused&&!this.game&&!this.dining&&!this.canLook&&this.mode!=='dialogue'&&this.mode!=='fish'}
   get canLook(){return ['photo','tower','aerial','boat','cruise'].includes(this.mode)}
   key(key:string){
     if(key==='Escape') {
@@ -91,7 +99,8 @@ export class Panels {
       else this.action('menu')
       return
     }
-    if(this.arcade){this.arcade.key(key);return}
+    if(this.game){this.game.key(key);return}
+    if(this.dining){this.dining.key(key);return}
     if(this.mode==='boat'||this.mode==='cruise'){
       if(key==='KeyE'||key==='Enter')this.close()
       if(key==='KeyZ')this.action('helm')
@@ -118,8 +127,13 @@ export class Panels {
   }
   close(){
     const player=this.player
-    this.arcade?.dispose()
-    this.arcade=undefined
+    const ticket=this.s.outing.ticket
+    if(this.game instanceof Screening&&ticket&&ticket.elapsed>=filmFor(ticket.hall).length)finishFilm(this.s)
+    this.game?.dispose()
+    this.game=undefined
+    this.dining?.dispose()
+    this.dining=undefined
+    this.menu=undefined
     this.result=undefined
     this.hud.maps.release()
     player.fishing.hide()
@@ -155,7 +169,7 @@ export class Panels {
     el('hud').hidden=true
     this.wrap.hidden=false
     this.wrap.className=mode
-    this.wrap.innerHTML=(this.canLook||mode==='dialogue'||mode==='fish'||mode==='arcade')?content:`<section role="dialog" aria-label="${title}" aria-modal="true" class="panel">
+    this.wrap.innerHTML=(this.canLook||mode==='dialogue'||mode==='fish'||mode==='arcade'||mode==='screening'||mode==='seated')?content:`<section role="dialog" aria-label="${title}" aria-modal="true" class="panel">
       <header><h2>${title}</h2><button data-action="close" class="cross" aria-label="关闭">${icon('close',23)}</button></header>
       <div class="content">${content}</div>
     </section>`
@@ -234,10 +248,51 @@ export class Panels {
       wrap.scrollTop=top
     }else this.open('market','惠顺多超市 · B1',content)
   }
+  private cinema(key=''){
+    const s=this.s,spot=retailSpot(s.position)
+    if(spot?.kind!=='shop'||spot.shop.id!=='cinema')return
+    if(key==='snacks'){
+      this.open('shop','影城卖品部',shopPage(spot.shop,s))
+      return
+    }
+    const before=this.office.choosing
+    if(!key)this.office=new BoxOffice()
+    const action=this.office.action(s,key)
+    if(action==='admit'&&s.outing.ticket){
+      this.open('screening','放映厅','<section id="projection" aria-label="放映厅"></section>')
+      this.game=new Screening(s.outing.ticket,this.controls,this.sound,()=>{recordFilm(s);this.persist()})
+      return
+    }
+    if(action==='bought')this.sound.effect('pop')
+    if(action==='bought'||key==='release')this.persist()
+    const page=this.office.page(s),panel=this.wrap.querySelector('.content')
+    if(this.mode==='cinema'&&before&&this.office.choosing&&panel){
+      const top=panel.scrollTop
+      panel.innerHTML=page
+      panel.scrollTop=top
+    }else this.open('cinema',this.office.choosing?'万达影城 · 选厅选座':'万达影城 · 化州店',page)
+  }
+  private ordering(key=''){
+    const s=this.s,menu=this.menu
+    if(!menu)return
+    if(menu.action(s,key)==='sit'){
+      this.persist()
+      this.open('seated','用餐','<section id="dining" aria-label="用餐"></section>')
+      this.dining=new Dining(s,this.player,this.sound,()=>this.persist())
+      return
+    }
+    if(key==='clear-dish')this.persist()
+    const panel=this.wrap.querySelector('.content')
+    if(this.mode==='ordering'&&panel){
+      const top=panel.scrollTop
+      panel.innerHTML=menu.page(s)
+      panel.scrollTop=top
+    }else this.open('ordering',tenants[menu.shop.id]+' · 4F',menu.page(s))
+  }
   private directory(){
-    const sections=[2,-1,0,1,3].map(floor=>{
+    const sections=[3,2,-1,0,1].map(floor=>{
       const rows=mallTargets.map((spot,i)=>floorIndex(spot.point)===floor?
-        '<button class="'+(i<4?'featured':'')+'" data-action="visit-'+i+'">'+spot.name.split(' · ').pop()+'</button>':'')
+        '<button class="'+(i<4||spot.name.endsWith('万达影城')||spot.name.endsWith('嗨吃围炉')?'featured':'')+'" data-action="visit-'+i+'">'+spot.name.split(' · ').pop()+'</button>':'')
       return '<h4>'+floorName(floor)+' · '+departments[floor+2]+'</h4><div class="store-grid">'+rows.join('')+'</div>'
     })
     this.open('directory','商场导览','<p class="notes">选择店铺，自动步行到店。跨层时会搭乘直梯。</p>'+sections.join(''))
@@ -256,7 +311,7 @@ export class Panels {
     const store=p.mounted?undefined:retailSpot(s.position)
     if(store?.kind==='kart'||store?.kind==='claw'){
       this.open('arcade',store.title,'<section id="cabinet" aria-label="'+store.title+'"></section>')
-      this.arcade=new Arcade(store.kind,s,this.controls,this.sound,()=>this.persist())
+      this.game=new Arcade(store.kind,s,this.controls,this.sound,()=>this.persist())
       return
     }
     if(store?.kind==='market'){
@@ -265,6 +320,8 @@ export class Panels {
       return
     }
     if(store?.kind==='shop'){
+      if(store.shop.id==='cinema'){this.cinema();return}
+      if(store.shop.floor===3){this.menu=new Menu(store.shop);this.ordering();return}
       this.open('shop',tenants[store.shop.id],shopPage(store.shop,s))
       return
     }
@@ -392,6 +449,17 @@ export class Panels {
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
     if(key==='mall-directory'){this.directory();return}
+    if(key==='to-order'||key==='to-movie'){
+      const id=key==='to-movie'?'cinema':s.outing.order?.place
+      const target=id&&shopStops.find(v=>v.name==='万达 4F · '+tenants[id])
+      const inside=retailSpot(s.position)
+      if(target&&inside?.kind==='shop'&&inside.shop.floor===3&&inside.shop.id===id){
+        this.close();this.interact()
+      }else if(target){s.pin=null;s.waypoint=target.point;this.close();this.guide(target.point)}
+      return
+    }
+    if(this.mode==='ordering'&&key!=='photo'&&key!=='close'){this.ordering(key);return}
+    if(this.mode==='cinema'&&key!=='photo'&&key!=='close'){this.cinema(key);return}
     if((this.mode==='directory'&&key.startsWith('visit-'))||(this.mode==='market'&&key==='to-register')){
       const target=key==='to-register'?mallTargets.find(v=>v.name==='万达超市收银台'):mallTargets[Number(key.slice(6))]
       if(target){

@@ -3,6 +3,8 @@ import { readDents, type Dents } from './damage.ts'
 import { validRest, type RestingSide } from './rollover.ts'
 import { vehicleBody, type Transport, type VehicleBody } from './driving.ts'
 import { mallSave, type MallSave } from './shopping.ts'
+import { movies, readTicket, type Ticket } from './cinema.ts'
+import { readOrder, type Order } from './dining.ts'
 import { inBasement } from './mallLevels.ts'
 import { currentShop } from './interiors.ts'
 import { apart, clamp, distance, type Point } from './math.ts'
@@ -33,6 +35,7 @@ export type Photo={place:string,day:number,time:string,data:string}
 export type Progress = {
   day:number
   mall:MallSave
+  outing:{ticket?:Ticket,order?:Order,seen:number[],meals:number}
   minutes:number
   coins:number
   energy:number
@@ -67,7 +70,7 @@ export type Progress = {
 }
 export function fresh():Progress{
   return {
-    day:1,minutes:510,mall:mallSave(),coins:26,energy:100,boost:0,fruit:0,caught:[0,0,0,0,0],
+    day:1,minutes:510,mall:mallSave(),outing:{seen:[],meals:0},coins:26,energy:100,boost:0,fruit:0,caught:[0,0,0,0,0],
     visited:[],cats:[],picked:[],stage:0,orders:0,recipe:0,delivery:null,owned:[0],outfit:0,pin:null,waypoint:null,
     position:{...home},transport:'foot',heading:Math.PI+.303,yaw:-.303,music:true,sound:true,weather:'auto',quality:'auto',photos:[],totalMeters:0,bonus:false,
   }
@@ -86,6 +89,11 @@ function decodeState(raw:string|null,partial=false){
     if(partial&&(!game.position||game.day===undefined||game.minutes===undefined||game.stage===undefined))return undefined
     const s:Progress={...fresh(),...game}
     s.mall=mallSave(game.mall)
+    const {ticket,order,meals,seen}=game.outing??{}
+    s.outing={seen:indices(seen,movies.length),meals:Number.isSafeInteger(meals)&&meals>=0&&meals<=999999?meals:0}
+    const booking=readTicket(ticket),dinner=readOrder(order)
+    if(booking)s.outing.ticket=booking
+    if(dinner)s.outing.order=dinner
     const ints=[s.day,s.stage,s.orders,s.outfit,s.fruit,s.coins,s.recipe]
     if(!ints.every(n=>Number.isSafeInteger(n)&&n>=0)||s.stage>story.length||s.day<1||s.recipe>=menu.length)return undefined
     const numbers=[s.minutes,s.heading,s.yaw,s.energy,s.boost,s.position.x,s.position.z,s.totalMeters]

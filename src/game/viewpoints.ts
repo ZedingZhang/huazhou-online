@@ -28,6 +28,12 @@ const aliases=new Map([
   ['万达二楼 · 服饰',['万达2F','万达2楼','万达二层','万达运动']],
   ['万达三楼 · 游乐',['万达3F','万达3楼','万达三层','万达游戏厅','万达亲子']],
   ['万达四楼 · 影城',['万达4F','万达4楼','万达四层','万达影城','万达电影院','万达美食']],
+  ['万达 4F · 万达影城',['看电影','电影院','万达影院','买票选座','四楼影城','绿景万达影城','观影']],
+  ['万达 4F · 嗨吃围炉',['万达美食','餐厅','四楼餐饮区','万达点餐','海鲜烤肉自助','吃饭','自助餐']],
+  ['万达 4F · 海龙阁酒家',['白切鸡','山姜头乳鸽','柠檬猪手','化州粤菜','四楼海龙阁']],
+  ['万达 4F · 东和烤肉',['炭炉烤肉']],
+  ['万达 4F · 湛龙牛庄',['牛肉火锅','潮汕火锅']],
+  ['万达 B2 · 3 号梯',['K区','B2K区','万达3号电梯','3号直梯','影城直梯']],
   ['万达车库入口',['绿景万达停车场入口','万达停车场','万达西北门','万达地下车库入口']],
   ['万达地下停车场 B1',['万达B1','万达负一楼','万达负一层','万达地下车库','万达充电站']],
   ['万达地下停车场 B2',['万达B2','万达负二楼','万达负二层','万达地下二层']],
@@ -60,7 +66,9 @@ export const mallStops:Viewpoint[]=[
   {name:'万达三楼 · 游乐',point:mallPosition(-33,1,2),yaw:mallYaw(-2.23),pitch:.025,
     desc:'进游乐厅抓娃娃，穿过中庭去黄黑格旗的卡丁车馆。地图可分别搜索。'},
   {name:'万达四楼 · 影城',point:mallPosition(-29,1,3),yaw:mallYaw(-2.13),pitch:.015,
-    desc:'万达影城大堂、卖品柜台和餐饮街。沿玻璃栏杆俯瞰中庭。'},
+    desc:'沿回廊走进金色招牌的万达影城买票、选座看电影。旁边的嗨吃围炉可以点餐入座。'},
+  {name:'万达 B2 · 3 号梯',point:liftDoor(-49,-2),yaw:mallYaw(0),pitch:-.15,
+    desc:'K 区的 3 号梯可直达 4F，出电梯对面是万达影城和自助餐厅。'},
   {name:'万达地下扶梯',point:landing(basementBank,-1,0),yaw:mallYaw(-Math.PI/2),pitch:.31,
     desc:'1 号门一侧的地下扶梯可下到 B1、B2。反方向的扶梯可回商场。'},
   {name:'万达车库入口',point:carEntrance,yaw:mallYaw(-Math.PI/2),pitch:.1,
@@ -82,18 +90,23 @@ export const mallStops:Viewpoint[]=[
 // Share map selections without moving the player or changing a parked car.
 // Only known destinations can come from the URL.
 const wandaLinks=new Map([
+  ['cinema','万达 4F · 万达影城'],['dining','万达 4F · 嗨吃围炉'],['banquet','万达 4F · 海龙阁酒家'],['lift3','万达 B2 · 3 号梯'],
   ['kart','万达卡丁车'],['claw','万达抓娃娃'],['market','万达超市'],['parking','万达车库入口'],
 ])
 export function linkedStop(id:string|null){
   if(!id)return
-  return mallStops.find(v=>v.name===wandaLinks.get(id))
+  const target=wandaLinks.get(id)
+  return mallStops.find(v=>v.name===target)??shopStops.find(v=>v.name===target)
 }
 
 // Search individual shop names without covering the city map in pins.
 export const shopStops:Viewpoint[]=shops.filter(r=>r.id!=='race'&&r.id!=='arcade').map(r=>{
   const at=inRoom(r,0,Math.min(r.d*.36,3.21))
   return {name:'万达 '+floorName(r.floor)+' · '+tenants[r.id],point:mallPosition(at.x,at.z,r.floor),
-    yaw:mallYaw(r.side>0?0:Math.PI),pitch:.062,desc:floorName(r.floor)+' 店内。沿柜台参观，按 E 或点屏幕提示互动。'}
+    yaw:mallYaw(r.side>0?0:Math.PI),pitch:r.id==='cinema'?-.027:.062,
+    desc:r.id==='cinema'?'4F 万达影城。按 E 或点提示，选原创短片、挑座位，再用游戏金币购票入场。':
+      r.floor===3?'4F 餐饮区。按 E 或点提示选菜、选桌，用游戏金币点餐，坐下来品尝。':
+        floorName(r.floor)+' 店内。沿柜台参观，按 E 或点屏幕提示互动。'}
 })
 
 function entrance(i:number){

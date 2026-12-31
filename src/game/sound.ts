@@ -8,6 +8,7 @@ import type { Weather } from './weather.ts'
 import { clamp, damp } from './math.ts'
 import ambience from '../assets/river.mp3'
 import theme from '../assets/theme.mp3'
+import { projectionEffects } from './foley.ts'
 import type { Progress } from './progress.ts'
 
 // Browser audio needs a user gesture. Leave the street, river, rail and
@@ -30,6 +31,7 @@ export class Soundscape {
   private active=false
   private layers?:ReturnType<typeof streetSounds>
   private lastAudio=-1
+  private inCinema=false
   private underCover=false
   private wet=0
   constructor(s:Progress){
@@ -44,7 +46,7 @@ export class Soundscape {
   private bank=0
   private streetVolume=0
   update(t:number,dt:number,night:number,train:number,weather:Weather,speed:number,braking:boolean,boat?:Pick<Launch,'position'|'speed'>,scrape=0){
-    if(!this.state.sound||!this.active)return
+    if(!this.state.sound||!this.active||this.inCinema)return
     if(t>=this.mixAt){
       this.mixAt=t+.311
       const p=boat?.position??this.state.position
@@ -82,12 +84,22 @@ export class Soundscape {
     }
     if(this.context?.state==='suspended')void this.context.resume().catch(()=>{})
   }
+  get effectsEnabled(){return this.state.sound}
+  projection(id:number){
+    this.inCinema=true
+    this.sync()
+    const effects=this.context&&this.state.sound?projectionEffects(this.context,id):undefined
+    return {
+      update:(time:number,play:boolean,remaining:number)=>effects?.update(time,play&&this.state.sound&&!document.hidden,remaining),
+      dispose:()=>{effects?.dispose();this.inCinema=false;this.sync()},
+    }
+  }
   sync(){
     const toggle=(sound:HTMLAudioElement,enabled:boolean)=>{
-      if(this.active&&enabled&&!document.hidden)void sound.play().catch(()=>{})
+      if(this.active&&enabled&&!document.hidden&&!this.inCinema)void sound.play().catch(()=>{})
       else sound.pause()
     }
-    this.layers?.enable(this.active&&this.state.sound&&!document.hidden)
+    this.layers?.enable(this.active&&this.state.sound&&!document.hidden&&!this.inCinema)
     toggle(this.ambience,this.state.sound)
     toggle(this.rail,this.state.sound&&this.rail.volume>.002)
     toggle(this.street,this.state.sound)

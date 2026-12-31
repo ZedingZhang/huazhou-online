@@ -1,11 +1,11 @@
 import { heightOf, liftBanks } from '../game/mallLevels.ts'
 import type { TownBuilder } from './builder.ts'
 import { boardUV, floorUV, type Board } from './mallSigns.ts'
-import { artUV } from './mallArt.ts'
+import { menuUV } from './menuPrint.ts'
 import { printUV } from './wandaSigns.ts'
 import { ink, silver, steel } from './wandaShapes.ts'
 
-const gold=0xcba36c,cream=0xffefd5,red=0x8c1933,black=0x1d1d25
+const gold=0xcba36c,cream=0xffefd5,black=0x1d1d25
 function sign(w:TownBuilder,name:Board,x:number,y:number,z:number,width:number,h:number,a=0){
   w.layer('mallSigns').plane(x,y,z,width,h,0xffffff,a,0,boardUV(name))
 }
@@ -29,7 +29,7 @@ export function lifts(w:TownBuilder,floor:number){
     }
     g.box(0,1.29,.079,.276,.723,.141,0x827668)
     for(const a of [-1,1])w.layer('mallGlow').cyl(0,1.29+.158*a,.17,.071,.053,0x6df2ef,10,1,Math.PI/2)
-    sign(w,'lift',0,4.112,.101,4.37,.911)
+    sign(w,x===-49?'lift3':'lift',0,4.112,.101,4.37,.911)
     w.layer('mallGlow').box(0,4.672,.095,5.88,.084,.16,cream)
     w.lamp(0,3.71,1.34,6,.44,.11)
   })
@@ -140,44 +140,6 @@ export function arcade(w:TownBuilder){
   })
 }
 
-export function cinema(w:TownBuilder){
-  const g=w.layer('gallery'),b=w.base,d=w.detail
-  b.box(0,2.54,-2.047,19.31,5.068,.413,0x4e2025)
-  b.box(0,4.515,-.13,19.3,1.163,4.478,red)
-  sign(w,'cinema',0,4.523,2.128,8.96,1.124)
-  for(const y of [3.937,5.123])w.layer('mallGlow').box(0,y,2.122,19.28,.047,.086,0xffdf9d)
-  for(const s of [-1,1]){
-    b.box(7.087*s,2.069,-.108,4.918,4.149,4.012,red)
-    for(const j of [1,2,3,4,5])w.layer('mallGlow').box(8.92*s,.485+j*.59,1.924,1.426,.049,.12,gold)
-    g.box(7*s,2.2,1.944,2.28,3.106,.125,gold)
-    w.layer('mallArt').plane(7*s,2.2,2.013,2.185,3,0xffffff,0,0,artUV('movie'))
-    for(let i=0;i<5;i++)w.layer('mallGlow').box(s*(4.906+i*.298),2.043,1.959,.033,3.83,.091,0xe0ae6c)
-  }
-  for(let i=-2;i<=2;i++){
-    const u=i*1.744
-    b.box(u,3.097,-1.528,1.746,1.282,.423,black)
-    w.layer('plazaSigns').plane(u,3.111,-1.31,1.68,.878,0xffffff,0,0,printUV(i%2?'screen':'treat'))
-    sign(w,'cinemaMenu',u,2.488,-1.279,1.678,.312)
-    g.box(u,1.178,-1.147,1.573,2.246,.86,0x34282b)
-    for(let j=0;j<4;j++)g.cyl(u+(j-1.5)*.318,1.532,-.597,.135,.499,j%2?0xf2ca70:0xdd3845,7)
-    b.box(u,1.427,1.542,.471,.312,.164,ink)
-    d.box(u,1.212,1.542,.09,.289,.076,steel)
-    g.box(u,1.431,1.632,.416,.268,.017,0x7f97ac)
-  }
-  g.box(0,.536,1.54,9.72,1.033,1.299,red)
-  g.box(0,1.086,1.549,9.786,.123,1.397,cream)
-  sign(w,'concessions',0,.662,2.203,3.674,.642)
-  sign(w,'screen',-6.971,3.823,2.194,4.337,.568)
-  for(let i=0;i<9;i++)w.layer('mallGlow').cyl((i-4)*1.015,3.916,1.072,.127,.063,cream,8)
-  for(const s of [-1,1]){
-    b.box(s*3.312,1.636,1.512,1.091,1.019,.778,0x5b2837)
-    g.box(s*3.312,1.604,1.905,.999,.835,.031,0xe99b3b)
-    for(let i=0;i<35;i++)d.rock(s*3.312+.85*Math.sin(i*12.104)*.48,1.267+.086*(i%6),1.985,.092,.079,.084,i%2?0xffda7f:cream,i,true)
-    w.layer('glass').box(s*3.312,1.74,1.966,1,1.056,.204,0xdac5a3)
-  }
-}
-
-
 export function dining(w:TownBuilder,grill:boolean){
   const g=w.layer('gallery'),b=w.base,d=w.detail
   const labels=grill?['grill','pickup'] as const:['order','meal'] as const
@@ -189,8 +151,7 @@ export function dining(w:TownBuilder,grill:boolean){
     for(let j=-2;j<=2;j++){
       const u=j*1.302
       b.box(u,3.23,.534,1.289,1.022,.26,black)
-      const menus=grill?(['grill','fish','grill','soup','tea'] as const):(['meal','tea','meal','soup','fruit'] as const)
-      w.layer('mallArt').plane(u,3.238,.679,1.19,.896,0xffffff,0,0,artUV(menus[j+2]))
+      w.layer('foyer').plane(u,3.238,.679,1.19,.6,0xffffff,0,0,menuUV(grill?'grill':'meal',(j+2+i)%4))
       g.box(u,1.074,-1.19,1.28,1.72,.88,0x927152)
       d.cyl(u,2.031,-1.117,.38,.222,steel,11)
       w.layer('mallGlow').cyl(u,3.819,1.87,.092,.051,cream,7)

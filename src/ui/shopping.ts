@@ -1,3 +1,5 @@
+import { duration, filmFor, hallName, movies, seatName } from '../game/cinema.ts'
+import { bites, courses } from '../game/dining.ts'
 import { floorName } from '../game/mallLevels.ts'
 import { timeText } from '../game/kart.ts'
 import type { Progress } from '../game/progress.ts'
@@ -63,7 +65,15 @@ export function receipt({items,total,balance}:{items:number[],total:number,balan
 }
 export function shoppingBag(s:Progress){
   const {bag,plush,races,best}=s.mall
-  return `<div class="line spread"><h4>超市购物</h4><small>${pieces(bag)} 件 · 畅跑剩余 ${Math.ceil(s.boost)} 秒</small></div>
+  const {order,ticket,seen,meals}=s.outing
+  const movie=ticket&&filmFor(ticket.hall)
+  const plans=ticket||order||seen.length||meals?`<div class="outing-record"><div class="line spread"><h4>万达四楼</h4><small>看过 ${seen.length} / ${movies.length} 部 · 用餐 ${meals} 次</small></div>
+    ${movie&&ticket?`<button class="sub" data-action="to-movie">${icon('play',16)}
+      <span>电影票 · ${movie.title}<small>${hallName(ticket.hall)}　${seatName(ticket)}　${ticket.started?'已看 '+duration(ticket.elapsed):'待检票'}</small></span>前往</button>`:''}
+    ${order?`<button class="sub" data-action="to-order">${icon('bowl',18)}
+      <span>餐单 · ${courses(order.place)[order.main].name}<small>${tenants[order.place]}　${order.table+1} 号桌　已吃 ${order.eaten} / ${bites}</small></span>前往</button>`:''}
+    ${seen.length?'<small>已看完　'+seen.map(i=>movies[i].title).join(' · ')+'</small>':''}</div>`:''
+  return `${plans}<div class="line spread"><h4>超市购物</h4><small>${pieces(bag)} 件 · 畅跑剩余 ${Math.ceil(s.boost)} 秒</small></div>
     <div class="goods-list">${bag.map((q,i)=>q?line(s,i,true):'').join('')||'<small>在地图搜索「万达超市」选购商品。</small>'}</div>
     <div class="line spread"><h4>玩偶收藏</h4><small>${plush.filter(Boolean).length} / ${prizes.length}</small></div>
     <div class="prize-list">${prizes.map((name,i)=>`<div class="${plush[i]?'won':''}"><i style="--fur:${['#ffa12b','#f9e2db','#dc956c','#68b1ff','#f796af','#80c465'][i]}"></i><span>${name}</span><b>${plush[i]?'× '+plush[i]:'未获得'}</b></div>`).join('')}</div>

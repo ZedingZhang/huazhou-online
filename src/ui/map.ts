@@ -8,7 +8,7 @@ import { bayAt, parkingStops } from '../game/garage.ts'
 import { mallMap } from './mallMap.ts'
 import { doorSpace } from '../game/driving.ts'
 import { floorIndex, floorName, inBasement, inGallery, rampAt } from '../game/mallLevels.ts'
-import { mallStops, placeMatch, shopStops, viewpoints } from '../game/viewpoints.ts'
+import { linkedStop, mallStops, placeMatch, shopStops, viewpoints } from '../game/viewpoints.ts'
 import { streetTargets } from '../game/roadside.ts'
 import { coords, readLocation } from '../geo/city.ts'
 import { landing, inspectPoint, withinMap } from '../game/mapPoint.ts'
@@ -31,7 +31,9 @@ const firstView=dictionary.length
 for(const view of viewpoints)dictionary.push({key:null,...view})
 const listed=dictionary.length
 for(const view of mallStops)dictionary.push({key:null,...view})
-for(const view of shopStops)dictionary.push({key:null,...view})
+const featured=[linkedStop('cinema')!,linkedStop('dining')!]
+for(const view of featured)dictionary.push({key:null,...view})
+for(const view of shopStops)if(!featured.includes(view))dictionary.push({key:null,...view})
 for(const {point,yaw,pitch,code,floor,charge,parked} of parkingStops){
   const desc=charge?'西北门坡道旁的充电专区。':parked?'此车位已有车辆停放。':'此处可停车。'
   dictionary.push({key:null,point,yaw,pitch,name:code+' · '+floorName(floor)+' 车位',
@@ -164,7 +166,7 @@ export class Maps{
     const suggestions=()=>{
       const value=search.value.trim()
       const items=value?dictionary.filter(t=>placeMatch(t.name,value))
-        .sort((a,b)=>placeMatch(b.name,value)-placeMatch(a.name,value)).slice(0,38):dictionary.slice(0,listed+mallStops.length)
+        .sort((a,b)=>placeMatch(b.name,value)-placeMatch(a.name,value)).slice(0,38):dictionary.slice(0,listed+mallStops.length+featured.length)
       const input=readLocation(value)
       coordinate=input?{...custom(input,'坐标选点'),focus:input}:undefined
       if(parking&&(!value||parking.name.includes(value)))items.unshift(parking)

@@ -1,5 +1,5 @@
 import { bypass, bypassZ, chargers, crossings, market, parkingRows, shelves, tills, zoneAt } from '../game/garage.ts'
-import { displays, shops } from '../game/shops.ts'
+import { displays, shops, tenants } from '../game/shops.ts'
 import { balconies, banks, floorIndex, floorName, liftBanks, rampLength, ramps, rampWidth, rect, stairHole } from '../game/mallLevels.ts'
 import { aisle, garage, kiosks, mallPoint, plazaPoint, wanda } from '../game/wanda.ts'
 import { type Point } from '../game/math.ts'
@@ -78,7 +78,7 @@ export function mallMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number
   }
   if(underground){
     tag(floor===-1?94:10,-13,'出口','#19553f')
-    for(const x of [-98,-45,0,35,83])tag(x,-29,zoneAt(x,floor)+' 区','#33406a')
+    for(const x of (floor===-2?[-94,-51,-32,0,35,83]:[-98,-45,0,35,83]))tag(x,-29,zoneAt(x,floor)+' 区','#33406a')
     if(floor===-1){
       tag(72,1,'充电','#804121')
       tag(-72,24,'超市','#205841')
@@ -89,7 +89,9 @@ export function mallMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number
     tag(-57,-12,'抓娃娃','#914073')
     tag(43,18,'卡丁车','#713c15')
   }
-  for(const x of liftBanks)tag(x,9,'直梯','#23456b')
+  if(floor===3)for(const r of shops)if(r.floor===floor&&['cinema','buffet','fish','rice','grill','hotpot','banquet','cuifish'].includes(r.id))
+    tag(r.x,r.z+r.side*6,tenants[r.id],r.id==='cinema'?'#35293c':'#813929')
+  for(const x of liftBanks)tag(x,9,x===-49?'3 号梯':'直梯','#23456b')
   for(const bank of banks)if(bank.from<=floor&&bank.to>=floor)tag(bank.x,bank.z,'扶梯','#16574c')
   const text=floorName(floor)
   c.fillStyle='#d4eae3';c.font='bold 12px system-ui';c.fillText(text,w-15,13)

@@ -115,7 +115,7 @@ async function start(){
     last=0
     if(document.hidden){
       refineTextures(false)
-      controls.reset();player.stop();panels.arcade?.pause()
+      controls.reset();player.stop();panels.game?.pause();panels.dining?.stop()
       if(panels.started)save(s)
     }
   })
@@ -129,12 +129,12 @@ async function start(){
     const elapsed=now-last
     if(panels.covered&&!first&&elapsed<125)return
     const dt=last?Math.min(.085,Math.max(.001,elapsed*.001)):1/60
-    if(panels.arcade){
+    if(panels.game){
       last=now
       renderer.info.reset()
-      panels.arcade.frame(renderer,dt)
+      panels.game.frame(renderer,dt)
       t+=dt
-      sound.update(t,dt,sky.night,0,weather,panels.arcade.speed,controls.brake)
+      sound.update(t,dt,sky.night,0,weather,panels.game.speed,controls.brake)
       return
     }
     const jump=Math.hypot(s.position.x-focus.x,s.position.z-focus.z)>41
@@ -195,6 +195,7 @@ async function start(){
     player.updateBody(t,dt)
     player.rearView=!panels.paused&&player.mounted&&controls.rearView
     player.updateCamera(dt)
+    panels.dining?.frame(player,dt)
     rain.update(camera,quality,airborne)
     life.traffic.playerBody=player.body
     life.traffic.exposed=panels.paused?undefined:player.exposed

@@ -1,0 +1,130 @@
+/* Warm box-office lights against the charcoal and walnut of the foyer. */
+#overlay.cinema{--line:#ffffff21;--faint:#c4b9af;background:#0d0c11a6}
+.cinema .panel{width:min(94vw,608px);background:linear-gradient(144deg,#33302d,#23222a 54%,#1c1c23);color:#fff6e4;border:1px solid var(--line)}
+.cinema .panel header{padding-block:11px}
+.cinema .panel h2{font-size:17px;color:#ffdd97}
+.cinema .panel p{font-size:14px;color:#cec5bc;line-height:1.5}
+.cinema .panel .content{padding-top:14px}
+.cinema-bar,.cinema-choice,.film-ticket footer,.movies b{display:flex;justify-content:space-between;align-items:center}
+.cinema-bar{font-size:16px;font-weight:600;margin-bottom:8px}
+.cinema-bar b,.cinema-choice span,.movies em,.movies svg{color:#f5cc8b;font-size:14px;font-style:normal}
+.cinema .controls-row{margin-top:11px}
+.cinema .primary,.movies strong,#projection .cinema-transport button:first-child,.room-tour div+div button,.roll-end button:last-child{background:#f8cd88;color:#322719;font-weight:700;border:0}
+.cinema .sub{background:transparent;color:#f2dfc4;border:1px solid #f6ddbe38}
+.cinema .sub:hover,.showtimes button:hover{background:#ffffff10}
+.cinema .controls-row .primary{flex:1.7}
+.cinema .primary:disabled{opacity:.55}
+.cinema-tools{display:flex;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.cinema-tools button{padding:4px;min-height:36px;flex:1;font-size:14px;font-weight:500}
+.movies{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:13px 0 18px}
+.movies button{text-align:left;display:flex;flex-direction:column}
+.movies img{width:100%;height:auto;border:1px solid #ffffff27;aspect-ratio:3/4;border-radius:5px}
+.movies span{font-size:13px;margin:10px 0 5px;color:#e3d7cb}
+.movies b{font-size:17px;gap:4px}
+.movies em{margin:5px 0 13px;font-size:13px}
+.movies strong{width:100%;text-align:center;border-radius:5px;line-height:38px;font-size:14px;margin-top:auto}
+.movies button:hover strong,.cinema .primary:hover:not(:disabled){background:#ffdca2}
+.showtimes{display:flex;gap:8px;margin:12px 0}
+.showtimes button{border:1px solid #ffffff29;color:#dad5ce;border-radius:6px;flex:1;padding:8px 2px;display:grid;gap:3px;font-size:14px}
+.showtimes button[aria-pressed=true]{color:#ffdb9b;border-color:#f0bd69;background:#ffb84e11}
+.showtimes span{font-size:12px}
+.cinema-screen{margin:0 auto 8px;width:69%;text-align:center;color:#cdc9cc;padding-top:4px;letter-spacing:.24em;font-size:12px;background:linear-gradient(#e7f7ff1c,transparent);border-top:3px solid #d0dce1;border-radius:48% 48% 0 0}
+.seat-chart{max-width:calc(var(--count) * 32px + 66px);margin:10px auto 0}
+.seat-row{display:flex;justify-content:center;gap:3px;align-items:center;margin-bottom:5px}
+.seat-row i{width:3.3%}
+.seat-row small{width:3.6%;font:500 12px system-ui;text-align:center}
+.seat-row button,.seat-legend i{position:relative;background:#454550;box-shadow:inset 0 -3px 0 #ffffff45;border-radius:5px 5px 4px 4px;border:1px solid #e4e0da40;color:#f4f0ea}
+.seat-row button{height:clamp(23px,3.75dvh,31px);font:500 11px system-ui;flex:1;min-width:0;padding-bottom:3px}
+.seat-row button[aria-pressed=true],.seat-legend i:last-of-type{color:#291f11;background:#fdd491;border-color:#ffda8c}
+.seat-row button:disabled,.seat-legend i:nth-of-type(2){opacity:1;background:#231f26;box-shadow:none;color:#978893;border-color:#504854;text-decoration:line-through}
+.seat-row button:hover:not(:disabled){border-color:#ffe7ae}
+.seat-legend{display:flex;gap:6px;align-items:center;justify-content:center;font-size:12px;color:#c9c2c3;padding-block:6px 12px}
+.seat-legend i{width:16px;height:15px;margin-left:10px}
+.cinema-choice{padding-top:12px;border-top:1px solid var(--line)}
+.film-ticket{margin:16px auto 20px;background:#fff5e1;color:#332923;border-radius:9px}
+.film-ticket>div{display:flex;gap:21px;padding:20px;align-items:center}
+.film-ticket img{width:25%;border-radius:5px}
+.film-ticket>div>div{display:grid;gap:10px}
+#overlay .film-ticket small{color:#6b594b}
+.film-ticket footer{padding:14px 20px;border-top:2px dashed #cfc0ab;font-size:13px}
+.film-ticket i{display:block;background:repeating-linear-gradient(90deg,#332923 0 1px,transparent 1px 3px,#332923 3px 6px,transparent 6px 7px,#332923 7px 9px,transparent 9px 12px);height:19px}
+#overlay.screening,#overlay.seated{background:none;backdrop-filter:none;color:white}
+#projection{position:absolute;inset:0;touch-action:none}
+#projection button{min-height:40px;background:#24232ded;border:1px solid #ffffff38;border-radius:7px;color:#fff;font-size:14px;padding:7px 16px}
+#projection button:hover{filter:brightness(1.3)}
+.cinema-top,.cinema-transport,.room-tour{position:absolute;left:0;right:0;display:flex;justify-content:space-between;align-items:center;pointer-events:none;transition:opacity .27s}
+.cinema-top{top:0;padding:max(env(safe-area-inset-top),14px) var(--pad) 37px;background:linear-gradient(#070614bf,transparent)}
+.cinema-top b{font-size:17px;letter-spacing:.06em}
+.cinema-top span{font-size:14px;padding-left:18px}
+.cinema-transport,.room-tour{bottom:0;gap:9px;padding:26px var(--pad) max(env(safe-area-inset-bottom),13px);background:linear-gradient(transparent,#060611cf)}
+.cinema-transport{flex-direction:column}
+.cinema-transport>div,.cinema-transport nav,.roll-end div{display:flex;align-items:center;gap:9px}
+.cinema-transport>div{width:min(100%,642px);font:500 14px system-ui;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #000}
+.cinema-transport input{min-width:0;flex:1;height:22px;accent-color:#ffc978;pointer-events:auto;cursor:pointer}
+.is-quiet .cinema-transport,.is-quiet .cinema-top{opacity:0}
+#projection.is-quiet :is(button,input){pointer-events:none}
+.room-tour p{font-size:13px;text-shadow:0 1px 2px #000}
+.room-tour div+div{text-align:right;display:grid;justify-items:end;gap:10px}
+.walk-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;align-items:center}
+.walk-pad button:first-child{grid-column:2}
+.walk-pad button:nth-child(2){grid-column:1}
+#projection .walk-pad button{width:49px;height:49px;touch-action:none;padding:0;background:#202027b8}
+#projection .walk-pad button:active{color:#ffc86c}
+.roll-end{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:16px;background:#10101cbb;backdrop-filter:blur(6px)}
+.roll-end b{color:#fbd493;font-size:34px;letter-spacing:.13em}
+.roll-end span{color:#d8d7e0;font-size:15px}
+@media(max-width:530px){
+  #overlay.cinema{--edge:14px}
+  .cinema .panel{max-height:94dvh}
+  .movies{gap:8px}
+  .movies span,.movies em{font-size:11px}
+  .movies b,.cinema-bar,.showtimes button,.cinema .primary,.cinema .sub,.film-ticket b{font-size:13px}
+  .movies svg{display:none}
+  .movies strong{font-size:13px}
+  .seat-row{gap:2px}
+  .seat-row small{font-size:10px}
+  .seat-row button{font-size:10px;height:29px}
+  .film-ticket>div{padding:15px;gap:12px}
+  .film-ticket>div>div{gap:6px}
+  .film-ticket footer{padding:13px}
+  .cinema-top span{display:block;padding:4px 0 0;font-size:12px}
+  .cinema-transport nav{gap:5px}
+  #projection button{font-size:12px;padding:6px 8px}
+  .room-tour p{max-width:130px}
+}
+@media(max-height:540px){
+  .cinema-top{padding:6px 12px;background:none}
+  .cinema-transport{gap:2px;padding:10px 16px 6px}
+  #projection button{min-height:32px;font-size:13px;padding:4px 11px}
+  .cinema-top b,.cinema-top span{font-size:12px}
+  .cinema .panel header{padding-block:3px}
+}
+
+/* Keep the selected seat and checkout visible on short screens. */
+@media(max-height:690px){
+  .cinema .panel:has(.booking){max-height:96dvh}
+  .cinema .panel:has(.booking) header{padding-block:5px}
+  .cinema .panel .content:has(.booking){padding-block:8px}
+  .booking .cinema-bar{margin-bottom:4px}
+  .booking .cinema-bar+p{display:none}
+  .booking .showtimes{margin:6px 0}
+  .booking .showtimes button{padding-block:5px}
+  .booking .seat-row{margin-bottom:3px}
+  .booking .seat-row button{height:clamp(20px,5dvh,29px)}
+  .booking .seat-legend{padding-block:3px 6px}
+  .booking .cinema-choice{padding-top:7px}
+  .booking .controls-row{margin-top:7px}
+}
+@media(min-width:560px) and (max-height:560px){
+  .cinema .panel:has(.booking){width:min(96vw,772px);--edge:14px}
+  .booking{display:grid;grid-template-columns:minmax(0,1fr) clamp(207px,33%,257px);gap:6px 16px;align-items:center}
+  .booking>*{grid-column:2}
+  .booking .seat-chart{grid-area:1 / 1 / 7 / 2;width:100%;margin:0 auto}
+  .booking .seat-row button{height:clamp(20px,calc(11dvh - 13px),32px)}
+  .booking .cinema-screen{margin-bottom:5px}
+  .booking .cinema-bar,.booking .cinema-choice{font-size:14px}
+  .booking .showtimes{flex-direction:column;gap:5px;margin:0}
+  .booking .showtimes button{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;font-size:13px}
+  .booking .controls-row{gap:5px;margin:0}
+  .booking .controls-row button{font-size:13px;padding:5px 3px;min-height:36px}
+}
