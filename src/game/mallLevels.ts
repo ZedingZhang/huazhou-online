@@ -145,6 +145,16 @@ export function garageCameraLimit(camera:Point,actor:Point){
     const station=road?mhGrade(x):-deck
     return Math.abs(station-(actor.y??0))>2.4?(actor.y??0)+3.22:station+(road?2.55:2.98)
   }
+  // The car can already be on the street while the chase camera is
+  // still under the sloping ceiling. Ease it up once it clears the sign.
+  if(!actor.y){
+    const car=mhPoint(actor)
+    if(car.x> -16&&car.x<=mhRamp.x&&Math.abs(car.z-mhRamp.z)<mhRamp.w/2+2){
+      const eye=mhPoint(camera)
+      if(eye.x> -5&&eye.x<mhRamp.roof&&Math.abs(eye.z-mhRamp.z)<mhRamp.w/2+.45)
+        return mhGrade(eye.x)+2.55+.78*Math.max(0,-.9-eye.x)
+    }
+  }
   if(!nearMall(actor))return Infinity
   const {x,z}=mallPoint(camera)
   const y=actor.y??0

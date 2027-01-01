@@ -7,13 +7,13 @@ import { layout } from '../src/game/layout.ts'
 import { deck, floorIndex, garageCameraLimit, inBasement, mallSurface, rampAt } from '../src/game/mallLevels.ts'
 import { inMaohe, mhDoor, mhPoint, mhPosition } from '../src/game/maohe.ts'
 import { distance } from '../src/game/math.ts'
-import { inMhGarage, mhBayAt, mhEntrance, mhEntryLane, mhExitLane, mhGrade, mhParked, mhRamp, mhSpaces, mhToe,
+import { inMhGarage, mhBayAt, mhEntrance, mhEntryLane, mhExitLane, mhGrade, mhParked, mhRamp, mhSpaces, mhToe, onMhRamp,
   parkingMinutes, passLeft, redeemCinemaParking, validateCinemaParking } from '../src/game/mhGarage.ts'
 import { Motion } from '../src/game/motion.ts'
 import { fresh, passTime, readState } from '../src/game/progress.ts'
 import { parkingArea, retailSpot } from '../src/game/retail.ts'
 import { buildGrid, groundHeight, isClear, route, streetName } from '../src/game/town.ts'
-import { linkedStop, placeMatch } from '../src/game/viewpoints.ts'
+import { linkedStop, mhParkingStops, photoStop, placeMatch } from '../src/game/viewpoints.ts'
 
 layout()
 greenery(()=>{})
@@ -114,6 +114,24 @@ test('both lanes are continuous under the jewellery shop, including a mid-slope 
   assert.ok(!isClear(mhPosition(mhToe-5,-33.32,-1)))
 })
 
+test('the chase camera stays under the gate until the camera itself has cleared the roof',()=>{
+  for(const lane of [mhEntryLane,mhExitLane])for(const boom of [4.45,7.37,9.31,12.67]){
+    let last=-Infinity
+    for(let x=3;x>=-18;x-=.25){
+      const eye=x+boom,limit=garageCameraLimit(mhPosition(eye,lane),mhPosition(x,lane))
+      if(eye>=-.65){
+        assert.ok(limit<Math.min(3.29,3.98-4.34*eye/mhRamp.roof)-.25)
+        assert.ok(limit>mhGrade(eye)+1.85)
+      }
+      assert.ok(limit>=last)
+      last=limit
+    }
+    assert.equal(last,Infinity)
+  }
+  assert.equal(garageCameraLimit(mhPosition(5,-20),mhPosition(0,-20)),Infinity)
+  assert.equal(garageCameraLimit(mhPosition(6,-36,1),mhPosition(1,-36,1)),Infinity)
+})
+
 test('steer into B03, leave the car, take the lift, validate a cinema ticket and reverse out before driving back to the street',()=>{
   const dt=1/60
   let m=driver(mhEntrance,right)
@@ -156,6 +174,27 @@ test('steer into B03, leave the car, take the lift, validate a cinema ticket and
   drive(()=>here().x< -3,0,1)
   assert.ok(!inMaohe(s.position)&&!inBasement(s.position))
   assert.equal(s.coins,before)
+})
+
+test('a short code locates the correct Maohe aisle even if a Wanda bay starts with those letters',()=>{
+  assert.equal(mhParkingStops.length,62)
+  assert.ok(placeMatch('茂和 B03 · B1 车位','B03')>placeMatch('B031 · B1 车位','B03'))
+  for(const {name,code,point,yaw} of mhParkingStops){
+    const {x,z,dir}=mhSpaces.find(b=>b.code===code)
+    assert.equal(mhParkingStops.filter(b=>placeMatch(b.name,code)).length,1)
+    for(const query of [code.toLowerCase(),'茂和'+code,'茂和 '+code,'茂和车位'+code,'茂和 B1 '+code])
+      assert.ok(placeMatch(name,query),query)
+    assert.ok(!placeMatch(name,'茂和B1'))
+    assert.ok(isClear(point,.42)&&inMhGarage(point)&&!mhBayAt(point)&&!onMhRamp(point))
+    const local=mhPoint(point)
+    assert.ok(Math.abs(local.x-x)<1.4)
+    assert.ok((local.z-z)*dir>3.6&&Math.cos(yaw)*dir>0)
+    assert.equal(photoStop(point)?.name,name)
+    const s=fresh()
+    s.position=mhDoor(-1)
+    walk(new Motion(s),point)
+    assert.equal(photoStop(s.position)?.name,name)
+  }
 })
 
 test('each marked car has a collision hull, every vacant bay has two orientations with a walkable route back to its doors',()=>{

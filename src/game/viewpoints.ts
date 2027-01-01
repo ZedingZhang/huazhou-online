@@ -1,7 +1,7 @@
 import { local } from '../geo/city.ts'
 import { lingxing } from './academy.ts'
 import { atGate, galleryEscalators, gates, gateStops, plazaPoint, threshold, wanda } from './wanda.ts'
-import { mhEntrance, mhExitLane } from './mhGarage.ts'
+import { mhEntrance, mhExitLane, mhSpaces } from './mhGarage.ts'
 import { maohe, mhBanks, mhClaw, mhDoor, mhGlassDoor, mhPosition, mhRegister, mhShops, mhStreetView } from './maohe.ts'
 import { jiayan, longxing, onPlaza, type Plaza } from './plazas.ts'
 import { arena } from './kangjing.ts'
@@ -104,11 +104,27 @@ const aliases=new Map([
   ['北京桥水幕',['北京大桥水幕']],
   ['宝山革命烈士纪念碑',['宝山烈士陵园','宝山烈士纪念碑','宝山纪念碑']],
 ])
-export const placeMatch=(name:string,query:string)=>name===query?3:name.toUpperCase().includes(query.toUpperCase())?2:
-  aliases.get(name)?.some(alias=>alias.includes(query.toUpperCase()))?1:0
+// A numbered bay points at the aisle, even when a parked car fills it.
+// Exact short codes (B03) must outrank the other garage's prefixes (B031).
+export const mhParkingStops=mhSpaces.map(({x,z,dir,code,parked,access})=>({
+  name:'茂和 '+code+' · B1 车位',code,point:mhPosition(x+dir*1.03,z+dir*4.21,-1),
+  yaw:dir>0?-.08:Math.PI-.08,pitch:.268,
+  desc:(parked?'此处停有车辆。':access?'无障碍车位。':'')+'目的地在车位旁的通道上。分区与编号为游戏设定。',
+}))
+const mhCodes=new Map(mhParkingStops.map(s=>[s.name,s.code]))
+export function placeMatch(name:string,query:string){
+  if(name===query)return 3
+  const q=query.toUpperCase(),code=mhCodes.get(name)
+  if(code){
+    const id=q.replace(/\s/g,'')
+    return id===code||id==='茂和'+code||id==='茂和车位'+code||id==='茂和B1'+code?3:0
+  }
+  return name.toUpperCase().includes(q)?2:aliases.get(name)?.some(alias=>alias.includes(q))?1:0
+}
 export function photoStop(p:Point){
   const nearby=(v:Viewpoint)=>!apart(p,v.point)&&distance(p,v.point)<2.5
-  return plazaStops.find(nearby)??mallStops.find(nearby)??shopStops.find(nearby)??viewpoints.find(nearby)
+  const bay=(p.y??0)<0?mhParkingStops.find(v=>!apart(p,v.point)&&distance(p,v.point)<1.32):undefined
+  return bay??plazaStops.find(nearby)??mallStops.find(nearby)??shopStops.find(nearby)??viewpoints.find(nearby)
 }
 
 // These stops also carry a storey, which is lost in a longitude/latitude
@@ -217,7 +233,7 @@ export const plazaStops:Viewpoint[]=[
   {name:'茂和地下停车场 B1',point:mhPosition(52,mhExitLane,-1),yaw:-Math.PI/2,pitch:.05,
     desc:'面朝出口，按 F 或点「开车」后直行上坡回到街面。下车可去电梯厅，地图「我的车位」可带你找回轿车。'},
   {name:'茂和 B1 车位区',point:mhPosition(51.94,-18.27,-1),yaw:1.366,pitch:.038,portrait:.6,
-    desc:'B1 停车通道，白线划分车位。下车后可记住色带和编号，也可以从背包或地图返回爱车。'},
+    desc:'B1 停车通道，白线划分车位。按 M 搜车位号（如 B03）可步行到相邻通道，也可从背包或地图返回爱车。'},
   {name:'茂和 B1 电梯厅',point:mhDoor(-1),yaw:0,pitch:-.086,
     desc:'跟随人行道到直梯前，按 E 或点互动选择 1F、2F、3F。中娱影城观影可领四小时停车券。'},
   {name:'茂和嘉荣超市',point:mhPosition(89.51,-16.72),yaw:.967,pitch:.012,portrait:.65,
