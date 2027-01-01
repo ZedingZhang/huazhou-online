@@ -22,6 +22,10 @@
 
 | 搜索地点 | 到了以后 |
 | --- | --- |
+| [嘉燕文光天地](https://zedingzhang.github.io/huazhou-online/?visit=jiayan)、嘉燕悦江府、文光广场 | 在转角大屏前按 E 打开导览，点「夜景取景」看桥塔灯画。沿玻璃幕墙走到[主入口](https://zedingzhang.github.io/huazhou-online/?visit=wg-hall)，进中庭后可以在[文光 LED 影城](https://zedingzhang.github.io/huazhou-online/?visit=wg-cinema)选座看原创短片。 |
+| [龙兴广场](https://zedingzhang.github.io/huazhou-online/?visit=longxing)、忠信百货 | 入夜后看转角的波浪灯幕。按 E 导航到[惠顺多超市](https://zedingzhang.github.io/huazhou-online/?visit=lx-market)，挑选商品后可走到收银台结账。两家惠顺多共用购物篮。 |
+| [嘉燕外广场](https://zedingzhang.github.io/huazhou-online/?visit=wg-fair)、[龙兴美食街](https://zedingzhang.github.io/huazhou-online/?visit=lx-fair) | 走近小吃摊按 E，花 4 枚金币吃一份牛腩粉或烤鱿鱼，回满体力并获得 95 秒畅跑。 |
+| 东堤南路望嘉燕、北京桥东望龙兴、北京东一路望龙兴 | 从路边看两处广场，或在地图选中商场，点「航拍」看周边街区。[实机画面与取景资料](docs/实景参考.md#嘉燕文光天地与龙兴广场) |
 | 绿景万达、万达广场1号门、万达中庭 | 从金沙路 2 号门进商场，走过三处天窗下的首层连廊，到湖景路口的 1 号门。点「航拍」可看商场和周围的绿景国际花城。 |
 | 万达扶梯、万达直梯、万达地下扶梯 | 对准绿灯一侧走上扶梯，或按 E、点屏幕提示乘梯。直梯可以在 1F 至 4F、B1 和 B2 之间选层。 |
 | 万达二楼、万达三楼、万达四楼 | 从环廊走进商铺，按 E 或点屏幕提示试衣、拍照、点餐。在店内或直梯前打开「商场导览」，选店后可自动步行换层。[各层实机画面和参考视频](docs/实景参考.md#万达商场内部与地下停车场) |

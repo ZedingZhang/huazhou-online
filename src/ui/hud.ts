@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { atCounter, guideAt } from '../game/plazas.ts'
 import { parkingArea, retailSpot } from '../game/retail.ts'
 import { floorName, inGallery } from '../game/mallLevels.ts'
 import { vehicleNames } from '../game/driving.ts'
@@ -189,7 +190,9 @@ export class Hud {
       text('recovery-label',vehicleNames[bike.kind]+'在 '+Math.ceil(distance(p,bike.center))+' 米外 · 走近后扶车')
     }
     const flight=actor.boarding
-    const service=flight?(flight.dir>0?'上行':'下行')+'扶梯 · '+floorName(flight.from+flight.dir):actor.lift!==undefined?'乘直梯 · 选择楼层':!actor.mounted?store?.title??'':''
+    const plaza=!actor.mounted&&!store&&!spot&&!parked&&guideAt(p)
+    const stand=plaza&&atCounter(p)
+    const service=plaza?(stand?stand.label+' · 买小吃':plaza.name+' · 广场导览'):flight?(flight.dir>0?'上行':'下行')+'扶梯 · '+floorName(flight.from+flight.dir):actor.lift!==undefined?'乘直梯 · 选择楼层':!actor.mounted?store?.title??'':''
     el('prompt').hidden=!!hit||tipped||(!spot&&!parked&&!service)||actor.guiding||!!f||actor.driving&&actor.speed>.5
     if(service)el('prompt').querySelector('b')!.textContent=service
     else if(spot||parked)el('prompt').querySelector('b')!.textContent=parked&&loose?'扶起并骑上'+vehicleNames[parked]:

@@ -8,14 +8,14 @@ import { bayAt, parkingStops } from '../game/garage.ts'
 import { mallMap } from './mallMap.ts'
 import { doorSpace } from '../game/driving.ts'
 import { floorIndex, floorName, inBasement, inGallery, rampAt } from '../game/mallLevels.ts'
-import { linkedStop, mallStops, placeMatch, shopStops, viewpoints } from '../game/viewpoints.ts'
+import { linkedStop, mallStops, plazaStops, placeMatch, shopStops, viewpoints } from '../game/viewpoints.ts'
 import { streetTargets } from '../game/roadside.ts'
 import { coords, readLocation } from '../geo/city.ts'
 import { landing, inspectPoint, withinMap } from '../game/mapPoint.ts'
 import { base, dot, label, labels, marker, onLandmark, pathLine, roadLabels } from './cartography.ts'
 import { icon } from './icons.ts'
 
-type Target={key:Place|null,point:Point,name:string,desc:string,yaw?:number,pitch?:number,focus?:Point,airOnly?:boolean}
+type Target={key:Place|null,point:Point,name:string,desc:string,yaw?:number,pitch?:number,portrait?:number,focus?:Point,airOnly?:boolean}
 const destination=(key:Place):Target=>({key,point:places[key],name:places[key].name,desc:places[key].desc})
 const mapDpr=()=>Math.min(2,Math.max(devicePixelRatio,1.3))
 const mid={x:(bounds.west+bounds.east)/2,z:(bounds.north+bounds.south)/2}
@@ -30,6 +30,7 @@ for(const {viewpoint,name} of profiles){
 const firstView=dictionary.length
 for(const view of viewpoints)dictionary.push({key:null,...view})
 const listed=dictionary.length
+for(const view of plazaStops)dictionary.push({key:null,...view})
 for(const view of mallStops)dictionary.push({key:null,...view})
 const featured=[linkedStop('cinema')!,linkedStop('dining')!]
 for(const view of featured)dictionary.push({key:null,...view})
@@ -166,7 +167,7 @@ export class Maps{
     const suggestions=()=>{
       const value=search.value.trim()
       const items=value?dictionary.filter(t=>placeMatch(t.name,value))
-        .sort((a,b)=>placeMatch(b.name,value)-placeMatch(a.name,value)).slice(0,38):dictionary.slice(0,listed+mallStops.length+featured.length)
+        .sort((a,b)=>placeMatch(b.name,value)-placeMatch(a.name,value)).slice(0,38):dictionary.slice(0,listed+plazaStops.length+mallStops.length+featured.length)
       const input=readLocation(value)
       coordinate=input?{...custom(input,'坐标选点'),focus:input}:undefined
       if(parking&&(!value||parking.name.includes(value)))items.unshift(parking)

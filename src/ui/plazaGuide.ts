@@ -1,0 +1,24 @@
+import { jiayan, type Plaza } from '../game/plazas.ts'
+import { linkedStop } from '../game/viewpoints.ts'
+import { button, icon } from './icons.ts'
+
+export function plazaGuide(site:Plaza){
+  const wenguang=site===jiayan
+  const routes=wenguang?[
+    ['wg-hall','到达挑檐下的玻璃门前'],['wg-cinema','进中庭选座看电影'],['wg-fair','糖水、牛腩粉和簸箕炊'],['jiayan','看彩灯和转角大屏'],
+  ]:[
+    ['lx-market','走进超市选购商品'],['lx-till','核对购物篮'],['lx-fair','吃烤串、喝柠檬茶'],['longxing','看北京桥边的波浪灯带'],
+  ]
+  const hint=wenguang?'东堤南路 · 过街就是文光公园':'北京东一路 · 原忠信百货'
+  return '<p class="notes">'+hint+'，点选目的地自动步行。</p><div class="plaza-list">'+
+    routes.map(([key,desc])=>'<button data-action="via-'+key+'"><span><b>'+linkedStop(key)!.name+
+      '</b><small>'+desc+'</small></span>'+icon('enter',17)+'</button>').join('')+
+    '</div><div class="controls-row plaza-tools">'+button('photo','拍照留念')+
+    button('plaza-night','夜景取景','primary')+button('close','自由逛逛')+'</div>'
+}
+
+export function foodBooth(label:string,coins:number){
+  return '<h3>'+label+'</h3><p class="notes">买一份当场享用，补满体力并畅跑 95 秒。还有 '+coins+' 枚金币。</p>'+
+    '<button class="primary" data-action="meal-4" '+(coins<4?'disabled>金币不足':'>买一份 · 4 金币')+'</button>'+
+    '<div class="controls-row shop-tools">'+button('plaza-guide','广场导览')+button('close','再逛逛')+'</div>'
+}

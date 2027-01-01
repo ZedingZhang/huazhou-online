@@ -128,7 +128,7 @@ function specialty(w:TownBuilder){
   board(w,'special',0,-1.9,4.36,2.925)
 }
 
-function register(w:TownBuilder,x:number,z:number,i:number){
+export function register(w:TownBuilder,x:number,z:number,i:number){
   const b=w.layer('gallery'),d=w.detail
   b.box(x,.517,z,1.392,.939,2.59,green)
   b.box(x,1.019,z,1.424,.133,2.672,steel)
@@ -146,6 +146,14 @@ function register(w:TownBuilder,x:number,z:number,i:number){
   }
 }
 const blackBelt=0x273534
+
+export function stockShelf(w:TownBuilder,r:Shelf,i:number){
+  w.local(r.x,0,r.z,0,()=>{
+    w.layer('contact').plane(0,.047,0,r.w*1.9,r.d*1.37,white,0,-Math.PI/2)
+    if(r.section<=2)coldCounter(w,r,i)
+    else packaged(w,r,i)
+  })
+}
 
 export function supermarket(w:TownBuilder){
   const b=w.layer('gallery'),glow=w.layer('mallGlow')
@@ -185,11 +193,7 @@ export function supermarket(w:TownBuilder){
     b.box(-59,4.039,z,77.6,.181,.221,ink)
     for(const t of [-1,1])b.box(-59,4.039,z+t*.21,77.6,.093,.079,steel)
   }
-  for(const [i,r] of shelves.entries())w.local(r.x,0,r.z,0,()=>{
-    w.layer('contact').plane(0,.047,0,r.w*1.9,r.d*1.37,white,0,-Math.PI/2)
-    if(r.section<=2)coldCounter(w,r,i)
-    else packaged(w,r,i)
-  })
+  for(const [i,r] of shelves.entries())stockShelf(w,r,i)
   for(const [i,x] of [-86,-74,-62,-53,-44,-32].entries()){
     if(i===3)w.local(x,0,18.42,0,()=>specialty(w))
     else board(w,labels[i],x,i<4?16.191:19.1,4.72,3.038)

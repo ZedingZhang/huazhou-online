@@ -29,6 +29,7 @@ export class TravelCamera{
   private time=0
   get minutes(){return daylight[this.time].minutes??this.state.minutes}
   nextLight(){this.time=(this.time+1)%daylight.length}
+  previewNight(){this.time=daylight.length-1}
   private original=''
   private downloadUrl=''
   requested=false

@@ -5,6 +5,7 @@ import type { Footprint } from './contact.ts'
 import { currentShop, exitPath } from './interiors.ts'
 import { entryCut } from './mallLevels.ts'
 import { mallPath } from './mallRoute.ts'
+import { forecourtWalks } from './plazas.ts'
 import { walks as mallWalks } from './wanda.ts'
 import { isClear, obstacles } from './physics.ts'
 import { cuts, rampExit } from './underpass.ts'
@@ -42,9 +43,10 @@ let ready=false
 let search:{from:Point,to:Point,steps:Generator<void,Point[]>,parked?:Footprint,path?:Point[]}|undefined
 
 // Two headers (coordinate count and road radius) per path. Radius zero
-// denotes a closed obstacle. Avoid cloning over 90,000 JS objects.
+// denotes a closed obstacle and a negative value sets its clearance.
+// Avoid cloning over 90,000 JS objects.
 function gridPlan():GridPlan{
-  const paths=[...hillPaths,...eastPaths,...mallWalks],steps=[-488,183.53,-571,183.53]
+  const paths=[...hillPaths,...eastPaths,...mallWalks,...forecourtWalks],steps=[-488,183.53,-571,183.53]
   let size=steps.length+2+entryCut.length+2
   for(const r of streets)if(r[2]!==5)size+=r[6].length+2
   for(const p of paths)size+=p.length+2
@@ -64,7 +66,7 @@ function gridPlan():GridPlan{
   add(entryCut,0)
   for(const o of obstacles){
     if(o.base||o.x2<bounds.west-1||o.x1>bounds.east+1||o.z2<bounds.north-1||o.z1>bounds.south+1)continue
-    add(o.p,0)
+    add(o.p,o.pathMargin?-o.pathMargin:0)
   }
   return {bounds,lines:lines.subarray(0,i)}
 }

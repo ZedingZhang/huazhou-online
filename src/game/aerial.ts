@@ -1,6 +1,7 @@
 import { bounds, coords, inside, water } from '../geo/city.ts'
 import { clamp, distance, type Point } from './math.ts'
 import { profiles } from './bridges.ts'
+import { jiayan, longxing, onPlaza } from './plazas.ts'
 import { plazaPoint } from './wanda.ts'
 import { streetName } from './town.ts'
 
@@ -31,6 +32,13 @@ export class Aerial {
       this.bearing=portrait?-1.147:-1.91
       this.altitude=portrait?241:214
       this.inclination=.83
+    }
+    if(name===jiayan.name||name===longxing.name){
+      const site=name===jiayan.name?jiayan:longxing
+      this.start=site===jiayan?onPlaza(site,16,-20):onPlaza(site,-2,0)
+      this.bearing=(site===jiayan?.446:.56)-site.a
+      this.altitude=site===jiayan?(portrait?215:162):(portrait?161:114)
+      this.inclination=site===jiayan?.68:.682
     }
     this.reset()
   }

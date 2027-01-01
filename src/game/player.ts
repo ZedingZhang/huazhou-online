@@ -112,7 +112,7 @@ export class Player extends Motion {
     this.view='talk'
     this.state.heading=Math.atan2(dx,dz)
   }
-  travel(key:Place|null,point:Point=home,roadYaw?:number,viewPitch?:number){
+  travel(key:Place|null,point:Point=home,roadYaw?:number,viewPitch?:number,portrait=0){
     const parked=this.parked
     this.resetTransport()
     if(!key&&nearMall(point)&&parked?.kind==='car'&&inBasement(parked.center)&&!overlap(point,.4,parked)){
@@ -130,6 +130,12 @@ export class Player extends Motion {
     this.shoulder=key==='show'?2.18:key==='square'?1.68:key==='hotel'?1.41:key==='station'?1.34:0
     this.sightseeing=key==='tower'?1:key==='drum'?.83:key==='hotel'?.93:key==='show'?.62:key==='square'?.5:key==='arch'?.46:key==='station'?.953:key==='school'?.32:key==='market'?.42:0
     if(bridge){this.sightseeing=.324;this.shoulder=bridge.width>34?.41:.998}
+    // Tall shop signs need more headroom on narrow displays. The regular
+    // sightseeing transition restores the walking view on the first step.
+    if(portrait&&this.camera.aspect<.85){
+      this.sightseeing=portrait
+      this.shoulder=1.23
+    }
     const pitch=bridge?-.041:key==='tower'?-.472:key==='drum'?-.265:key==='school'?-.108:key==='arch'?-.194:key==='show'?-.11:key==='hotel'?-.412:key==='square'?-.119:key==='station'?-.252:key==='market'?-.137:key==='baosh'?-.156:.082
     this.lookAt(angle,viewPitch??pitch)
     this.updateBody(0,.25)

@@ -3,6 +3,7 @@ import { arcadeRows, displays, displaySize, gateColumns, minzhu } from './minzhu
 import { dacheng, gardenBeds, lingxing } from './academy.ts'
 import { marketWalk, pitches, sellerSites } from './marketplaces.ts'
 import { parterres } from './civicGarden.ts'
+import { furniture, interiors, onPlaza, plazaShells, skyline, storeWalls } from './plazas.ts'
 import { wandaLayout } from './wandaLayout.ts'
 import { furnish } from './furnishings.ts'
 import { academyPools, civicSquare, drum, drumIsland, jetty, market, onStreet, orchard, pagoda, pavilion, street, temple, trees } from './town.ts'
@@ -86,6 +87,28 @@ function rotated(o:Point,a:number,dx:number,dz:number,w:number,d:number,h:number
 export function layout(){
   resetTown()
   wandaLayout()
+  for(const [i,r] of interiors.entries()){
+    for(const p of storeWalls(r))polygon(p,5.36)
+    polygon(plazaShells[i],i===0?21:23.8,'ceiling',i===0?19.85:5.36)
+    const over=onPlaza(r.site,r.door,2.1)
+    overhang(over.x,over.z,i===0?25:87,4.2,i===0?9.65:5.28,i===0?10.1:5.72,r.site.a)
+  }
+  for(const b of skyline)polygon(b.p,b.h,'wall',b.start)
+  for(const f of furniture){
+    const {site,u,v,w,d,h,a,kind}=f
+    if(kind==='basin'){
+      const path:number[]=[]
+      for(let i=0;i<32;i++){
+        const t=i*Math.PI/16,p=onPlaza(site,u+Math.sin(t)*w/2,v+Math.cos(t)*d/2)
+        path.push(p.x,p.z)
+      }
+      polygon(path,h,'prop')
+    }else{
+      const p=onPlaza(site,u,v)
+      const item=prop(p.x,p.z,w,d,h,site.a+a)
+      if(kind==='doorPost')item.pathMargin=.59
+    }
+  }
   underpass()
   for(const row of borders)for(const {x,z,a,hedge,lamp} of row){
     wall(x,z,.536,.536,lamp?6.82:4.11,lamp?'prop':'plant',a)

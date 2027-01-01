@@ -4,6 +4,8 @@ import { restaurant } from '../game/dining.ts'
 import { Fitting } from './fitting.ts'
 import { isBoutique, seatedDining, tenants, type Shop } from '../game/shops.ts'
 import { directoryPage, marketPage, receipt, shopPage } from './shopping.ts'
+import { atCounter, guideAt } from '../game/plazas.ts'
+import { foodBooth, plazaGuide } from './plazaGuide.ts'
 import { retailSpot } from '../game/retail.ts'
 import { filmFor, finishFilm, recordFilm } from '../game/cinema.ts'
 import { Menu } from './menu.ts'
@@ -243,22 +245,24 @@ export class Panels {
     const spot=retailSpot(this.s.position)
     if(spot?.kind!=='market')return
     const wrap=this.wrap.querySelector('.content')
-    const content=marketPage(this.s,this.section,basket,spot.register)
+    const content=marketPage(this.s,this.section,basket,spot.register,spot.branch==='longxing')
     if(this.mode==='market'&&wrap){
       const top=wrap.scrollTop
       wrap.innerHTML=content
       wrap.scrollTop=top
-    }else this.open('market','惠顺多超市 · B1',content)
+    }else this.open('market',spot.branch==='longxing'?'惠顺多超市 · 龙兴广场':'惠顺多超市 · B1',content)
   }
   private cinema(key=''){
     const s=this.s,spot=retailSpot(s.position)
-    if(spot?.kind!=='shop'||spot.shop.id!=='cinema')return
+    const local=spot?.kind==='cinema'
+    if(!local&&(spot?.kind!=='shop'||spot.shop.id!=='cinema'))return
     if(key==='snacks'){
-      this.open('shop','影城卖品部',shopPage(spot.shop,s))
+      if(local)this.open('shop','文光 LED 影城',foodBooth('爆米花套餐',s.coins))
+      else this.open('shop','影城卖品部',shopPage(spot.shop,s))
       return
     }
     const before=this.office.choosing
-    if(!key)this.office=new BoxOffice()
+    if(!key)this.office=new BoxOffice(local)
     const action=this.office.action(s,key)
     if(action==='admit'&&s.outing.ticket){
       this.open('screening','放映厅','<section id="projection" aria-label="放映厅"></section>')
@@ -272,7 +276,10 @@ export class Panels {
       const top=panel.scrollTop
       panel.innerHTML=page
       panel.scrollTop=top
-    }else this.open('cinema',this.office.choosing?'万达影城 · 选厅选座':'万达影城 · 化州店',page)
+    }else{
+      const title=local?'文光 LED 影城':'万达影城'
+      this.open('cinema',title+(this.office.choosing?' · 选厅选座':local?' · 嘉燕':' · 化州店'),page)
+    }
   }
   private ordering(key=''){
     const s=this.s,menu=this.menu
@@ -324,6 +331,7 @@ export class Panels {
       this.game=new Arcade(store.kind,s,this.controls,this.sound,()=>this.persist())
       return
     }
+    if(store?.kind==='cinema'){this.cinema();return}
     if(store?.kind==='market'){
       this.section=store.section
       this.market(store.register&&pieces(s.mall.cart)>0)
@@ -340,6 +348,13 @@ export class Panels {
     if(p.driving){this.vehicle('car');return}
     if(p.byVehicle&&(!near||p.loose)){this.vehicle(p.byVehicle);return}
     if(!near&&p.ride){this.vehicle(p.rider.bicycle?'bicycle':'scooter');return}
+    const plaza=guideAt(s.position)
+    if(!near&&!p.mounted&&plaza){
+      const booth=atCounter(s.position)
+      if(booth)this.open('shop',plaza.name+' · 小吃摊',foodBooth(booth.label,s.coins))
+      else this.open('shop',plaza.name+' · 导览',plazaGuide(plaza))
+      return
+    }
     if(!near){this.hud.toast('靠近街坊、店铺或地标后再互动');return}
     p.cancel()
     if(p.ride)p.toggleRide(p.rider.bicycle?'bicycle':'scooter')
@@ -446,9 +461,28 @@ export class Panels {
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
     if(this.game instanceof Fitting&&key!=='close')this.close()
+    if(key==='plaza-night'&&this.mode==='shop'&&guideAt(s.position)){
+      this.photo.previewNight();this.view();return
+    }
+    if(key==='plaza-guide'){
+      const site=guideAt(s.position)
+      if(site)this.open('shop',site.name+' · 导览',plazaGuide(site))
+      return
+    }
+    if(this.mode==='shop'&&key.startsWith('via-')){
+      const stop=linkedStop(key.slice(4))
+      if(stop){s.pin=null;s.waypoint=stop.point;this.close();this.guide(stop.point)}
+      return
+    }
     if(key==='mall-directory'){this.directory();return}
     if(this.mode==='directory'&&key.startsWith('stores-')){this.directory(key.slice(7));return}
     if(key==='to-order'||key==='to-movie'){
+      if(key==='to-movie'&&s.outing.ticket?.venue){
+        this.close()
+        if(retailSpot(s.position)?.kind==='cinema')this.interact()
+        else{s.pin=null;s.waypoint=linkedStop('wg-cinema')!.point;this.guide(s.waypoint)}
+        return
+      }
       const id=key==='to-movie'?'cinema':s.outing.order?.place
       const floor=key==='to-movie'?3:id&&restaurant(id)?.floor
       const target=id&&floor!==undefined&&shopStops.find(v=>v.name==='万达 '+floorName(floor)+' · '+tenants[id])
@@ -461,7 +495,9 @@ export class Panels {
     if(this.mode==='ordering'&&key!=='photo'&&key!=='close'){this.ordering(key);return}
     if(this.mode==='cinema'&&key!=='photo'&&key!=='close'){this.cinema(key);return}
     if((this.mode==='directory'&&key.startsWith('visit-'))||(this.mode==='market'&&key==='to-register')){
-      const target=key==='to-register'?mallTargets.find(v=>v.name==='万达超市收银台'):mallTargets[Number(key.slice(6))]
+      const spot=retailSpot(s.position)
+      const target=key!=='to-register'?mallTargets[Number(key.slice(6))]:
+        spot?.kind==='market'&&spot.branch==='longxing'?linkedStop('lx-till'):mallTargets.find(v=>v.name==='万达超市收银台')
       if(target){
         s.pin=null;s.waypoint=target.point
         this.close()
@@ -476,7 +512,8 @@ export class Panels {
         if(order){
           this.persist()
           this.sound.effect('pop')
-          this.open('receipt','购物小票',receipt(order))
+          const spot=retailSpot(s.position)
+          this.open('receipt','购物小票',receipt(order,spot?.kind==='market'&&spot.branch==='longxing'?'龙兴广场':undefined))
         }
       }else if(action==='put'||action==='less'){
         if(changeCart(s.mall,i,action==='put'?1:-1))this.persist()
@@ -553,7 +590,7 @@ export class Panels {
       case 'travel':{
         const target=this.hud.maps.choice
         s.pin=null;s.waypoint=null
-        p.travel(target.key,target.point,target.yaw,target.pitch)
+        p.travel(target.key,target.point,target.yaw,target.pitch,target.portrait)
         this.finish('已到达 · '+target.name)
         break
       }

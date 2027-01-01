@@ -1,4 +1,5 @@
 import { buildings, extent, inside, local, rectangle, type Line } from '../geo/city.ts'
+import { bridgeFrontage, superseded } from './plazas.ts'
 import { mallPoint, plazaLine, plazaPoint, wanda } from './wanda.ts'
 import type { Point } from './math.ts'
 
@@ -17,7 +18,7 @@ export function inPrecinct(p:Point){
   return lots.some(poly=>inside(x,z,poly))
 }
 const replaced=(b:typeof buildings[number])=>(b.floors<12||!!b.inferred)&&inPrecinct(b)
-export const neighbours=buildings.filter(b=>!replaced(b))
+export const neighbours=buildings.filter(b=>!replaced(b)&&!superseded(b.id)).map(bridgeFrontage)
 export const oldPlots=buildings.filter(replaced).map(b=>b.p)
 function plan(x:number,z:number,a:number,p:Line){
   const y=wanda.a+a,c=plazaPoint(x,z),path:Line=[]

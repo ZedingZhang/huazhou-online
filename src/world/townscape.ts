@@ -6,6 +6,8 @@ import { prepareGrid } from '../game/navigation.ts'
 import GridWorker from '../game/raster.worker.ts?worker&inline'
 import { baoshan, dongshan } from './parks.ts'
 import { publicSquare, riverHotel } from './landmarks.ts'
+import { plazas } from './plazas.ts'
+import { plazaTime } from './plazaArt.ts'
 import { huacheng } from './huacheng.ts'
 import { buildStock } from './shopInteriors.ts'
 import { buildGarage } from './garage.ts'
@@ -59,6 +61,7 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,ink:Promi
   kangjing(world)
   shoppingPlaza(world)
   huacheng(world)
+  plazas(world)
   riverHotel(world)
   baoshan(world)
   dongshan(world)
@@ -78,6 +81,7 @@ function finishTown(world:World,renderer:T.WebGLRenderer,business:ShopActivity,d
   return {
     world,
     update(p:Point,night:number,q:number,picked:number[],high:boolean,t:number,minutes:number){
+      plazaTime.value=t
       mallMotion(p,t)
       business.update(p,t,minutes)
       districts.update(p,high,q)

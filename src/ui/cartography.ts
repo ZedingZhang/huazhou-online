@@ -1,4 +1,5 @@
 import { blocks, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,local,rectangle,streets,water,schoolLot,marketLot,plazas,type Line } from '../geo/city.ts'
+import { olderPlots, plazaShells, plazaYards, skyline, storePlots } from '../game/plazas.ts'
 import { oldPlots, terraces, courtPlot } from '../game/huacheng.ts'
 import { foodPlots, hallPlots, mallYard, wanda } from '../game/wanda.ts'
 import { eastPaths, hillPaths, station, monument, platform, terrace } from '../game/sites.ts'
@@ -14,11 +15,12 @@ const schoolBlock=(x:number,z:number,w:number,d:number)=>rectangle(local(temple,
 const courtyard=[schoolBlock(0,0,69,122)]
 const bridgePath=[schoolBlock(0,47.92,4.2,12.4)]
 const parkWalk=[pavilion.x,pavilion.z,pagoda.x,pagoda.z]
+const towerPlots=skyline.filter(b=>!b.start).map(b=>b.p)
 const housing=terraces.map(b=>b.p)
 const stadiumWalk=[deckEdge.flatMap(p=>[p.x,p.z]),rectangle(apron,apron.width,apron.depth)]
 const stadiumBeds=dividers.map(x=>rectangle({x:x+arena.x,z:southStair.start-stairDepth/2},.94,stairDepth))
 const plots=[
-  arenaPlot,...foodPlots,...hallPlots,courtPlot,
+  arenaPlot,...foodPlots,...hallPlots,courtPlot,...plazaShells,
   rectangle(pagoda,28,28),
   schoolBlock(0,-20,25,14),schoolBlock(0,-46,21,13),
   ...[-1,1].flatMap(s=>[
@@ -36,7 +38,8 @@ const plots=[
   rectangle({x:platform.x-2.35,z:platform.z-8.08},174,10.4,platform.a),rectangle(monument,terrace.radius*2,terrace.radius*2),
   rectangle({x:-676,z:-309},26,13,.38),
 ]
-export function onLandmark({x,z}:Point){return plots.some(p=>inside(x,z,p))||(x< -2240&&housing.some(p=>inside(x,z,p)))}
+export function onLandmark({x,z}:Point){return plots.some(p=>inside(x,z,p))||(x< -2240&&housing.some(p=>inside(x,z,p)))||
+  (x>1300&&towerPlots.some(p=>inside(x,z,p)))}
 // Keep each fill local. One city-wide path makes the canvas rasterizer
 // intersect tens of thousands of unrelated outlines on every frame.
 type Block={x1:number,x2:number,z1:number,z2:number,polygons:Line[],path?:Path2D}
@@ -98,6 +101,12 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
     fill([mallYard],color.alley)
     fill(housing,color.infill)
   }
+  const localPlaza=p.x+rx>194&&p.z-rz<1358&&p.z+rz> -1234
+  if(!hideInfill&&localPlaza){
+    fill(olderPlots,color.land)
+    fill(plazaYards,color.alley)
+    fill(towerPlots,color.infill)
+  }
   c.lineCap='round';c.lineJoin='round'
   const lanes=routes.filter(t=>t.x1<p.x+rx+18&&t.z1<p.z+rz+18&&t.x2>p.x-rx-18&&t.z2>p.z-rz-18)
   for(const [x,z,u,v,b] of decks){
@@ -129,6 +138,7 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
     fill(academyPools,color.water)
     fill(bridgePath,color.road)
     fill(plots,color.heritage)
+    if(localPlaza)fill(storePlots,color.alley)
   }
   c.restore()
 }

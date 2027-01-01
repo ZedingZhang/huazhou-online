@@ -1,3 +1,4 @@
+import { jiayan, longxing, onPlaza, plazaSite, tills } from './plazas.ts'
 import { seating, tables } from './dining.ts'
 import { type Point } from './math.ts'
 import { floorIndex, mallPosition, nearMall } from './mallLevels.ts'
@@ -18,7 +19,11 @@ export const staffing=[
   [host('race',2,13.41,2.67),host('arcade',2,-12.83,3.17),host('arcade',2,12.77,5.76),host('toys',2,1.78,8.89)],
   [host('cinema',3,8.24,9.19),host('buffet',3,-3.58,3.99),host('grill',3,2.77,5.51),host('fish',3,2.61,9.14)],
 ]
+const cashiers=tills.map(x=>({...onPlaza(longxing,x+1.206,-4.31),a:longxing.a-Math.PI/2}))
+const ticketAgents=[-1,1].map(s=>({...onPlaza(jiayan,14+s*4.7,-31.939),a:jiayan.a}))
 export function shopStaff(p:Point){
+  const site=plazaSite(p)
+  if(site)return site===jiayan?ticketAgents:cashiers
   if(!nearMall(p)||Math.abs(mallPoint(p).z)>40)return
   return staffing[floorIndex(p)+1]
 }

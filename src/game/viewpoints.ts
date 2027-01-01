@@ -1,6 +1,7 @@
 import { local } from '../geo/city.ts'
 import { lingxing } from './academy.ts'
 import { atGate, galleryEscalators, gates, gateStops, plazaPoint, threshold, wanda } from './wanda.ts'
+import { jiayan, longxing, onPlaza, type Plaza } from './plazas.ts'
 import { arena } from './kangjing.ts'
 import { bridgeHead } from './jucheng.ts'
 import { marketWalk } from './marketplaces.ts'
@@ -13,11 +14,22 @@ import { apart, distance, type Point } from './math.ts'
 
 // Camera stops don't change quest, stamp or save identifiers. Keep their
 // landing positions on the walkways and aim the travel camera along the view.
-export type Viewpoint={name:string,desc:string,point:Point,yaw:number,pitch:number}
+export type Viewpoint={name:string,desc:string,point:Point,yaw:number,pitch:number,portrait?:number}
 const academy=(z:number)=>local(temple,temple.a,0,z)
 // News stories and signs use several names for the same destinations.
 // Keep a single pin, travel camera and saved name for each one.
 const aliases=new Map([
+  [jiayan.name,['嘉燕·文光天地','嘉燕悦江府','悦江府','文光新天地','嘉燕广场','化州文光广场','文光广场','JIAYAN','WENGUANG']],
+  [longxing.name,['忠信广场','忠信百货','忠信百货广场','化州龙兴广场','龙信广场','龙兴购物广场','LONGXING']],
+  ['文光 LED 影城',['文光LED影城','嘉燕影城','文光影城','嘉燕电影院','文光天地影城','嘉燕看电影']],
+  ['东堤南路望嘉燕',['嘉燕街景','文光天地街景','文光公园望嘉燕']],
+  ['北京桥东望龙兴',['龙兴夜景','北京桥龙兴','龙兴桥头']],
+  ['北京东一路望龙兴',['龙兴街景','红宝石','龙兴路口']],
+  ['文光天地中庭',['嘉燕中庭','文光天地入口','嘉燕入口']],
+  ['嘉燕外广场',['嘉燕小吃','文光天地夜市','嘉燕美食']],
+  ['龙兴惠顺多超市',['龙兴超市','惠顺多龙兴店','龙兴广场超市','忠信超市']],
+  ['龙兴惠顺多收银台',['龙兴收银台','龙兴结账']],
+  ['龙兴美食街',['龙兴夜市','龙兴广场美食街','龙兴嘉年华']],
   ['化州万达广场',['绿景万达','绿景国际花城','茂名化州万达广场','绿景万达广场','万达2号门','万达广场2号门','万达二号门']],
   ['万达广场1号门',['万达1号门','万达一号门','湖景路万达']],
   ['绿景佐阾购物中心',['绿景佐邻','绿景佐邻购物中心','佐阾广场','绿景ZOLL','绿景zoll']],
@@ -72,7 +84,7 @@ export const placeMatch=(name:string,query:string)=>name===query?3:name.toUpperC
   aliases.get(name)?.some(alias=>alias.includes(query.toUpperCase()))?1:0
 export function photoStop(p:Point){
   const nearby=(v:Viewpoint)=>!apart(p,v.point)&&distance(p,v.point)<2.5
-  return mallStops.find(nearby)??shopStops.find(nearby)??viewpoints.find(nearby)
+  return plazaStops.find(nearby)??mallStops.find(nearby)??shopStops.find(nearby)??viewpoints.find(nearby)
 }
 
 // These stops also carry a storey, which is lost in a longitude/latitude
@@ -110,15 +122,20 @@ export const mallStops:Viewpoint[]=[
 
 // Share map selections without moving the player or changing a parked car.
 // Only known destinations can come from the URL.
-const wandaLinks=new Map([
+const visitLinks=new Map([
+  ['jiayan',jiayan.name],['wenguang',jiayan.name],['longxing',longxing.name],['zhongxin',longxing.name],
+  ['wg-street','东堤南路望嘉燕'],['lx-bridge','北京桥东望龙兴'],['lx-street','北京东一路望龙兴'],
+  ['wg-cinema','文光 LED 影城'],['wg-hall','文光天地中庭'],['wg-fair','嘉燕外广场'],
+  ['lx-market','龙兴惠顺多超市'],['lx-till','龙兴惠顺多收银台'],['lx-fair','龙兴美食街'],
   ['fashion','万达 2F · 以纯'],['sports','万达 1F · 阿迪达斯'],['anta','万达 1F · 安踏'],['shoes','万达 2F · 大东'],['haidilao','万达 2F · 海底捞优选店'],
   ['cinema','万达 4F · 万达影城'],['dining','万达 4F · 嗨吃围炉'],['banquet','万达 4F · 海龙阁酒家'],['lift3','万达 B2 · 3 号梯'],
   ['kart','万达卡丁车'],['claw','万达抓娃娃'],['market','万达超市'],['parking','万达车库入口'],
 ])
 export function linkedStop(id:string|null){
   if(!id)return
-  const target=wandaLinks.get(id)
-  return mallStops.find(v=>v.name===target)??shopStops.find(v=>v.name===target)
+  const target=visitLinks.get(id)
+  return viewpoints.find(v=>v.name===target)??plazaStops.find(v=>v.name===target)??
+    mallStops.find(v=>v.name===target)??shopStops.find(v=>v.name===target)
 }
 
 // Search individual shop names without covering the city map in pins.
@@ -139,7 +156,36 @@ function entrance(i:number){
   const point=plazaPoint(stop.x,stop.z),focus=plazaPoint(door.x,door.z)
   return {point,yaw:Math.atan2(focus.x-point.x,point.z-focus.z),pitch:i?-.202:-.213}
 }
+function view(site:Plaza,u:number,v:number,toU:number,toV:number,pitch:number){
+  return {point:onPlaza(site,u,v),yaw:Math.atan2(toU-u,v-toV)-site.a,pitch}
+}
+// Additional stops remain searchable without stacking pins on the main
+// landmarks. These also supply the local guides and the return route on tickets.
+export const plazaStops:Viewpoint[]=[
+  {name:'东堤南路望嘉燕',...view(jiayan,-43,57,-6,-5,-.211),portrait:.72,
+    desc:'从文光公园一侧回望玻璃转角、悦江府高楼和南侧的尖顶商铺。'},
+  {name:'北京桥东望龙兴',...view(longxing,-133.289,-81.708,-62,-13,-.113),portrait:.52,
+    desc:'站在北京桥东端，顺着北京东一路看转角灯带。在相机里切到夜景，红色灯幕会沿街亮起。'},
+  {name:'北京东一路望龙兴',...view(longxing,-105.775,67.945,-60,-14,-.106),portrait:.52,
+    desc:'朝北京桥方向回望广场，寻找红宝石屋顶字、南侧大屏和街角招牌。'},
+  {name:'文光天地中庭',...view(jiayan,14,18.9,14,-8,-.319),portrait:.7,
+    desc:'影城白字下的玻璃门通往四层通高的中庭。向前走，进门按 E 可选座看原创短片。'},
+  {name:'文光 LED 影城',...view(jiayan,14,-12,14,-33,-.292),portrait:.83,
+    desc:'沿中庭走到影城售票区。按 E 选片、选座或凭本店的电影票续看。厅位和节目为游戏设计。'},
+  {name:'嘉燕外广场',...view(jiayan,-55,-12.7,-58,-12.7,.015),
+    desc:'小吃摊在大屏旁的广场上，走近摊位按 E 购买糖水、牛腩粉或簸箕炊。'},
+  {name:'龙兴惠顺多超市',...view(longxing,1,-7.3,1,-22,.016),portrait:.51,
+    desc:'从广场入口进店，按 E 挑选商品。两家惠顺多共用购物篮，结账后商品会放进背包。'},
+  {name:'龙兴惠顺多收银台',...view(longxing,15,-7.39,15,-2.13,.013),portrait:.54,
+    desc:'出口旁的收银区，按 E 查看购物篮、确认结账。'},
+  {name:'龙兴美食街',...view(longxing,33.3,18.83,33.3,22,.028),
+    desc:'外广场的小吃嘉年华。走到摊前按 E 买烤串、鱿鱼或柠檬茶。'},
+]
 export const viewpoints:Viewpoint[]=[
+  {name:jiayan.name,...view(jiayan,-57,23,-33,-8,-.248),portrait:.87,
+    desc:'文光公园对面，玻璃转角亮起橘子和桥塔灯画。按 E 可导航到中庭、文光 LED 影城或小吃摊。'},
+  {name:longxing.name,...view(longxing,-72,35,-37,-4,-.204),portrait:.85,
+    desc:'北京桥东侧的原忠信百货。沿波浪形外墙走到惠顺多或外广场夜市，按 E 查看导览。'},
   {name:'化州万达广场',...entrance(0),
     desc:'金沙路边的 2 号门。穿过银色挑檐下的玻璃门，可以沿首层连廊走到另一端的 1 号门。'},
   {name:'万达广场1号门',...entrance(1),

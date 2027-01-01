@@ -56,10 +56,13 @@ export function rasterize({bounds,lines}:GridPlan){
     const count=lines[i++],radius=lines[i++]
     const p=lines.subarray(i,i+count)
     i+=count
-    if(!radius)fillShape(p)
-    for(let j=0;j<p.length-(radius?2:0);j+=2){
+    // A narrow doorway may need less than the default 1.22 m buffer.
+    // Always preserve the obstacle polygon itself.
+    const road=radius>0
+    if(!road)fillShape(p)
+    for(let j=0;j<p.length-(road?2:0);j+=2){
       const k=(j+2)%p.length
-      paintLine(p[j],p[j+1],p[k],p[k+1],radius||1.22,radius?10:0)
+      paintLine(p[j],p[j+1],p[k],p[k+1],Math.abs(radius)||1.22,road?10:0)
     }
   }
   costs.fill(0,0,stride);costs.fill(0,cells-stride)

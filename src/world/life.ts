@@ -5,6 +5,7 @@ import { cats, groundHeight, isClear, pavilion, places, type Place } from '../ga
 import { byWater } from '../game/riverside.ts'
 import { profiles } from '../game/bridges.ts'
 import { foodCourt, shopStaff, visits } from '../game/shopLife.ts'
+import { forecourtWalks, plazaVendors } from '../game/plazas.ts'
 import { floorIndex, groceryRoute, heightOf, shopperRoutes } from '../game/mallLevels.ts'
 import { walks as mallWalks } from '../game/wanda.ts'
 import { arenaPromenade, arenaWalks } from '../game/kangjing.ts'
@@ -69,6 +70,7 @@ for(const b of profiles)if(b.arches)for(const s of [-1,1]){
 for(const [i,path] of mallWalks.entries())track(walkway--,4,i===0?3.86:i===1?2.93:1.73,0,path)
 for(const floor of [1,2,3])for(const path of shopperRoutes)track(walkway--,4,1.33,0,path,floor)
 track(walkway--,4,1.28,0,groceryRoute,-1)
+for(const path of forecourtWalks)track(walkway--,4,1.11,0,path)
 for(const {line,floor} of visits)track(walkway--,4,1.08,0,line,floor)
 function sample(t:Track,d:number,side:number,forward:number):Sample {
   const s=t.route.find(p=>p.start+p.len>=d)??t.route[t.route.length-1]
@@ -355,7 +357,7 @@ export class Life {
     }
     // At this distance from the park reuse the party's actors for the
     // stationary cinema and dining guests. All are inside solid fixtures.
-    const diners=floor===1||floor===3?foodCourt(p):undefined
+    const diners=floor===1||floor===3?foodCourt(p):plazaVendors(p)
     for(const [i,guest] of this.guests.entries()){
       const {person,body,home,bearing}=guest
       if(changed)this.resetResident(guest)
@@ -369,7 +371,7 @@ export class Life {
         person.animate(t+i,dt,{speed:0})
         if(spot.pose==='eating')person.dine(t+i,0,new T.Vector3(-.184,1.002,.409))
         else if(spot.pose==='waiting')person.sitOnBench(.48*Math.sin(t*.719))
-        else person.poseCounter(t,.326)
+        else person.poseCounter(t,clamp((5.2-distance(spot,p))*.36,.32,1))
         continue
       }
       person.root.visible=(view==='feast'||t<this.partyUntil||!!body.reaction)&&distance(p,pavilion)<35

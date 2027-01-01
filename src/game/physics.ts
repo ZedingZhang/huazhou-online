@@ -6,12 +6,14 @@ import { arenaGround, concourse, inArena, nearArena } from './kangjing.ts'
 import { clamp, level, type Point } from './math.ts'
 
 export type Obstacle=ReturnType<typeof extent>&{
-  p:Line, h:number, kind:'wall'|'plant'|'prop'|'water'|'ceiling',base:number,dynamic?:boolean
+  p:Line, h:number, kind:'wall'|'plant'|'prop'|'water'|'ceiling',base:number,dynamic?:boolean,pathMargin?:number
 }
 export const obstacles:Obstacle[]=[]
 const index=new AreaIndex<Obstacle>(18)
 export function polygon(p:Line,h:number,kind:Obstacle['kind']='wall',base=0){
-  register({p,h,kind,base,...extent(p)})
+  const o:Obstacle={p,h,kind,base,...extent(p)}
+  register(o)
+  return o
 }
 function register(o:Obstacle){
   obstacles.push(o)
