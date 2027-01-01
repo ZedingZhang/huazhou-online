@@ -12,7 +12,7 @@ import { distance } from '../src/game/math.ts'
 import { Motion } from '../src/game/motion.ts'
 import { isClear, roomFor, sheltered } from '../src/game/physics.ts'
 import { atCounter, forecourtWalks, furniture, guideAt, interiors, jiayan, longxing,
-  onPlaza, plazaCoords, plazaShells, plazaVendors, shelves, skyline, superseded, tills, vendors } from '../src/game/plazas.ts'
+  onPlaza, plazaCoords, plazaShells, plazaVendors, shelves, shopperWalks, skyline, superseded, tills, vendors } from '../src/game/plazas.ts'
 import { eat, fresh, readState } from '../src/game/progress.ts'
 import { retailSpot } from '../src/game/retail.ts'
 import { changeCart, checkout } from '../src/game/shopping.ts'
@@ -88,10 +88,26 @@ test('both doors shelter pedestrians under the canopy and physically exclude car
     for(let i=-40;i<=40;i++)assert.ok(!roomFor(vehicleBody('car',at(i/10,.97),r.site.a)))
     assert.ok(roomFor(vehicleBody('car',at(0,6),r.site.a)))
   }
-  for(const line of forecourtWalks)segments(line,(x,z,u,v,len)=>{
+  for(const line of new Set([...forecourtWalks,...shopperWalks]))segments(line,(x,z,u,v,len)=>{
     const n=Math.ceil(len*4)
     for(let i=0;i<=n;i++)assert.ok(isClear({x:x+(u-x)*i/n,z:z+(v-z)*i/n},.38))
   })
+})
+
+test('a slight sidestep near an entry post slides past its round shoulder on foot',()=>{
+  for(const r of interiors)for(const across of [-1,1])for(const run of [false,true]){
+    // Walking straight after a pedestrian moves us a little off centre
+    // should not catch on the flat face of a square collision box.
+    for(const offset of [-1.11,-.92,.92,1.11]){
+      const state=fresh()
+      state.position=onPlaza(r.site,r.door+offset,.97+across*3)
+      state.yaw=-r.site.a+(across===1?0:Math.PI)
+      const walker=new Motion(state)
+      for(let tick=0;tick<(run?96:240);tick++)walker.move(1/60,tick/60,0,1,run)
+      const end=plazaCoords(r.site,state.position)
+      assert.ok((end.z-.97)*across< -2,JSON.stringify({plaza:r.site.name,across,offset,run,end}))
+    }
+  }
 })
 
 function walk(from,to){

@@ -96,17 +96,19 @@ export function layout(){
   for(const b of skyline)polygon(b.p,b.h,'wall',b.start)
   for(const f of furniture){
     const {site,u,v,w,d,h,a,kind}=f
-    if(kind==='basin'){
-      const path:number[]=[]
-      for(let i=0;i<32;i++){
-        const t=i*Math.PI/16,p=onPlaza(site,u+Math.sin(t)*w/2,v+Math.cos(t)*d/2)
+    if(kind==='basin'||kind==='doorPost'||kind==='bollard'){
+      // Match the round mesh so a glancing step can slide off either
+      // shoulder of a post even when another walker has nudged us aside.
+      const path:number[]=[],sides=kind==='basin'?32:12
+      for(let i=0;i<sides;i++){
+        const t=i*Math.PI*2/sides,p=onPlaza(site,u+Math.sin(t)*w/2,v+Math.cos(t)*d/2)
         path.push(p.x,p.z)
       }
-      polygon(path,h,'prop')
+      const item=polygon(path,h,'prop')
+      if(kind==='doorPost')item.pathMargin=.59
     }else{
       const p=onPlaza(site,u,v)
-      const item=prop(p.x,p.z,w,d,h,site.a+a)
-      if(kind==='doorPost')item.pathMargin=.59
+      prop(p.x,p.z,w,d,h,site.a+a)
     }
   }
   underpass()

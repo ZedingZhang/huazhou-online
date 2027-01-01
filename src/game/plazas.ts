@@ -131,8 +131,9 @@ for(const [i,u] of tills.entries())feature(longxing,'till',u,-4.295,1.45,2.97,1.
 for(const {u,v,a,k,site} of vendors)feature(site,'stand',u,v,3.81,2.39,2.98,a,k)
 // Removable posts keep the shop floor free of cars. Foot traffic can
 // pass in both directions through the gaps between them.
-for(const r of interiors)for(const dx of [-3.03,-1.01,1.01,3.03]){
-  feature(r.site,'doorPost',r.door+dx,.97,.32,.32,.806)
+const postSpacing=2.02
+for(const r of interiors)for(const i of [-1.5,-.5,.5,1.5]){
+  feature(r.site,'doorPost',r.door+i*postSpacing,.97,.32,.32,.806)
 }
 for(const [u,v] of [[-60,35],[-19.6,36],[9.4,35],[48,35],[-33,17],[42,20]]){
   feature(longxing,'yardLamp',u,v,.41,.41,6.866)
@@ -186,12 +187,20 @@ export function guideAt(p:Point){
 
 // Mark pedestrian passages on the pathfinding grid. In particular the
 // space under the canopy is a shorter way around the fountain than the road.
-export const forecourtWalks=[
+const crossings=[
   outline(jiayan,[[-55,-19],[-55,-6],[-49,4],[-26,3],[14,3],[34,2]]),
   outline(jiayan,[[-57,23],[-41,6],[-26,3]]),
-  outline(jiayan,[[14,35],[14,14],[14,-29]]),
-  outline(longxing,[[-72,35],[-51,24],[-32,14],[-22,6],[1,6],[1,-27]]),
+  outline(longxing,[[-72,35],[-51,24],[-32,14],[-22,6],[1,6]]),
   outline(longxing,[[1,-7.2],[15,-7.2]]),
-  outline(longxing,[[1,60],[1,19],[1,6]]),
   outline(longxing,[[1,19],[33,19],[45,19],[45,36],[59,49]]),
 ]
+// Route the player down the middle. Shoppers use the gaps on either
+// side so an oncoming crowd doesn't push the player against the posts.
+function passages(offset:number){
+  return interiors.map(({site,door})=>{
+    const u=door+offset
+    return outline(site,[[u,site===jiayan?35:60],[u,site===jiayan?-29:-27]])
+  })
+}
+export const forecourtWalks=[...crossings,...passages(0)]
+export const shopperWalks=[...crossings,...passages(-postSpacing),...passages(postSpacing)]
