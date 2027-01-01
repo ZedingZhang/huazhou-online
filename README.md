@@ -22,8 +22,10 @@
 
 | 搜索地点 | 到了以后 |
 | --- | --- |
+| [茂和购物中心](https://zedingzhang.github.io/huazhou-online/?visit=maohe)、嘉荣购物广场、橘洲一号 | 在北京东三路看弧幕和灯框，走进 1 号门按 E 选目的地。可以自动换层，也可以到[扶梯](https://zedingzhang.github.io/huazhou-online/?visit=mh-stairs)或[直梯](https://zedingzhang.github.io/huazhou-online/?visit=mh-lift)前按 E。[实机画面与实拍对照](docs/实景参考.md#茂和购物中心) |
+| [嘉荣超市](https://zedingzhang.github.io/huazhou-online/?visit=mh-market)、[茂和童乐汇](https://zedingzhang.github.io/huazhou-online/?visit=mh-play)、[中娱国际巨幕影城](https://zedingzhang.github.io/huazhou-online/?visit=mh-cinema) | 一楼选购商品，单笔满 10 金币赠甜橙。二楼逛[苏宁易购](https://zedingzhang.github.io/huazhou-online/?visit=mh-suning)或[抓娃娃](https://zedingzhang.github.io/huazhou-online/?visit=mh-claw)。三楼吃[椒王火锅](https://zedingzhang.github.io/huazhou-online/?visit=mh-pot)、买票选座看原创短片。 |
 | [嘉燕文光天地](https://zedingzhang.github.io/huazhou-online/?visit=jiayan)、嘉燕悦江府、文光广场 | 在转角大屏前按 E 打开导览，点「夜景取景」看桥塔灯画。沿玻璃幕墙走到[主入口](https://zedingzhang.github.io/huazhou-online/?visit=wg-hall)，进中庭后可以在[文光 LED 影城](https://zedingzhang.github.io/huazhou-online/?visit=wg-cinema)选座看原创短片。 |
-| [龙兴广场](https://zedingzhang.github.io/huazhou-online/?visit=longxing)、忠信百货 | 入夜后看转角的波浪灯幕。按 E 导航到[惠顺多超市](https://zedingzhang.github.io/huazhou-online/?visit=lx-market)，挑选商品后可走到收银台结账。两家惠顺多共用购物篮。 |
+| [龙兴广场](https://zedingzhang.github.io/huazhou-online/?visit=longxing)、忠信百货 | 入夜后看转角的波浪灯幕。按 E 导航到[惠顺多超市](https://zedingzhang.github.io/huazhou-online/?visit=lx-market)，挑选商品后可走到收银台结账。两家惠顺多和茂和的嘉荣超市共用购物篮。 |
 | [嘉燕外广场](https://zedingzhang.github.io/huazhou-online/?visit=wg-fair)、[龙兴美食街](https://zedingzhang.github.io/huazhou-online/?visit=lx-fair) | 走近小吃摊按 E，花 4 枚金币吃一份牛腩粉或烤鱿鱼，回满体力并获得 95 秒畅跑。 |
 | 东堤南路望嘉燕、北京桥东望龙兴、北京东一路望龙兴 | 从路边看两处广场，或在地图选中商场，点「航拍」看周边街区。[实机画面与取景资料](docs/实景参考.md#嘉燕文光天地与龙兴广场) |
 | 绿景万达、万达广场1号门、万达中庭 | 从金沙路 2 号门进商场，走过三处天窗下的首层连廊，到湖景路口的 1 号门。点「航拍」可看商场和周围的绿景国际花城。 |
@@ -120,7 +122,7 @@
 
 ## 城区对照
 
-地图以真实化州城区的道路、水系、铁路和建筑数据为基础。东西约 5.12 公里，南北约 4.92 公里，矩形范围含水面和不可进入的建筑。可检索 306 个具名街道地点、七座过江公路桥和 18 个互动地点。道路和地形经过游戏化处理，部分建筑和店铺为推算或虚构。请勿用于现实导航。
+地图以真实化州城区的道路、水系、铁路和建筑数据为基础。东西约 5.42 公里，南北约 4.92 公里，矩形范围含水面和不可进入的建筑。可检索 309 个具名街道地点、七座过江公路桥和 18 个互动地点。道路和地形经过游戏化处理，部分建筑和店铺为推算或虚构。请勿用于现实导航。
 
 - 地图上方为北。点「街区」看细节，拖动平移、滚轮或双指缩放。选中地点后，「沿路前往」会自动移动，「直接到达」会跳转到附近可站立的位置。「任务地点」恢复当前委托。
 - 深灰为来自公开数据的建筑轮廓，两种浅灰为临街与街区内部的补建轮廓，褐色为手工地标。点「隐藏补建」可在二维地图中只看参考建筑轮廓。放大后直接点楼房，可查看轮廓来源和估计层数。

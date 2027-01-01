@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { banks, flightRun, heightOf, laneOffset, nearMall, rideTime } from '../game/mallLevels.ts'
 import { clamp, type Point } from '../game/math.ts'
+import { maohe, mhBanks, mhPoint, nearMaohe } from '../game/maohe.ts'
 import { garage, mallPoint, wanda } from '../game/wanda.ts'
 import { type TownBuilder, type World } from './builder.ts'
 import { Batch } from './geometry.ts'
@@ -8,12 +9,13 @@ import { boardUV, floorUV } from './mallSigns.ts'
 import { ink, silver } from './wandaShapes.ts'
 
 const steps=34
-const flights=banks.flatMap(b=>Array.from({length:b.to-b.from},(_,i)=>({
+const flightsFor=(group:typeof banks)=>group.flatMap(b=>Array.from({length:b.to-b.from},(_,i)=>({
   ...b,low:heightOf(b.from+i),high:heightOf(b.from+i+1),
 })))
-export function escalators(w:TownBuilder){
+const flights=flightsFor(banks),mhFlights=flightsFor(mhBanks)
+export function escalators(w:TownBuilder,group=banks){
   const b=w.base,half=flightRun/2
-  for(const {x,z,low,high} of flights)w.local(x,low,z,0,()=>{
+  for(const {x,z,low,high} of flightsFor(group))w.local(x,low,z,0,()=>{
     const h=high-low,len=Math.hypot(h,flightRun),angle=Math.atan2(h,flightRun)
     // Satin metal stringers and the parallel strips visible from the atrium.
     b.box(0,h/2-.46,0,len,.68,3.26,0x232528,0,0,angle)
@@ -34,14 +36,14 @@ export function escalators(w:TownBuilder){
       }
     }
   })
-  for(const bnk of banks)for(let floor=bnk.from;floor<=bnk.to;floor++){
+  for(const bnk of group)for(let floor=bnk.from;floor<=bnk.to;floor++){
     const {x,z}=bnk
     w.local(x,heightOf(floor),z,0,()=>{
       const signs=w.layer('mallSigns')
       for(const s of [-1,1]){
         if((s===1&&floor===bnk.from)||(s===-1&&floor===bnk.to)){
           b.box(s*half,.537,0,.161,1.12,3.32,ink)
-          signs.plane(s*(half+.091),.563,0,3.19,.72,0xffffff,s*Math.PI/2,0,floorUV(floor))
+          signs.plane(s*(half+.091),.563,0,3.19,.72,0xffffff,s*Math.PI/2,0,floorUV(floor,group===mhBanks))
           continue
         }
         const a=s*Math.PI/2
@@ -74,11 +76,10 @@ export function escalators(w:TownBuilder){
   }
 }
 
-// A single shared tread mesh supplies both directions at all eleven pairs.
+// A single shared tread mesh supplies both directions at both malls.
 // Wrapping is hidden at the comb plates. The leading edge stays horizontal.
 export function movingParts(world:World){
   const group=new T.Group(),tread=new Batch(),run=flightRun/steps
-  group.position.set(wanda.x,0,wanda.z);group.rotation.y=wanda.a
   world.scene.add(group)
   tread.box(0,-.071,0,run+.005,.206,1.438,0x34393c)
   tread.box(-run*.442,.035,0,.032,.013,1.41,0xe4bb47)
@@ -101,16 +102,21 @@ export function movingParts(world:World){
   })
   const matrix=new T.Matrix4()
   return (p:Point,time:number)=>{
-    group.visible=nearMall(p)
+    const mh=nearMaohe(p)
+    group.visible=mh||nearMall(p)
     if(!group.visible)return
-    const at=mallPoint(p),y=p.y??0
+    const mall=mh?maohe:wanda
+    group.position.set(mall.x,0,mall.z)
+    group.rotation.y=mall.a
+    const at=mh?mhPoint(p):mallPoint(p),y=p.y??0
     const gate=clamp((19-Math.hypot(at.x-133.52,at.z-garage.z))/10)
     for(const {s,mesh,tip} of bars){
+      mesh.visible=!mh
       mesh.rotation.x=-s*1.44*gate
       tip.rotation.x=-mesh.rotation.x
     }
     let n=0
-    for(const {x,z,low,high} of flights){
+    for(const {x,z,low,high} of mh?mhFlights:flights){
       if(Math.abs(at.x-x)>58||y<low-9||y>high+8)continue
       for(const dir of [-1,1])for(let i=0;i<steps;i++){
         const t=(i/steps+dir*(time/(rideTime*.8)%1)+1)%1

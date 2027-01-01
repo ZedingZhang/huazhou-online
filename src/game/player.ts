@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { profiles } from './bridges.ts'
+import { atMaoheGuide } from './maohe.ts'
+import { photoStop, type Viewpoint } from './viewpoints.ts'
 import { Aerial } from './aerial.ts'
 import { Motion } from './motion.ts'
-import { garageCameraLimit, inBasement, mallYaw, nearMall, rampAt, rideTime } from './mallLevels.ts'
+import { garageCameraLimit, inBasement, flightYaw, nearMall, rampAt, rideTime } from './mallLevels.ts'
 import { settle } from './underpass.ts'
-import { clamp, damp, type Point } from './math.ts'
+import { angleDiff, clamp, damp, distance, type Point } from './math.ts'
 import { Person } from '../world/people.ts'
 import { Bicycle } from '../world/bicycle.ts'
 import { fallenBike } from '../world/chassis.ts'
@@ -42,6 +44,7 @@ export class Player extends Motion {
   private arm=4.45
   private shoulder=0
   private lead=new T.Vector3()
+  private arrival?:Viewpoint
   private talk?:{focus:T.Vector3,eye:T.Vector3}
   readonly aerial=new Aerial()
   view:'walk'|'aerial'|'tower'|'photo'|'talk'|'fish'|'feast'|'boat'|'cruise'='walk'
@@ -72,7 +75,32 @@ export class Player extends Motion {
     this.camera.fov=innerWidth<innerHeight?65:56
     this.camera.updateProjectionMatrix()
   }
+  // The last leg from the lift often runs past a counter rather than
+  // towards it. Only reframe a named stop, and yield at once to input.
+  protected override onArrival(to:Point){
+    if(this.mounted||!atMaoheGuide(to))return
+    const shot=photoStop(to)
+    if(shot&&distance(shot.point,to)<.03)this.arrival=shot
+  }
+  private faceArrival(dt:number){
+    const shot=this.arrival,s=this.state
+    if(!shot)return
+    if(this.view!=='walk'||this.speed>.01||this.escalator||this.guiding||this.mounted||this.recovering){
+      this.arrival=undefined
+      return
+    }
+    const k=this.reducedMotion.matches?1:1-Math.exp(-dt*7.55)
+    s.yaw+=angleDiff(s.yaw,shot.yaw)*k
+    s.heading+=angleDiff(s.heading,Math.PI-shot.yaw)*k
+    this.pitch+=(shot.pitch-this.pitch)*k
+    if(shot.portrait&&this.camera.aspect<.85){
+      this.sightseeing+=(shot.portrait-this.sightseeing)*k
+      this.shoulder=1.23
+    }
+    if(Math.abs(angleDiff(s.yaw,shot.yaw))+Math.abs(this.pitch-shot.pitch)<.004)this.arrival=undefined
+  }
   rotate(x:number,y:number){
+    this.arrival=undefined
     if(this.view==='cruise'){this.boat.cruise.look(x,y);return}
     if(this.view==='boat'){this.boat.look(x,y);return}
     if(this.view==='aerial'){this.aerial.turn(x,y);return}
@@ -82,6 +110,7 @@ export class Player extends Motion {
     this.looking=true
   }
   lookAt(heading:number,pitch=.068) {
+    this.arrival=undefined
     if(this.view==='walk'&&pitch===.068)this.sightseeing=0
     this.state.yaw=heading
     this.pitch=pitch
@@ -226,6 +255,7 @@ export class Player extends Motion {
     if(this.view==='fish')this.fishing.animate(t,this.inZone)
   }
   updateCamera(dt:number,instant=false){
+    this.faceArrival(dt)
     const s=this.state,p=s.position,cam=this.camera
     const airborne=this.view==='aerial'
     const near=airborne?4:.081
@@ -281,7 +311,7 @@ export class Player extends Motion {
       // Track just behind the rider within the width of the well. A full
       // chase boom would intersect the landing as the stair descends.
       const {dir,elapsed}=this.escalator
-      const yaw=mallYaw(dir*Math.PI/2),h=p.y??0
+      const yaw=flightYaw(this.escalator.bank,dir*Math.PI/2),h=p.y??0
       const dx=Math.sin(yaw),dz=-Math.cos(yaw)
       const angle=clamp((elapsed-.18)*1.8)*clamp((rideTime-.15-elapsed)*1.8)
       const rise=dir*angle

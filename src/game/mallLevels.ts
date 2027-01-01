@@ -1,5 +1,6 @@
 import { inside, rectangle } from '../geo/city.ts'
 import { clamp, distance, type Point } from './math.ts'
+import { inMaohe, mhBanks, mhDoor, mhLift, mhPoint, mhPosition } from './maohe.ts'
 import { aisle, atria, galleryEscalators, galleryLevel, garage, mallPoint, plazaLine, plazaPoint, wanda } from './wanda.ts'
 
 // Floor zero is the pedestrian street. Local coordinates are shared by the
@@ -13,7 +14,8 @@ export const mallPosition=(x:number,z:number,floor=0):Point=>({...plazaPoint(x,z
 export const mallYaw=(heading:number)=>Math.PI-wanda.a-heading
 export const nearMall=(p:Point)=>Math.abs(p.x-wanda.x)<182&&Math.abs(p.z-wanda.z)<149
 export const inBasement=(p:Point)=>(p.y??0)<-.005&&nearMall(p)
-export const floorIndex=(p:Point)=>nearMall(p)?clamp(Math.round((p.y??0)/((p.y??0)<0?deck:galleryLevel)),-2,3):0
+export const floorIndex=(p:Point)=>nearMall(p)?clamp(Math.round((p.y??0)/((p.y??0)<0?deck:galleryLevel)),-2,3):
+  inMaohe(p)?clamp(Math.round((p.y??0)/galleryLevel),0,2):0
 const publicSpace=plazaLine(aisle)
 export const inGallery=(p:Point)=>nearMall(p)&&inside(p.x,p.z,publicSpace)
 export const liftBanks=[-49,64]
@@ -51,14 +53,19 @@ export const banks=[
   {...basementBank,from:-2,to:0},
 ]
 export const stairHole=({x,z}:Point)=>rect(x,z,flightRun,wellWidth)
-export const landing=(p:Point,dir:number,floor:number)=>mallPosition(p.x-7.18*dir,p.z-laneOffset*dir,floor)
+type Bank=Point & {maohe?:boolean}
+export const flightYaw=(bank:Bank,heading:number)=>bank.maohe?Math.PI-heading:mallYaw(heading)
+export const flightPosition=(bank:Bank,x:number,z:number,floor=0)=>
+  bank.maohe?mhPosition(x,z,floor):mallPosition(x,z,floor)
+export const landing=(p:Bank,dir:number,floor:number)=>flightPosition(p,p.x-7.18*dir,p.z-laneOffset*dir,floor)
 export const rideTime=5.6
-export type Flight={bank:Point,from:number,dir:number}
+export type Flight={bank:Bank,from:number,dir:number}
 export function availableFlight(p:Point):Flight|undefined{
-  if(!nearMall(p))return
+  const group=nearMall(p)?banks:inMaohe(p)?mhBanks:undefined
+  if(!group)return
   const from=floorIndex(p)
   if(Math.abs(heightOf(from)-(p.y??0))>.06)return
-  for(const bank of banks){
+  for(const bank of group){
     if(from<bank.from||from>bank.to)continue
     for(const dir of [1,-1]){
       if(from+dir<bank.from||from+dir>bank.to)continue
@@ -67,6 +74,7 @@ export function availableFlight(p:Point):Flight|undefined{
   }
 }
 export function availableLift(p:Point){
+  if(inMaohe(p)&&distance(p,mhDoor(floorIndex(p)))<2.55)return mhLift
   if(!nearMall(p))return
   return liftBanks.find(x=>distance(p,liftDoor(x,floorIndex(p)))<2.58&&mallPoint(p).z<8.32)
 }
@@ -87,6 +95,7 @@ export function rampAt(p:Point){
     (r.floor===0?(y<0||x>=115)&&y<=0&&y>=-deck-.1:y< -deck+.1))
 }
 export function mallSurface(p:Point){
+  if((p.y??0)>0&&inMaohe(p))return p.y!
   if(!nearMall(p))return 0
   const y=p.y??0
   if(y>0)return y
@@ -103,14 +112,17 @@ export function mallSurface(p:Point){
   return y< -deck*1.5?-2*deck:y< -deck/2?-deck:0
 }
 export function restoreMallPosition(p:Point){
-  if(!nearMall(p)||!p.y)return
-  const {x,z}=mallPoint(p),floor=floorIndex(p)
+  if(!p.y)return
+  const mh=inMaohe(p)
+  if(!mh&&!nearMall(p))return
+  const {x,z}=mh?mhPoint(p):mallPoint(p),floor=floorIndex(p)
   // Saving mid-ride must never put a returning player in the open well.
-  for(const b of banks)if(floor>=b.from&&floor<=b.to&&Math.abs(z-b.z)<wellWidth/2+.35&&Math.abs(x-b.x)<flightRun/2+.38){
+  for(const b of mh?mhBanks:banks)if(floor>=b.from&&floor<=b.to&&Math.abs(z-b.z)<wellWidth/2+.35&&Math.abs(x-b.x)<flightRun/2+.38){
     Object.assign(p,landing(b,x<b.x?1:-1,floor))
     return
   }
-  if(p.y>0)p.y=inGallery(p)?heightOf(floor):0
+  if(mh)p.y=heightOf(floor)
+  else if(p.y>0)p.y=inGallery(p)?heightOf(floor):0
   else if(Math.abs(x)>126||z< -40||z>38)p.y=rampAt(p)?mallSurface(p):0
 }
 

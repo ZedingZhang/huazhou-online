@@ -28,7 +28,7 @@ test('street sign posts block the bumper but only the elevated panels intercept 
 })
 
 test('real city projection, extent and named transport network',()=>{
-  assert.equal(bounds.east-bounds.west,5120)
+  assert.equal(bounds.east-bounds.west,5420)
   assert.equal(bounds.south-bounds.north,4920)
   assert.ok(Math.abs(coords(pagoda).lon-110.643649)<.00002)
   assert.ok(Math.abs(coords(pagoda).lat-21.641777)<.00002)
@@ -47,7 +47,7 @@ test('published footprint totals distinguish both estimated layers from source p
     if(x>=bounds.west&&x<=bounds.east&&z>=bounds.north&&z<=bounds.south)playable[k]++
   }
   assert.deepEqual(total,[20783,2455,16592])
-  assert.deepEqual(playable,[17422,2213,14572])
+  assert.deepEqual(playable,[18741,2301,15178])
 })
 
 test('transferred and local grids produce the same walk and a blocked worker falls back',async()=>{

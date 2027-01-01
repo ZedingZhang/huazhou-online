@@ -4,8 +4,9 @@ import { restaurant } from '../game/dining.ts'
 import { Fitting } from './fitting.ts'
 import { isBoutique, seatedDining, tenants, type Shop } from '../game/shops.ts'
 import { directoryPage, marketPage, receipt, shopPage } from './shopping.ts'
+import { atMaoheGuide, inMaohe, mhDirectory, mhFloors } from '../game/maohe.ts'
 import { atCounter, guideAt } from '../game/plazas.ts'
-import { foodBooth, plazaGuide } from './plazaGuide.ts'
+import { foodBooth, maoheGuide, plazaGuide } from './plazaGuide.ts'
 import { retailSpot } from '../game/retail.ts'
 import { filmFor, finishFilm, recordFilm } from '../game/cinema.ts'
 import { Menu } from './menu.ts'
@@ -245,24 +246,25 @@ export class Panels {
     const spot=retailSpot(this.s.position)
     if(spot?.kind!=='market')return
     const wrap=this.wrap.querySelector('.content')
-    const content=marketPage(this.s,this.section,basket,spot.register,spot.branch==='longxing')
+    const content=marketPage(this.s,this.section,basket,spot.register,spot.branch)
     if(this.mode==='market'&&wrap){
       const top=wrap.scrollTop
       wrap.innerHTML=content
       wrap.scrollTop=top
-    }else this.open('market',spot.branch==='longxing'?'惠顺多超市 · 龙兴广场':'惠顺多超市 · B1',content)
+    }else this.open('market',spot.branch==='maohe'?'嘉荣超市 · 茂和 1F':spot.branch==='longxing'?'惠顺多超市 · 龙兴广场':'惠顺多超市 · B1',content)
   }
   private cinema(key=''){
     const s=this.s,spot=retailSpot(s.position)
-    const local=spot?.kind==='cinema'
+    const local=spot?.kind==='cinema',zhongyu=local&&spot.venue==='zhongyu'
+    const title=zhongyu?'中娱国际巨幕影城':local?'文光 LED 影城':'万达影城'
     if(!local&&(spot?.kind!=='shop'||spot.shop.id!=='cinema'))return
     if(key==='snacks'){
-      if(local)this.open('shop','文光 LED 影城',foodBooth('爆米花套餐',s.coins))
+      if(local)this.open('shop',title,foodBooth('爆米花套餐',s.coins))
       else this.open('shop','影城卖品部',shopPage(spot.shop,s))
       return
     }
     const before=this.office.choosing
-    if(!key)this.office=new BoxOffice(local)
+    if(!key)this.office=new BoxOffice(local?spot.venue:undefined)
     const action=this.office.action(s,key)
     if(action==='admit'&&s.outing.ticket){
       this.open('screening','放映厅','<section id="projection" aria-label="放映厅"></section>')
@@ -277,8 +279,7 @@ export class Panels {
       panel.innerHTML=page
       panel.scrollTop=top
     }else{
-      const title=local?'文光 LED 影城':'万达影城'
-      this.open('cinema',title+(this.office.choosing?' · 选厅选座':local?' · 嘉燕':' · 化州店'),page)
+      this.open('cinema',title+(this.office.choosing?' · 选厅选座':zhongyu?' · 茂和':local?' · 嘉燕':' · 化州店'),page)
     }
   }
   private ordering(key=''){
@@ -319,10 +320,10 @@ export class Panels {
     if(p.escalator)return
     if(p.board()){this.hud.render(this.time,true);return}
     if(p.lift!==undefined){
-      const floor=floorIndex(s.position)
-      this.open('lift','万达广场 · 选择楼层',layers.slice().reverse().map(i=>
-        `<button data-action="lift-${i}" ${i===floor?'disabled':''}><b>${floorName(i)}</b><span>${departments[i+2]}</span>${i===floor?'当前层':icon('enter',18)}</button>`
-      ).join('')+button('mall-directory','商场导览 · 找店铺'))
+      const floor=floorIndex(s.position),mh=inMaohe(s.position)
+      this.open('lift',(mh?'茂和购物中心':'万达广场')+' · 选择楼层',(mh?mhFloors:layers).slice().reverse().map(i=>
+        `<button data-action="lift-${i}" ${i===floor?'disabled':''}><b>${floorName(i)}</b><span>${mh?mhDirectory[i]:departments[i+2]}</span>${i===floor?'当前层':icon('enter',18)}</button>`
+      ).join('')+button(mh?'plaza-guide':'mall-directory','商场导览 · 找店铺'))
       return
     }
     const store=p.mounted?undefined:retailSpot(s.position)
@@ -337,6 +338,10 @@ export class Panels {
       this.market(store.register&&pieces(s.mall.cart)>0)
       return
     }
+    if(store?.kind==='maohe'&&store.meal){
+      this.open('shop',store.meal,foodBooth(store.meal+' · 招牌套餐',s.coins))
+      return
+    }
     if(store?.kind==='shop'){
       if(isBoutique(store.shop.id)){this.fit(store.shop);return}
       if(store.shop.id==='cinema'){this.cinema();return}
@@ -348,6 +353,10 @@ export class Panels {
     if(p.driving){this.vehicle('car');return}
     if(p.byVehicle&&(!near||p.loose)){this.vehicle(p.byVehicle);return}
     if(!near&&p.ride){this.vehicle(p.rider.bicycle?'bicycle':'scooter');return}
+    if(!p.mounted&&atMaoheGuide(s.position)){
+      this.open('shop','茂和购物中心 · 导览',maoheGuide(s.position))
+      return
+    }
     const plaza=guideAt(s.position)
     if(!near&&!p.mounted&&plaza){
       const booth=atCounter(s.position)
@@ -461,12 +470,13 @@ export class Panels {
     if(this.mode==='map'&&this.hud.maps.choice.airOnly&&['travel','pin','go'].includes(key))return
     if(!['jump','wave','close'].includes(key))this.sound.effect('tap')
     if(this.game instanceof Fitting&&key!=='close')this.close()
-    if(key==='plaza-night'&&this.mode==='shop'&&guideAt(s.position)){
+    if(key==='plaza-night'&&this.mode==='shop'&&(guideAt(s.position)||atMaoheGuide(s.position))){
       this.photo.previewNight();this.view();return
     }
     if(key==='plaza-guide'){
       const site=guideAt(s.position)
-      if(site)this.open('shop',site.name+' · 导览',plazaGuide(site))
+      if(atMaoheGuide(s.position))this.open('shop','茂和购物中心 · 导览',maoheGuide(s.position))
+      else if(site)this.open('shop',site.name+' · 导览',plazaGuide(site))
       return
     }
     if(this.mode==='shop'&&key.startsWith('via-')){
@@ -479,8 +489,9 @@ export class Panels {
     if(key==='to-order'||key==='to-movie'){
       if(key==='to-movie'&&s.outing.ticket?.venue){
         this.close()
-        if(retailSpot(s.position)?.kind==='cinema')this.interact()
-        else{s.pin=null;s.waypoint=linkedStop('wg-cinema')!.point;this.guide(s.waypoint)}
+        const spot=retailSpot(s.position),venue=s.outing.ticket.venue
+        if(spot?.kind==='cinema'&&spot.venue===venue)this.interact()
+        else{s.pin=null;s.waypoint=linkedStop(venue==='zhongyu'?'mh-cinema':'wg-cinema')!.point;this.guide(s.waypoint)}
         return
       }
       const id=key==='to-movie'?'cinema':s.outing.order?.place
@@ -497,6 +508,7 @@ export class Panels {
     if((this.mode==='directory'&&key.startsWith('visit-'))||(this.mode==='market'&&key==='to-register')){
       const spot=retailSpot(s.position)
       const target=key!=='to-register'?mallTargets[Number(key.slice(6))]:
+        spot?.kind==='market'&&spot.branch==='maohe'?linkedStop('mh-till'):
         spot?.kind==='market'&&spot.branch==='longxing'?linkedStop('lx-till'):mallTargets.find(v=>v.name==='万达超市收银台')
       if(target){
         s.pin=null;s.waypoint=target.point
@@ -508,12 +520,13 @@ export class Panels {
     if(this.mode==='market'&&key!=='close'){
       const [action,n]=key.split('-'),i=Number(n)
       if(action==='pay'){
-        const order=checkout(s)
+        const spot=retailSpot(s.position)
+        if(spot?.kind!=='market')return
+        const order=checkout(s,spot.branch==='maohe')
         if(order){
           this.persist()
           this.sound.effect('pop')
-          const spot=retailSpot(s.position)
-          this.open('receipt','购物小票',receipt(order,spot?.kind==='market'&&spot.branch==='longxing'?'龙兴广场':undefined))
+          this.open('receipt','购物小票',receipt(order,spot.branch))
         }
       }else if(action==='put'||action==='less'){
         if(changeCart(s.mall,i,action==='put'?1:-1))this.persist()
@@ -536,7 +549,7 @@ export class Panels {
     if(this.mode==='lift'&&key.startsWith('lift-')){
       const floor=Number(key.slice(5))
       if(p.takeLift(floor)){
-        this.finish(floorName(floor)+' · '+departments[floor+2])
+        this.finish(floorName(floor)+' · '+(inMaohe(s.position)?mhDirectory[floor]:departments[floor+2]))
       }
       return
     }

@@ -31,7 +31,9 @@ export function changeCart({cart,bag}:MallSave,i:number,n:number){
   cart[i]+=n
   return true
 }
-export function checkout(s:Progress){
+export const giftCost=10
+const orange=goods.findIndex(g=>g.art==='orange')
+export function checkout(s:Progress,maohe=false){
   const {cart,bag}=s.mall
   if(cart.length!==goods.length||cart.some((n,i)=>!Number.isInteger(n)||n<0||n>9||n+bag[i]>999))return
   const total=totalPrice(cart)
@@ -40,7 +42,10 @@ export function checkout(s:Progress){
   s.coins-=total
   for(const i of cart.keys())bag[i]+=cart[i]
   cart.fill(0)
-  return {items,total,balance:s.coins}
+  // A simplified in-game version of the mall's spend-and-receive event.
+  const gift=maohe&&total>=giftCost&&bag[orange]<999
+  if(gift)bag[orange]++
+  return {items,total,balance:s.coins,...(gift?{gift:goods[orange].name}:{})}
 }
 export function useItem(s:Progress,i:number){
   const item=goods[i]

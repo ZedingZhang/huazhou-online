@@ -1,4 +1,5 @@
 import { blocks, buildings, inside, decks,extent,islands,ponds,parks,pitches,lawns,local,rectangle,streets,water,schoolLot,marketLot,plazas,type Line } from '../geo/city.ts'
+import { mhOriginal, mhShell, mhYard } from '../game/maohe.ts'
 import { olderPlots, plazaShells, plazaYards, skyline, storePlots } from '../game/plazas.ts'
 import { oldPlots, terraces, courtPlot } from '../game/huacheng.ts'
 import { foodPlots, hallPlots, mallYard, wanda } from '../game/wanda.ts'
@@ -20,7 +21,7 @@ const housing=terraces.map(b=>b.p)
 const stadiumWalk=[deckEdge.flatMap(p=>[p.x,p.z]),rectangle(apron,apron.width,apron.depth)]
 const stadiumBeds=dividers.map(x=>rectangle({x:x+arena.x,z:southStair.start-stairDepth/2},.94,stairDepth))
 const plots=[
-  arenaPlot,...foodPlots,...hallPlots,courtPlot,...plazaShells,
+  arenaPlot,...foodPlots,...hallPlots,courtPlot,...plazaShells,mhShell,
   rectangle(pagoda,28,28),
   schoolBlock(0,-20,25,14),schoolBlock(0,-46,21,13),
   ...[-1,1].flatMap(s=>[
@@ -100,6 +101,10 @@ export function base(c:C,p:Point,scale:number,w:number,h:number,mini=false,hideI
     fill(oldPlots,color.land)
     fill([mallYard],color.alley)
     fill(housing,color.infill)
+  }
+  if(!hideInfill&&p.x+rx>2232&&p.z-rz< -1142&&p.z+rz> -1209){
+    fill(mhOriginal,color.land)
+    fill([mhYard],color.alley)
   }
   const localPlaza=p.x+rx>194&&p.z-rz<1358&&p.z+rz> -1234
   if(!hideInfill&&localPlaza){

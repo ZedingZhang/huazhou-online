@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { atMaoheGuide, maohe } from '../game/maohe.ts'
 import { atCounter, guideAt } from '../game/plazas.ts'
 import { parkingArea, retailSpot } from '../game/retail.ts'
 import { floorName, inGallery } from '../game/mallLevels.ts'
@@ -190,7 +191,7 @@ export class Hud {
       text('recovery-label',vehicleNames[bike.kind]+'在 '+Math.ceil(distance(p,bike.center))+' 米外 · 走近后扶车')
     }
     const flight=actor.boarding
-    const plaza=!actor.mounted&&!store&&!spot&&!parked&&guideAt(p)
+    const plaza=!actor.mounted&&!store&&!spot&&!parked&&(atMaoheGuide(p)?maohe:guideAt(p))
     const stand=plaza&&atCounter(p)
     const service=plaza?(stand?stand.label+' · 买小吃':plaza.name+' · 广场导览'):flight?(flight.dir>0?'上行':'下行')+'扶梯 · '+floorName(flight.from+flight.dir):actor.lift!==undefined?'乘直梯 · 选择楼层':!actor.mounted?store?.title??'':''
     el('prompt').hidden=!!hit||tipped||(!spot&&!parked&&!service)||actor.guiding||!!f||actor.driving&&actor.speed>.5
@@ -198,7 +199,7 @@ export class Hud {
     else if(spot||parked)el('prompt').querySelector('b')!.textContent=parked&&loose?'扶起并骑上'+vehicleNames[parked]:
       actor.driving?'下车 · '+spot?.name:spot?.name??(parked==='car'?'上车':'骑上'+vehicleNames[parked!])
     el('auto').hidden=!actor.guiding
-    if(actor.guiding)text('guide-state',actor.driving?actor.directions.instruction:actor.planning?'规划路线中':'前往目的地')
+    if(actor.guiding)text('guide-state',actor.driving?actor.directions.instruction:actor.planning?'规划路线中':actor.waitingTraffic?'等车辆通过':'前往目的地')
     const mode=actor.transport,mounted=actor.mounted
     el('ride-status').hidden=!mounted
     const keys=el('transport')

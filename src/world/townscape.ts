@@ -6,6 +6,7 @@ import { prepareGrid } from '../game/navigation.ts'
 import GridWorker from '../game/raster.worker.ts?worker&inline'
 import { baoshan, dongshan } from './parks.ts'
 import { publicSquare, riverHotel } from './landmarks.ts'
+import { maoheCentre } from './maohe.ts'
 import { plazas } from './plazas.ts'
 import { plazaTime } from './plazaArt.ts'
 import { huacheng } from './huacheng.ts'
@@ -62,16 +63,17 @@ export async function buildTown(scene:T.Scene,renderer:T.WebGLRenderer,ink:Promi
   shoppingPlaza(world)
   huacheng(world)
   plazas(world)
+  const maohe=maoheCentre(world)
   riverHotel(world)
   baoshan(world)
   dongshan(world)
   const districts=new Districts(world)
   await stage('连接城区步行与骑行路线',31)
   await routes
-  return ()=>finishTown(world,renderer,business,districts,drains)
+  return ()=>finishTown(world,renderer,business,districts,drains,maohe)
 }
 
-function finishTown(world:World,renderer:T.WebGLRenderer,business:ShopActivity,districts:Districts,drains:Drainage){
+function finishTown(world:World,renderer:T.WebGLRenderer,business:ShopActivity,districts:Districts,drains:Drainage,maohe:ReturnType<typeof maoheCentre>){
   const mallMotion=movingParts(world)
   const garage=buildGarage(world)
   const stock=buildStock(world)
@@ -87,6 +89,7 @@ function finishTown(world:World,renderer:T.WebGLRenderer,business:ShopActivity,d
       districts.update(p,high,q)
       drains.update(p,high)
       world.update(p,night,q,high)
+      maohe(p)
       garage(p)
       stock(p,t)
       plants.update(p,night,picked,high,q)

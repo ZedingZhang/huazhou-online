@@ -5,6 +5,7 @@ import type { Footprint } from './contact.ts'
 import { currentShop, exitPath } from './interiors.ts'
 import { entryCut } from './mallLevels.ts'
 import { mallPath } from './mallRoute.ts'
+import { mhPaths } from './maohe.ts'
 import { forecourtWalks } from './plazas.ts'
 import { walks as mallWalks } from './wanda.ts'
 import { isClear, obstacles } from './physics.ts'
@@ -46,7 +47,7 @@ let search:{from:Point,to:Point,steps:Generator<void,Point[]>,parked?:Footprint,
 // denotes a closed obstacle and a negative value sets its clearance.
 // Avoid cloning over 90,000 JS objects.
 function gridPlan():GridPlan{
-  const paths=[...hillPaths,...eastPaths,...mallWalks,...forecourtWalks],steps=[-488,183.53,-571,183.53]
+  const paths=[...hillPaths,...eastPaths,...mallWalks,...forecourtWalks,...mhPaths],steps=[-488,183.53,-571,183.53]
   let size=steps.length+2+entryCut.length+2
   for(const r of streets)if(r[2]!==5)size+=r[6].length+2
   for(const p of paths)size+=p.length+2

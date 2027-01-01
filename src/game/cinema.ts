@@ -19,9 +19,10 @@ export const halls=[
 ]
 export type Seat={hall:number,row:number,seat:number}
 // Old saves omit the venue and keep their existing Wanda ticket.
-export type Ticket=Seat & {day:number,elapsed:number,started:boolean,venue?:'wenguang'}
-export const cinemaName=(t:Ticket)=>t.venue?'文光 LED 影城':'化州万达影城　4F'
-const locationTag=(wenguang:boolean)=>wenguang?{venue:'wenguang' as const}:{}
+export type Ticket=Seat & {day:number,elapsed:number,started:boolean,venue?:'wenguang'|'zhongyu'}
+export const cinemaName=(t:Ticket)=>t.venue==='zhongyu'?'中娱国际巨幕影城　3F':t.venue?'文光 LED 影城':'化州万达影城　4F'
+const locationTag=(venue:unknown)=>venue==='zhongyu'?{venue:'zhongyu' as const}:
+  venue==='wenguang'?{venue:'wenguang' as const}:{}
 export const auditorium=(hall:number)=>halls[hall-1]
 export const filmFor=(hall:number)=>movies[auditorium(hall).movie]
 export const hallName=(hall:number)=>hall+' 号'+(auditorium(hall).wide?'巨幕':'沙发')+'厅'
@@ -39,14 +40,14 @@ export function readTicket(t?:Ticket):Ticket|undefined{
   if(!t||!available(t)||!Number.isSafeInteger(t.day)||t.day<1)return
   const {hall,row,seat,day}=t
   const elapsed=Number.isFinite(t.elapsed)?Math.max(0,Math.min(t.elapsed,filmFor(hall).length)):0
-  return {hall,row,seat,day,elapsed,started:t.started===true||elapsed>0,...locationTag(t.venue==='wenguang')}
+  return {hall,row,seat,day,elapsed,started:t.started===true||elapsed>0,...locationTag(t.venue)}
 }
-export function book(s:Progress,pick:Seat,wenguang=false){
+export function book(s:Progress,pick:Seat,venue?:Ticket['venue']|boolean){
   if(s.outing.ticket||!available(pick))return false
   const {hall,row,seat}=pick,price=auditorium(hall).price
   if(s.coins<price)return false
   s.coins-=price
-  s.outing.ticket={hall,row,seat,day:s.day,elapsed:0,started:false,...locationTag(wenguang)}
+  s.outing.ticket={hall,row,seat,day:s.day,elapsed:0,started:false,...locationTag(venue===true?'wenguang':venue)}
   return true
 }
 export function returnTicket(s:Progress){

@@ -1,6 +1,7 @@
 import { bounds, coords, inside, water } from '../geo/city.ts'
 import { clamp, distance, type Point } from './math.ts'
 import { profiles } from './bridges.ts'
+import { atMaoheGuide, mhPosition } from './maohe.ts'
 import { jiayan, longxing, onPlaza } from './plazas.ts'
 import { plazaPoint } from './wanda.ts'
 import { streetName } from './town.ts'
@@ -32,6 +33,12 @@ export class Aerial {
       this.bearing=portrait?-1.147:-1.91
       this.altitude=portrait?241:214
       this.inclination=.83
+    }
+    if(atMaoheGuide(point)){
+      this.start=mhPosition(56,-12)
+      this.bearing=.518
+      this.altitude=portrait?177:119
+      this.inclination=.7
     }
     if(name===jiayan.name||name===longxing.name){
       const site=name===jiayan.name?jiayan:longxing

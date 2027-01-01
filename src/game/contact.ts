@@ -198,6 +198,30 @@ export function crowdsLimbs(actor:Footprint,before:Footprint,after:Footprint,hit
   return false
 }
 
+// Compare the times at which the guided walker and the moving body
+// would occupy the crossing. Work in the vehicle's frame, so a long bus
+// blocks the path until its tail clears. Do not stop in an occupied lane
+// or wait for stationary traffic that the route can walk around.
+export function waitToCross(p:Point,dx:number,dz:number,pace:number,remaining:number,cars:readonly Footprint[]){
+  for(const car of cars){
+    const v=car.motion?.speed??0
+    if(v<.65||car.motion?.parked||apart(p,car.center))continue
+    const x=p.x-car.center.x,z=p.z-car.center.z
+    if(x*x+z*z>38*38)continue
+    const s=Math.sin(car.heading),c=Math.cos(car.heading)
+    const side=x*c-z*s,cross=(dx*c-dz*s)*pace
+    if(side*cross>=0||Math.abs(cross)<.44)continue
+    const width=car.width*.5+.72
+    const enter=(Math.abs(side)-width)/Math.abs(cross)
+    if(enter<0||enter>1.1||enter*pace>remaining)continue
+    const leave=Math.min(1.68,remaining/pace,(Math.abs(side)+width)/Math.abs(cross))
+    const along=x*s+z*c,relative=(dx*s+dz*c)*pace-v
+    const a=along+relative*enter,b=along+relative*leave,half=car.long*.5+.76
+    if(Math.min(a,b)<half&&Math.max(a,b)>-half)return true
+  }
+  return false
+}
+
 // A short local detour around a stopped vehicle. Keep the original street
 // route so the next waypoint takes over again once the side clears.
 export function sidestep(p:Point,dx:number,dz:number,r:number,car:Footprint){

@@ -3,7 +3,7 @@ import { restaurant, bites, courses } from '../game/dining.ts'
 import { departments, floorIndex, floorName } from '../game/mallLevels.ts'
 import { timeText } from '../game/kart.ts'
 import type { Progress } from '../game/progress.ts'
-import { goods, pieces, prizes, sections, totalPrice } from '../game/shopping.ts'
+import { giftCost, goods, pieces, prizes, sections, totalPrice } from '../game/shopping.ts'
 import { retailSpot } from '../game/retail.ts'
 import type { Viewpoint } from '../game/viewpoints.ts'
 import { apparel, cases, eateries, footwear, seatedDining, tenants, type Shop } from '../game/shops.ts'
@@ -43,7 +43,7 @@ function line(s:Progress,i:number,bag=false){
   </div>`
 }
 
-export function marketPage(s:Progress,section:number,basket:boolean,register:boolean,local=false){
+export function marketPage(s:Progress,section:number,basket:boolean,register:boolean,branch:'wanda'|'longxing'|'maohe'){
   const {cart}=s.mall,total=totalPrice(cart),count=pieces(cart)
   return `<div class="line spread wallet-title"><h3>${basket?'购物篮':sections[section]}</h3><small>可用金币 ${price(s.coins)}</small></div>
     ${basket?'':`<nav class="aisles">${sections.map((name,i)=>`<button data-action="shelf-${i}" aria-pressed="${i===section}">${name}</button>`).join('')}</nav>`}
@@ -57,12 +57,14 @@ export function marketPage(s:Progress,section:number,basket:boolean,register:boo
         button('basket','查看购物篮 · '+count,'primary',true)}
     </div>
     ${basket&&!register&&count?button('to-register','带我走到收银台','text-btn'):''}
-    ${local&&!basket?button('plaza-guide','广场导览 · 找出口或小吃摊','text-btn'):''}
+    ${branch==='maohe'?'<p class="till-note">茂和满额赠礼 · 单笔满 '+giftCost+' 金币送化州甜橙 1 袋（背包有空位时）。</p>':''}
+    ${branch!=='wanda'&&!basket?button('plaza-guide',branch==='maohe'?'商场导览 · 逛店或上楼':'广场导览 · 找出口或小吃摊','text-btn'):''}
     <p class="till-note">购物篮自动保存，付款后可在背包使用。畅跑期间奔跑不消耗体力。</p>`
 }
-export function receipt({items,total,balance}:{items:number[],total:number,balance:number},branch='化州万达 B1'){
-  return `<div class="till-slip"><div>${icon('bag',32)}</div><h3>购物成功</h3><small>惠顺多超市 · ${branch}</small>
+export function receipt({items,total,balance,gift}:{items:number[],total:number,balance:number,gift?:string},branch='wanda'){
+  return `<div class="till-slip"><div>${icon('bag',32)}</div><h3>购物成功</h3><small>${branch==='maohe'?'嘉荣超市 · 茂和购物中心':'惠顺多超市 · '+(branch==='longxing'?'龙兴广场':'化州万达 B1')}</small>
     <div>${items.map((qty,i)=>qty?`<p class="line spread"><span>${goods[i].name} × ${qty}</span><b>${goods[i].price*qty}</b></p>`:'').join('')}</div>
+    ${gift?'<p>满额赠礼 · '+gift+' × 1 已放入背包</p>':''}
     <b>已支付 ${total} 枚金币 · 余额 ${balance}</b></div>
     <div class="controls-row">${button('close','返回超市')}${button('bag','查看背包','primary',true)}</div>`
 }
@@ -77,7 +79,7 @@ export function shoppingBag(s:Progress){
       <span>餐单 · ${courses(order.place)[order.main].name}<small>${floorName(restaurant(order.place)!.floor)} · ${tenants[order.place]}　${order.table+1} 号桌　已吃 ${order.eaten} / ${bites}</small></span>前往</button>`:''}
     ${seen.length?'<small>已看完　'+seen.map(i=>movies[i].title).join(' · ')+'</small>':''}</div>`:''
   return `${plans}<div class="line spread"><h4>超市购物</h4><small>${pieces(bag)} 件 · 畅跑剩余 ${Math.ceil(s.boost)} 秒</small></div>
-    <div class="goods-list">${bag.map((q,i)=>q?line(s,i,true):'').join('')||'<small>在地图搜索「万达超市」或「龙兴超市」选购商品。</small>'}</div>
+    <div class="goods-list">${bag.map((q,i)=>q?line(s,i,true):'').join('')||'<small>在地图搜索「嘉荣超市」「万达超市」或「龙兴超市」选购商品。</small>'}</div>
     <div class="line spread"><h4>玩偶收藏</h4><small>${plush.filter(Boolean).length} / ${prizes.length}</small></div>
     <div class="prize-list">${prizes.map((name,i)=>`<div class="${plush[i]?'won':''}"><i style="--fur:${['#ffa12b','#f9e2db','#dc956c','#68b1ff','#f796af','#80c465'][i]}"></i><span>${name}</span><b>${plush[i]?'× '+plush[i]:'未获得'}</b></div>`).join('')}</div>
     <div class="line spread kart-record"><h4>卡丁车</h4><small>${races?'完赛 '+races+' 次 · 最佳 '+timeText(best):'在地图搜索「万达卡丁车」'}</small></div>`

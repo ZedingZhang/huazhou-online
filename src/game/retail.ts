@@ -1,3 +1,4 @@
+import { inMaohe, mhArcade, mhCheckout, mhCinema, mhMarket, mhPoint, mhSection, shopHere } from './maohe.ts'
 import { insideArcade, longxing, shelfAt, tillAt } from './plazas.ts'
 import { atRegister, bayAt, inMarket, sectionAt, zoneAt } from './garage.ts'
 import { floorIndex, floorName, heightOf, nearMall } from './mallLevels.ts'
@@ -6,10 +7,25 @@ import { apparel, footwear, gameAt, seatedDining, shopAt, tenants } from './shop
 import { mallPoint } from './wanda.ts'
 
 export function retailSpot(p:Point){
+  if(inMaohe(p)){
+    const {x,z}=mhPoint(p),floor=floorIndex(p)
+    if(floor===0&&mhMarket(x,z)){
+      const register=mhCheckout(x,z)
+      return {kind:'market' as const,branch:'maohe' as const,register,section:mhSection(x),
+        title:register?'嘉荣超市 · 收银台':'嘉荣超市 · 选购商品',area:'茂和 1F · 嘉荣超市'}
+    }
+    if(floor===1&&mhArcade(x,z))return {kind:'claw' as const,title:'抓娃娃 · 免费试玩',area:'茂和 2F · 童乐汇'}
+    if(floor===2&&mhCinema(x,z))return {kind:'cinema' as const,venue:'zhongyu' as const,title:'中娱影城 · 购票观影',area:'茂和 3F · 中娱影城'}
+    const bay=shopHere(floor,x,z),food=bay?.style==='food'||bay?.style==='cafe'
+    const label=bay?.name??(floor===1&&x>81?'古树益智童乐汇':'茂和购物中心')
+    const area=floorName(floor)+' · '+(label==='古树益智童乐汇'?'童乐汇':label)
+    const title=label+(food?' · 买招牌餐点':' · 商场导览')
+    return {kind:'maohe' as const,title,area,meal:food?label:undefined}
+  }
   if(!nearMall(p)){
     const local=insideArcade(p)
     if(!local)return
-    if(local.site!==longxing)return {kind:'cinema' as const,title:'文光 LED 影城 · 购票观影',area:'嘉燕 · 文光 LED 影城'}
+    if(local.site!==longxing)return {kind:'cinema' as const,venue:'wenguang' as const,title:'文光 LED 影城 · 购票观影',area:'嘉燕 · 文光 LED 影城'}
     const register=tillAt(local.x,local.z)
     return {kind:'market' as const,branch:'longxing' as const,register,section:shelfAt(local.x),
       title:register?'龙兴惠顺多 · 收银台':'龙兴惠顺多 · 选购商品',area:'龙兴广场 · 惠顺多超市'}

@@ -2,6 +2,7 @@ import { type Point, randomGenerator } from './math.ts'
 import { type Line, along, banks, bounds, extent, inside, local, nearestRoad, parks, pitches, schoolLot, schoolSquare, streets, water } from '../geo/city.ts'
 import { byPath } from './riverside.ts'
 import { onAvenue } from './jucheng.ts'
+import { atMaohe, mhPosition, streetTrees } from './maohe.ts'
 import { atPlaza } from './plazas.ts'
 import { gardens } from './huacheng.ts'
 import { inMallYard, managedVerge, plazaPoint, wanda } from './wanda.ts'
@@ -70,7 +71,7 @@ export function greenery(add:(id:string,x:number,z:number,a:number,k:number,r:nu
     const tint=[0xb3cca4,0xffefce,0xe7f3d2,0xffffff,0xc3dea7][Math.floor(rnd(0,5))]
     const heading=rnd(0,6.28)
     // Hand-planted courtyard trees flank the axis of the Confucian temple.
-    if(atPlaza(p)||school(p)||plaza(p)||onAvenue(p)||byPath(p)||onRailway(p)||inMallYard(p)||managedVerge(p))return
+    if(atMaohe(p)||atPlaza(p)||school(p)||plaza(p)||onAvenue(p)||byPath(p)||onRailway(p)||inMallYard(p)||managedVerge(p))return
     if(near(p,arena,49)||Math.abs(p.x-arena.x)<36&&p.z>arena.z&&p.z< -1394)return
     const elevation=hill(p.x,p.z)
     add(type,p.x,p.z,heading,k,shrub?37:54,elevation-.037,tint)
@@ -78,6 +79,11 @@ export function greenery(add:(id:string,x:number,z:number,a:number,k:number,r:nu
     return {...p,a:heading,k,type}
   }
   lanternTrees.length=0
+  for(const [i,t] of streetTrees.entries()){
+    const {x,z}=mhPosition(t.x,t.z),a=i*1.779,k=.389+i%3*.031
+    lanternTrees.push({x,z,a,k})
+    add('plane-tree',x,z,a,k,182,.014,0xd8e8ca)
+  }
   for(const [id,name,,r,one,bridge,path] of streets){
     if(r<3.45||bridge)continue
     let i=0

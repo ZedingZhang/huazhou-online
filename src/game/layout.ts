@@ -4,6 +4,7 @@ import { dacheng, gardenBeds, lingxing } from './academy.ts'
 import { marketWalk, pitches, sellerSites } from './marketplaces.ts'
 import { parterres } from './civicGarden.ts'
 import { furniture, interiors, onPlaza, plazaShells, skyline, storeWalls } from './plazas.ts'
+import { maoheLayout } from './maoheLayout.ts'
 import { wandaLayout } from './wandaLayout.ts'
 import { furnish } from './furnishings.ts'
 import { academyPools, civicSquare, drum, drumIsland, jetty, market, onStreet, orchard, pagoda, pavilion, street, temple, trees } from './town.ts'
@@ -87,6 +88,7 @@ function rotated(o:Point,a:number,dx:number,dz:number,w:number,d:number,h:number
 export function layout(){
   resetTown()
   wandaLayout()
+  maoheLayout()
   for(const [i,r] of interiors.entries()){
     for(const p of storeWalls(r))polygon(p,5.36)
     polygon(plazaShells[i],i===0?21:23.8,'ceiling',i===0?19.85:5.36)

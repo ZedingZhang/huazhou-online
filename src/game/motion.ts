@@ -1,9 +1,9 @@
 import { availableFlight, availableLift, flightRun, floorIndex, heightOf, inBasement, landing, laneOffset, layers,
-  liftDoor, mallYaw, restoreMallPosition, rideTime, type Flight } from './mallLevels.ts'
+  flightPosition, flightYaw, liftDoor, mallYaw, restoreMallPosition, rideTime, type Flight } from './mallLevels.ts'
 import { retailSpot } from './retail.ts'
-import { plazaPoint } from './wanda.ts'
+import { inMaohe, mhDoor, mhFloors } from './maohe.ts'
 import { apart, clamp, damp, distance, angleDiff, mix, type Point } from './math.ts'
-import { overlap, sidestep, type Footprint, type Pedestrian } from './contact.ts'
+import { overlap, sidestep, waitToCross, type Footprint, type Pedestrian } from './contact.ts'
 import { advancePedestrian, pedestrian, startFall, type Reaction } from './pedestrian.ts'
 import { alignFall, LooseBike } from './spill.ts'
 import { Rider, constrainBike, cycle, frontHub, rearHub } from './riding.ts'
@@ -14,6 +14,8 @@ import { settle } from './underpass.ts'
 import { Directions } from './roadRoute.ts'
 import { previewRoute } from './navigation.ts'
 import type { Progress } from './progress.ts'
+
+const walkingPace=1.935,runningPace=5.3
 
 // The kinematics controller also runs headlessly. Facing, acceleration, stamina,
 // path following and collision steps are shared by the browser and route tests.
@@ -34,6 +36,7 @@ export class Motion {
   private tour:Point[]=[]
   private destination?:Point
   private stuck=0
+  waitingTraffic=false
   readonly rider=new Rider()
   protected lookHold=0
   traffic:readonly Footprint[]=[]
@@ -139,12 +142,13 @@ export class Motion {
   }
   takeLift(floor:number){
     const x=this.lift
-    if(x===undefined||!layers.includes(floor)||floor===floorIndex(this.state.position))return false
+    const mh=inMaohe(this.state.position)
+    if(x===undefined||!(mh?mhFloors:layers).includes(floor)||floor===floorIndex(this.state.position))return false
     this.stop()
     this.y=this.vy=this.sightseeing=0
     const s=this.state
-    Object.assign(s.position,liftDoor(x,floor))
-    s.yaw=mallYaw(Math.PI)
+    Object.assign(s.position,mh?mhDoor(floor):liftDoor(x,floor))
+    s.yaw=mh?Math.PI:mallYaw(Math.PI)
     s.heading=Math.PI-s.yaw
     this.pitch=.095
     return true
@@ -155,12 +159,12 @@ export class Motion {
     const t=clamp((f.elapsed+=dt)/rideTime)
     const along=clamp((t-.1)/.8)
     const x=bank.x+dir*(flightRun*(along-.5)+1.78*clamp((t-.9)/.1))
-    const q=plazaPoint(x,bank.z-dir*laneOffset)
+    const q=flightPosition(bank,x,bank.z-dir*laneOffset)
     const align=clamp(10*t)
     s.position.x=mix(start.x,q.x,align)
     s.position.z=mix(start.z,q.z,align)
     s.position.y=mix(heightOf(from),heightOf(from+dir),along)
-    s.heading+=angleDiff(s.heading,Math.PI-mallYaw(dir*Math.PI/2))*clamp(dt*9)
+    s.heading+=angleDiff(s.heading,Math.PI-flightYaw(bank,dir*Math.PI/2))*clamp(dt*9)
     if(t<.1)s.yaw+=angleDiff(s.yaw,Math.PI-s.heading)*clamp(dt*8)
     if(t>=1)this.flight=undefined
   }
@@ -253,6 +257,7 @@ export class Motion {
   get path():readonly Point[]{return this.driving?this.directions.path:this.tour}
   get planning(){return this.destination!==undefined}
   get guiding(){return this.directions.active||this.planning||this.tour.length>0}
+  protected onArrival?(destination:Point):void
   guide(to:Point){
     if(this.flight||this.recovering||this.loose?.moving)return false
     if(this.mounted&&(floorIndex(to)||floorIndex(this.state.position)))return false
@@ -274,7 +279,7 @@ export class Motion {
     this.destination=undefined
     this.tour=path.length>1?path.slice(1):path
   }
-  cancel(){this.tour=[];this.destination=undefined;this.directions.clear()}
+  cancel(){this.waitingTraffic=false;this.tour=[];this.destination=undefined;this.directions.clear()}
   brake(){
     if(!this.mounted)return
     if(!this.driving)this.cancel()
@@ -413,6 +418,7 @@ export class Motion {
       if(!apart(p,last)&&d<(isClear(last,1.55)?.93:.631)) {
         this.stop()
         this.cancel()
+        this.onArrival?.(last)
         result='arrived'
       }else {
         if(this.tour.length>1&&!apart(p,this.tour[0])&&distance(p,this.tour[0])<(this.ride?.79:.52))this.tour.shift()
@@ -425,11 +431,14 @@ export class Motion {
         dx=next.x-p.x;dz=next.z-p.z
         const l=Math.hypot(dx,dz)||1
         dx/=l;dz/=l
-        for(const car of this.traffic){
+        this.waitingTraffic=!this.ride&&waitToCross(p,dx,dz,this.tired?walkingPace:runningPace,l,this.streetUsers??this.traffic)
+        if(this.waitingTraffic){
+          dx=dz=0
+        }else for(const car of this.traffic){
           const side=sidestep(p,dx,dz,this.ride?.54:.341,car)
           if(side){dx=side.x;dz=side.z;break}
         }
-        if(!this.looking)s.yaw+=angleDiff(s.yaw,Math.atan2(dx,-dz))*clamp(dt*5.47)
+        if(!this.looking&&!this.waitingTraffic)s.yaw+=angleDiff(s.yaw,Math.atan2(dx,-dz))*clamp(dt*5.47)
       }
     }
     this.looking=false
@@ -459,7 +468,7 @@ export class Motion {
       this.drive(dt,horizontal,forward,brake)
       return result
     }
-    let top=this.running?5.3:1.935
+    let top=this.running?runningPace:walkingPace
     if(!this.ride&&active&&this.y<.01){
       const h=groundHeight(p)
       if(h>.028){
@@ -501,7 +510,7 @@ export class Motion {
     if(active&&!this.guiding&&!this.mounted){
       const f=this.boarding
       if(f&&distance(p,landing(f.bank,f.dir,f.from))<1.23){
-        const a=mallYaw(f.dir*Math.PI/2)
+        const a=flightYaw(f.bank,f.dir*Math.PI/2)
         if(dx*Math.sin(a)-dz*Math.cos(a)>.72&&this.board())return null
       }
     }
@@ -513,7 +522,7 @@ export class Motion {
       this.rider.roll(delta,true)
     }
     if(this.tour.length) {
-      this.stuck=this.speed<.48?this.stuck+dt:0
+      this.stuck=!this.waitingTraffic&&this.speed<.48?this.stuck+dt:0
       if(this.stuck>.914){this.cancel();result='stuck'}
     }
     const stride=this.running?1.096:.625

@@ -11,6 +11,7 @@ import { Lights, townLight } from './lighting.ts'
 import { pavementAndFields } from './terrain.ts'
 import { type Props,texture } from './assets.ts'
 import { SurfaceRange } from './surfaceRange.ts'
+import { maoheArt } from './maoheArt.ts'
 import { squareMaterials } from './plazaArt.ts'
 import { plazaMaterials } from './wandaSigns.ts'
 import { makeSigns,signUV } from './signs.ts'
@@ -54,7 +55,7 @@ export function materials(){
   townLight(steel,'interior')
   const plaza=plazaMaterials()
   return {
-    ...plaza,...squareMaterials(plaza.aluminium),
+    ...plaza,...squareMaterials(plaza.aluminium),mhArt:maoheArt(),
     interior:townLight(new T.MeshLambertMaterial({vertexColors:true}),'interior'),steel,
     base:solid,detail:solid,stone,aged,bulbs,riverWall:revetment(),
     block:townLight(new T.MeshLambertMaterial({map:texture('flats'),vertexColors:true}),'block'),
@@ -167,7 +168,7 @@ export class TownBuilder{
   flush(x:number,z:number,r=432,detailRadius=94,shadowRadius=99){
     for(const [key,b] of this.layers){
       if(!b.count)continue
-      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='boards'&&key!=='contact'&&key!=='bulbs'&&key!=='mallGlow'&&key!=='plazaPrint'&&key!=='pond'
+      const shadow=!surfaces.includes(key)&&key!=='glass'&&key!=='signs'&&key!=='boards'&&key!=='contact'&&key!=='bulbs'&&key!=='mallGlow'&&key!=='plazaPrint'&&key!=='mhArt'&&key!=='pond'
       const historic=this.historic&&(key==='base'||key==='detail')
       const mesh=b.mesh(this.world.m[historic?'historic':key],shadow,true)
       mesh.userData.noCast=!shadow

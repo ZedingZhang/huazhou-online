@@ -5,7 +5,8 @@ import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
 import { profiles } from '../game/bridges.ts'
 import { bayAt, parkingStops } from '../game/garage.ts'
-import { mallMap } from './mallMap.ts'
+import { inMaohe } from '../game/maohe.ts'
+import { maoheMap, mallMap } from './mallMap.ts'
 import { doorSpace } from '../game/driving.ts'
 import { floorIndex, floorName, inBasement, inGallery, rampAt } from '../game/mallLevels.ts'
 import { linkedStop, mallStops, plazaStops, placeMatch, shopStops, viewpoints } from '../game/viewpoints.ts'
@@ -82,9 +83,10 @@ export class Maps{
     }
     const c=canvas.getContext('2d')!
     c.setTransform(dpr,0,0,dpr,0,0)
-    const indoor=inGallery(p)||inBasement(p)||!!rampAt(p)
+    const mh=inMaohe(p),indoor=mh||inGallery(p)||inBasement(p)||!!rampAt(p)
     const scale=w/(indoor?(s.transport==='car'?124:88):path.length?238:183)
-    if(indoor)mallMap(c,p,scale,w,h)
+    if(mh)maoheMap(c,p,scale,w,h)
+    else if(indoor)mallMap(c,p,scale,w,h)
     else base(c,p,scale,w,h,true)
     const project=(a:Point)=>({x:w*.5+(a.x-p.x)*scale,z:h*.5+(a.z-p.z)*scale})
     if(path.length){

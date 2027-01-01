@@ -1,3 +1,6 @@
+import { inMaohe, mhFloors, mhShops } from '../game/maohe.ts'
+import { floorIndex, floorName } from '../game/mallLevels.ts'
+import type { Point } from '../game/math.ts'
 import { jiayan, type Plaza } from '../game/plazas.ts'
 import { linkedStop } from '../game/viewpoints.ts'
 import { button, icon } from './icons.ts'
@@ -17,6 +20,23 @@ export function plazaGuide(site:Plaza){
     button('plaza-night','夜景取景','primary')+button('close','自由逛逛')+'</div>'
 }
 
+export function maoheGuide(p:Point){
+  const rows=[
+    [['mh-market','嘉荣超市'],['mh-till','收银台'],['mh-stairs','上行扶梯'],['mh-lift','乘直梯']],
+    [['mh-play','古树益智童乐汇'],['mh-claw','抓娃娃']],
+    [['mh-cinema','中娱国际巨幕影城']],
+  ]
+  for(const [i,s] of mhShops.entries())rows[s.floor].push(['mh-shop-'+i,s.name])
+  const list=(targets:string[][])=>'<div class="mh-doors">'+targets.map(([id,title])=>
+    '<button data-action="via-'+id+'">'+title+icon('enter',14)+'</button>').join('')+'</div>'
+  return '<p class="notes">橘洲一号 · 北京东三路 18 号<br>点选后自动步行，跨层会搭乘直梯。</p>'+
+    '<div class="controls-row plaza-tools">'+button('photo','拍照留念')+button('plaza-night','夜景取景','primary')+
+    button('close','自由逛逛')+'</div><section class="mh-guide">'+mhFloors.map(f=>
+      '<h4>'+floorName(f)+'　'+['珠宝与超市','家电与亲子','电影与餐饮'][f]+
+      (inMaohe(p)&&floorIndex(p)===f?' <small>当前层</small>':'')+'</h4>'+list(rows[f])).join('')+
+    '<h4>出入口与街景</h4>'+list([['mh-hall','一楼门厅'],['mh-east','东侧入口'],['maohe','1 号门外'],['mh-bus','橘洲一号站'],['mh-street','北京东三路望茂和']])+
+    '</section><p class="notes">商铺参考不同时期的公开资料，楼层分区和陈设为游戏推演。</p>'
+}
 export function foodBooth(label:string,coins:number){
   return '<h3>'+label+'</h3><p class="notes">买一份当场享用，补满体力并畅跑 95 秒。还有 '+coins+' 枚金币。</p>'+
     '<button class="primary" data-action="meal-4" '+(coins<4?'disabled>金币不足':'>买一份 · 4 金币')+'</button>'+

@@ -1,3 +1,4 @@
+import { atMaohe, mhPosition } from './maohe.ts'
 import { jiayan, longxing, onPlaza, plazaSite, tills } from './plazas.ts'
 import { seating, tables } from './dining.ts'
 import { type Point } from './math.ts'
@@ -21,7 +22,14 @@ export const staffing=[
 ]
 const cashiers=tills.map(x=>({...onPlaza(longxing,x+1.206,-4.31),a:longxing.a-Math.PI/2}))
 const ticketAgents=[-1,1].map(s=>({...onPlaza(jiayan,14+s*4.7,-31.939),a:jiayan.a}))
+const mhClerk=(x:number,z:number,floor:number,a=0)=>({...mhPosition(x,z,floor),a})
+const mhStaff=[
+  [mhClerk(95.38,-11.8,0,-1.57),mhClerk(103.38,-11.8,0,-1.57),mhClerk(10,-32.6,0),mhClerk(58,-32.6,0)],
+  [mhClerk(102,-24,1,-1.57),mhClerk(114,-17.2,1),mhClerk(20,-33,1),mhClerk(62,-40,1)],
+  [mhClerk(100,-31.8,2),mhClerk(109,-31.8,2),mhClerk(124,-31.9,2),mhClerk(23,-43.1,2)],
+]
 export function shopStaff(p:Point){
+  if(atMaohe(p))return mhStaff[floorIndex(p)]
   const site=plazaSite(p)
   if(site)return site===jiayan?ticketAgents:cashiers
   if(!nearMall(p)||Math.abs(mallPoint(p).z)>40)return

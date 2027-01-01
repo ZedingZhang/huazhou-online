@@ -1,6 +1,7 @@
 import { banks, extent, inside, islands, ponds, local, parks, lawns, pitches, plazas, segments, streets, water } from '../geo/city.ts'
 import { drum,jetty,temple,orchard,street,pagoda,pavilion } from '../game/town.ts'
 import { squareLawns } from '../game/civicGarden.ts'
+import { mhYard } from '../game/maohe.ts'
 import { plazaYards } from '../game/plazas.ts'
 import { entryCut, wellCut } from '../game/mallLevels.ts'
 import { estateYard, mallYard } from '../game/wanda.ts'
@@ -154,6 +155,7 @@ export function ground(world:World){
   })
   walk.polygon(mallYard,.007,0xf1edeb,5.36,[entryCut,wellCut])
   walk.polygon(estateYard,.006,0xe8e2dc,5.28)
+  walk.polygon(mhYard,-.005,0xeceae7,4.37)
   for(const p of plazaYards)walk.polygon(p,-.005,0xeeeef1,4.37)
   for(const area of plazas)walk.polygon(area,-.016,0xe3e3df,4.72)
   walk.disc(drum.x,drum.z,13.62,.027,0xf0f0ee,4.1,38)

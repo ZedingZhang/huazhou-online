@@ -1,6 +1,7 @@
 import { local } from '../geo/city.ts'
 import { lingxing } from './academy.ts'
 import { atGate, galleryEscalators, gates, gateStops, plazaPoint, threshold, wanda } from './wanda.ts'
+import { maohe, mhBanks, mhDoor, mhPosition, mhRegister, mhShops, mhStreetView } from './maohe.ts'
 import { jiayan, longxing, onPlaza, type Plaza } from './plazas.ts'
 import { arena } from './kangjing.ts'
 import { bridgeHead } from './jucheng.ts'
@@ -19,6 +20,19 @@ const academy=(z:number)=>local(temple,temple.a,0,z)
 // News stories and signs use several names for the same destinations.
 // Keep a single pin, travel camera and saved name for each one.
 const aliases=new Map([
+  [maohe.name,['化州茂和购物中心','茂和广场','茂和商场','嘉荣购物广场','化州嘉荣','橘洲一号','橘洲壹号','橘州一号','茂和一号门','茂和1号门','MAOHE','JIARONG']],
+  ['北京东三路望茂和',['茂和街景','茂和夜景','农业渠望茂和']],
+  ['橘洲一号站',['H1','公交站','橘洲一号公交站','嘉荣公交站','茂和公交站']],
+  ['茂和一楼门厅',['茂和中庭','茂和入口','茂和一层','茂和1F']],
+  ['茂和东侧入口',['茂和东门','嘉荣东门']],
+  ['茂和 2F · 苏宁易购',['苏宁家电','嘉荣苏宁','苏宁易购嘉荣广场店','退税商店']],
+  ['茂和扶梯',['茂和自动扶梯','茂和上楼']],
+  ['茂和直梯',['茂和电梯','茂和客梯']],
+  ['茂和嘉荣超市',['嘉荣购物','嘉荣超市化州店','茂和超市','SPAR']],
+  ['嘉荣超市收银台',['茂和结账','茂和收银台','嘉荣结账']],
+  ['茂和童乐汇',['古树益智童乐汇','茂和二楼','茂和2F','茂和儿童乐园','海洋球']],
+  ['茂和抓娃娃',['茂和娃娃机','童乐汇抓娃娃']],
+  ['中娱国际巨幕影城',['中娱影城','中娱国际影城','茂和电影院','茂和影院','茂和影城','茂和看电影','嘉荣影城','茂和三楼','茂和3F']],
   [jiayan.name,['嘉燕·文光天地','嘉燕悦江府','悦江府','文光新天地','嘉燕广场','化州文光广场','文光广场','JIAYAN','WENGUANG']],
   [longxing.name,['忠信广场','忠信百货','忠信百货广场','化州龙兴广场','龙信广场','龙兴购物广场','LONGXING']],
   ['文光 LED 影城',['文光LED影城','嘉燕影城','文光影城','嘉燕电影院','文光天地影城','嘉燕看电影']],
@@ -123,6 +137,13 @@ export const mallStops:Viewpoint[]=[
 // Share map selections without moving the player or changing a parked car.
 // Only known destinations can come from the URL.
 const visitLinks=new Map([
+  ['maohe',maohe.name],['jiarong',maohe.name],['mh-street','北京东三路望茂和'],['mh-bus','橘洲一号站'],
+  ['mh-east','茂和东侧入口'],['mh-suning','茂和 2F · 苏宁易购'],
+  ['mh-hall','茂和一楼门厅'],['mh-lift','茂和直梯'],['mh-stairs','茂和扶梯'],
+  ['mh-market','茂和嘉荣超市'],['mh-till','嘉荣超市收银台'],['mh-play','茂和童乐汇'],
+  ['mh-claw','茂和抓娃娃'],['mh-cinema','中娱国际巨幕影城'],
+  ['mh-pot','茂和 3F · 椒王火锅'],['mh-gold','茂和 1F · 周大福'],['mh-gym','茂和 2F · 战辰健身'],
+  ...mhShops.map((s,i):[string,string]=>['mh-shop-'+i,'茂和 '+(s.floor+1)+'F · '+s.name]),
   ['jiayan',jiayan.name],['wenguang',jiayan.name],['longxing',longxing.name],['zhongxin',longxing.name],
   ['wg-street','东堤南路望嘉燕'],['lx-bridge','北京桥东望龙兴'],['lx-street','北京东一路望龙兴'],
   ['wg-cinema','文光 LED 影城'],['wg-hall','文光天地中庭'],['wg-fair','嘉燕外广场'],
@@ -162,6 +183,32 @@ function view(site:Plaza,u:number,v:number,toU:number,toV:number,pitch:number){
 // Additional stops remain searchable without stacking pins on the main
 // landmarks. These also supply the local guides and the return route on tickets.
 export const plazaStops:Viewpoint[]=[
+  {name:'北京东三路望茂和',point:mhStreetView,yaw:.766,pitch:-.19,portrait:.64,
+    desc:'从农业渠往东看北京东三路，圆弧大屏和红色屋顶字就在路口。按 E 或点互动可预览夜景、步行进商场。'},
+  {name:'橘洲一号站',point:mhPosition(96.68,13.17),yaw:-1.211,pitch:-.112,portrait:.6,
+    desc:'北京东三路北侧，H1 经过的公交站。沿人行道往西到 1 号门，往北从东侧入口进超市。'},
+  {name:'茂和东侧入口',point:mhPosition(86.73,7.61),yaw:.387,pitch:-.19,portrait:.58,
+    desc:'从橘洲一号站走到商场东侧，嘉荣收银台就在入口右手边。'},
+  {name:'茂和一楼门厅',point:mhPosition(8.3,-8.5),yaw:.41,pitch:-.058,portrait:.62,
+    desc:'从弧形雨棚下走进 1 号门。前方是珠宝柜，右边长廊通往扶梯和嘉荣超市。'},
+  {name:'茂和扶梯',point:landing(mhBanks[0],1,0),yaw:Math.PI/2,pitch:-.24,
+    desc:'跟随绿色箭头逐层上楼。到达后走回扶梯另一头，可再上层楼。'},
+  {name:'茂和直梯',point:mhDoor(0),yaw:0,pitch:-.16,
+    desc:'三层互通，按 E 或点互动选择楼层。'},
+  {name:'茂和嘉荣超市',point:mhPosition(89.51,-16.72),yaw:.967,pitch:.012,portrait:.65,
+    desc:'生鲜、熟食、化州特产等六区，单笔满 10 金币赠化州甜橙。可自助付款或到收银台结账。'},
+  {name:'嘉荣超市收银台',point:mhRegister,yaw:Math.PI-.68,pitch:.057,
+    desc:'靠近东侧出口。购物篮可跨店保留，付款后的商品在背包里。'},
+  {name:'茂和童乐汇',point:mhPosition(104.08,-17.43,1),yaw:.773,pitch:.114,portrait:.6,
+    desc:'二楼的古树益智童乐汇，蓝黄滚筒、粉色海洋球池和一排可以试玩的娃娃机。'},
+  {name:'茂和抓娃娃',point:mhPosition(91,-28.12,1),yaw:.11,pitch:.014,portrait:.66,
+    desc:'在二楼娃娃机前按 E 或点互动试玩，抓到的玩偶收入背包。'},
+  {name:'中娱国际巨幕影城',point:mhPosition(104,-20.3,2),yaw:.063,pitch:-.107,portrait:.7,
+    desc:'茂和三楼，可选厅选座、买票、看原创短片。中途离开可凭本店影票续看。'},
+  ...mhShops.map(s=>({
+    name:'茂和 '+(s.floor+1)+'F · '+s.name,point:mhPosition(s.x,s.z-s.side*(s.style==='appliances'?3.55:2.38),s.floor),yaw:s.a+.19,pitch:.035,
+    desc:'茂和购物中心 · '+s.name+'。'+(s.style==='food'||s.style==='cafe'?'可买一份招牌餐点补充体力。':'可进店参观、拍照或打开商场导览。'),
+  })),
   {name:'东堤南路望嘉燕',...view(jiayan,-43,57,-6,-5,-.211),portrait:.72,
     desc:'从文光公园一侧回望玻璃转角、悦江府高楼和南侧的尖顶商铺。'},
   {name:'北京桥东望龙兴',...view(longxing,-133.289,-81.708,-62,-13,-.113),portrait:.52,
@@ -182,6 +229,8 @@ export const plazaStops:Viewpoint[]=[
     desc:'外广场的小吃嘉年华。走到摊前按 E 买烤串、鱿鱼或柠檬茶。'},
 ]
 export const viewpoints:Viewpoint[]=[
+  {name:maohe.name,point:mhPosition(-1.37,16.28),yaw:.482,pitch:-.367,portrait:.75,
+    desc:'北京东三路 18 号，橘洲一号裙楼。沿弧幕下的 1 号门步入三层商场，逛嘉荣、抓娃娃、看电影。按 E 或点互动打开导览。'},
   {name:jiayan.name,...view(jiayan,-57,23,-33,-8,-.248),portrait:.87,
     desc:'文光公园对面，玻璃转角亮起橘子和桥塔灯画。按 E 可导航到中庭、文光 LED 影城或小吃摊。'},
   {name:longxing.name,...view(longxing,-72,35,-37,-4,-.204),portrait:.85,

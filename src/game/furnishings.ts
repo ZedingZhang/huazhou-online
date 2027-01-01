@@ -1,6 +1,7 @@
 import { along, local, nearestRoad, streets } from '../geo/city.ts'
 import { type Point, distance, randomGenerator } from './math.ts'
 import { isClear, overhang, prop, roomFor } from './physics.ts'
+import { atMaohe } from './maohe.ts'
 import { atPlaza } from './plazas.ts'
 import { byPath } from './riverside.ts'
 import { bikeRows, busStop, estateParking, inDriveway, managedVerge, inMallYard, plazaPoint, wanda } from './wanda.ts'
@@ -14,7 +15,7 @@ const avoid=[...Object.values(places),...Object.keys(places).map(k=>approach(k a
 const colors=[0x7e8991,0x878686,0xf7f3e8,0xf0ece2,0x5a5653,0xc3cccc]
 const bikes=[0x98adae,0xfcebd7,0x4e5763,0x713b38,0xe9f0ee,0x48565b]
 function free(p:Point,r:number){
-  return !atPlaza(p)&&!byPath(p)&&!onAvenue(p)&&!inMallYard(p)&&isClear(p,r)&&nearestRoad(p).distance>.336&&!avoid.some(a=>distance(a,p)<r+3.8)
+  return !atMaohe(p)&&!atPlaza(p)&&!byPath(p)&&!onAvenue(p)&&!inMallYard(p)&&isClear(p,r)&&nearestRoad(p).distance>.336&&!avoid.some(a=>distance(a,p)<r+3.8)
 }
 function fits(p:Point,angle:number,width:number,depth:number){
   if(!free(p,.42))return false
@@ -68,7 +69,7 @@ export function furnish(){
   for(const [id,road,rank,width,one,bridge,path] of streets){
     if(bridge||id===1396734522)continue
     const major=rank===3
-    const exclude=(p:Point)=>managedVerge(p)||distance(p,street)<39||distance(p,drum)<19||distance(p,station)<37||
+    const exclude=(p:Point)=>atMaohe(p)||managedVerge(p)||distance(p,street)<39||distance(p,drum)<19||distance(p,station)<37||
       distance(p,hotel)<94||distance(p,civicSquare)<51||distance(p,orchard)<54||distance(p,pagoda)<33
     let i=0
     if(rank===1&&road&&width>=2.56){

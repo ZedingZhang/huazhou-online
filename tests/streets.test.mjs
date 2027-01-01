@@ -33,7 +33,7 @@ test('street parking leaves room for the full vehicle between signs, lamps and a
 })
 
 test('all named street search results have walkable arrivals outside main traffic lanes',()=>{
-  assert.equal(stops.size,306)
+  assert.equal(stops.size,309)
   assert.ok(stops.has('府前路')&&stops.has('解放路')&&stops.has('橘城中路')&&stops.has('罗江南路12横巷'))
   for(const [name,{point:p,yaw}] of stops){
     assert.ok(isClear(p,.59),name)

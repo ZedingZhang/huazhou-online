@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { goods } from '../game/shopping.ts'
 import { zones } from '../game/garage.ts'
+import { mhDirectory } from '../game/maohe.ts'
 import { departments, floorName, layers } from '../game/mallLevels.ts'
 import { canvasTexture } from './geometry.ts'
 import { townLight } from './lighting.ts'
@@ -135,7 +136,8 @@ const boards={
 }
 export type Board=keyof typeof boards
 const names=Object.keys(boards) as Board[]
-const start=names.length+layers.length
+const mhIndex=names.length+layers.length
+const start=mhIndex+mhDirectory.length
 const glyphRows=Math.ceil((zones.length+10)/5)
 const offers=start+zones.length+glyphRows
 const atlasSize=2048
@@ -146,7 +148,7 @@ function tile(i:number):UV{
 }
 export const priceUV=(item:number)=>tile(offers+item)
 export const boardUV=(name:Board)=>tile(names.indexOf(name))
-export const floorUV=(floor:number)=>tile(names.length+floor+2)
+export const floorUV=(floor:number,mh=false)=>tile(mh?mhIndex+floor:names.length+floor+2)
 export const zoneUV=(letter:string)=>tile(start+zones.indexOf(letter))
 export function foodLetter(i:number):UV{
   const [u,v,w,h]=boardUV('foodLetters')
@@ -227,12 +229,14 @@ function paint(c:CanvasRenderingContext2D){
     text(item.name,135,48,'#45251c',242)
     text(item.price+' 金币 / '+item.unit,391,42,'#fff6da',210)
   })
-  for(const floor of layers)panel(names.length+floor+2,'#152b44',()=>{
+  const directory=(floor:number,mh=false)=>panel(mh?mhIndex+floor:names.length+floor+2,mh?'#513831':'#152b44',()=>{
     c.fillStyle='#ececeb';c.fillRect(0,0,108,102)
     text(floorName(floor),54,63,'#182839',90)
-    text(departments[floor+2],310,42,'#f9fdff',345)
-    c.fillStyle='#69b8ed';c.fillRect(108,0,7,102)
+    text(mh?mhDirectory[floor]:departments[floor+2],310,42,'#f9fdff',345)
+    c.fillStyle=mh?'#f8c479':'#69b8ed';c.fillRect(108,0,7,102)
   })
+  for(const floor of layers)directory(floor)
+  for(const i of mhDirectory.keys())directory(i,true)
 }
 export const mallSigns=()=>townLight(new T.MeshLambertMaterial({
   map:canvasTexture(2048,atlasSize,paint,true),vertexColors:true,emissive:0x0c0b09,

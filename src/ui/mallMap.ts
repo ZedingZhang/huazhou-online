@@ -1,3 +1,4 @@
+import { frontage, mhBanks, mhFixtures, mhLift, mhPoint, mhShelves, mhShops } from '../game/maohe.ts'
 import { bypass, bypassZ, chargers, crossings, market, parkingRows, shelves, tills, zoneAt } from '../game/garage.ts'
 import { displays, shops, tenants } from '../game/shops.ts'
 import { balconies, banks, floorIndex, floorName, liftBanks, rampLength, ramps, rampWidth, rect, stairHole } from '../game/mallLevels.ts'
@@ -95,5 +96,44 @@ export function mallMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number
   for(const bank of banks)if(bank.from<=floor&&bank.to>=floor)tag(bank.x,bank.z,'扶梯','#16574c')
   const text=floorName(floor)
   c.fillStyle='#d4eae3';c.font='bold 12px system-ui';c.fillText(text,w-15,13)
+  c.restore()
+}
+
+export function maoheMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number,h:number){
+  const at=mhPoint(p),floor=floorIndex(p)
+  c.save()
+  c.fillStyle='#314344';c.fillRect(0,0,w,h)
+  c.translate(w/2,h/2);c.scale(scale,scale);c.translate(-at.x,-at.z)
+  c.beginPath()
+  for(const [x,z] of frontage)c.lineTo(x,z)
+  c.closePath()
+  c.fillStyle='#ae936c';c.fill()
+  c.strokeStyle='#f6d9ac';c.lineWidth=1/scale;c.stroke()
+  for(const s of mhShops)if(s.floor===floor){
+    c.fillStyle=floor===2?'#87574d':'#705d52'
+    c.fillRect(s.left+.25,s.z,s.w-.5,-s.side*s.d)
+    c.fillStyle='#f6d9ac';c.fillRect(s.x-2.7,s.z-.5,5.4,1)
+  }
+  c.fillStyle=['#407863','#2f7782','#5d4858'][floor]
+  c.fillRect(81,-43.7,51.7,37)
+  c.fillStyle='#384c49'
+  if(!floor)for(const {x,z,w,d} of mhShelves)c.fillRect(x-w/2,z-d/2,w,d)
+  for(const f of mhFixtures)if(f.floor===floor&&!f.shop)c.fillRect(f.x-f.w/2,f.z-f.d/2,f.w,f.d)
+  c.fillStyle='#103d39'
+  c.fillRect(mhLift-3,-44,6,17)
+  for(const b of mhBanks)c.fillRect(b.x-5.5,b.z-1.68,11,3.36)
+  c.restore()
+  c.save()
+  c.font='bold 10px system-ui';c.textAlign='center';c.textBaseline='middle'
+  const tag=(x:number,z:number,label:string)=>{
+    const u=w/2+(x-at.x)*scale,v=h/2+(z-at.z)*scale,width=c.measureText(label).width+5
+    c.fillStyle='#183b3de6';c.fillRect(u-width/2,v-7,width,14)
+    c.fillStyle='#fff6e2';c.fillText(label,u,v)
+  }
+  tag(mhLift,-32,'直梯')
+  tag(mhBanks[0].x,-20,'扶梯')
+  tag(106,-25,['嘉荣超市','童乐汇','中娱影城'][floor])
+  if(!floor){tag(6,-5,'1号门');tag(88,-4,'出口')}
+  tag(at.x+(w/2-16)/scale,at.z-(h/2-13)/scale,floorName(floor))
   c.restore()
 }

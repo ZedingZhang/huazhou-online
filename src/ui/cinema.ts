@@ -53,20 +53,20 @@ function chart(s:Progress,hall:number,pick?:Seat){
     ${coins?'':'<p>可先去万达 3F 跑两圈卡丁车，完赛能赚金币。</p>'}</div>`
 }
 export class BoxOffice{
-  private local:boolean
-  constructor(local=false){this.local=local}
+  private venue:Ticket['venue']
+  constructor(venue?:Ticket['venue']){this.venue=venue}
   private hall=0
   private pick?:Seat
   private confirm=false
   page(s:Progress){
     if(s.outing.ticket){
       const ticket=s.outing.ticket
-      if(!!ticket.venue!==this.local)return bar(s,'已有另一家影城的票')+
+      if(ticket.venue!==this.venue)return bar(s,'已有另一家影城的票')+
         '<p>「'+filmFor(ticket.hall).title+'」的票在'+cinemaName(ticket)+'，请到出票影城继续观影或处理影票。</p>'+
         button('to-movie','前往出票影城','primary',true)
       return stub(s,ticket,this.confirm)
     }
-    if(!this.hall)return listings(s,this.local)
+    if(!this.hall)return listings(s,!!this.venue)
     return chart(s,this.hall,this.pick)
   }
   get choosing(){return !!this.hall}
@@ -74,7 +74,7 @@ export class BoxOffice{
     const [command,id,n]=key.split('-')
     const ticket=s.outing.ticket
     if(ticket){
-      if(!!ticket.venue!==this.local)return
+      if(ticket.venue!==this.venue)return
       if(key==='admit')return 'admit'
       if(this.confirm&&key==='release'){
         if(ticket.started)finishFilm(s)
@@ -93,7 +93,7 @@ export class BoxOffice{
     }else if(command==='seat'){
       const pick={hall:this.hall,row:+id,seat:+n}
       if(available(pick))this.pick=pick
-    }else if(key==='buy-ticket'&&this.pick&&book(s,this.pick,this.local)){
+    }else if(key==='buy-ticket'&&this.pick&&book(s,this.pick,this.venue)){
       this.hall=0;this.pick=undefined
       return 'bought'
     }
