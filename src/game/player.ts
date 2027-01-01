@@ -93,11 +93,11 @@ export class Player extends Motion {
     s.yaw+=angleDiff(s.yaw,shot.yaw)*k
     s.heading+=angleDiff(s.heading,Math.PI-shot.yaw)*k
     this.pitch+=(shot.pitch-this.pitch)*k
-    if(shot.portrait&&this.camera.aspect<.85){
-      this.sightseeing+=(shot.portrait-this.sightseeing)*k
-      this.shoulder=1.23
-    }
-    if(Math.abs(angleDiff(s.yaw,shot.yaw))+Math.abs(this.pitch-shot.pitch)<.004)this.arrival=undefined
+    const framing=this.camera.aspect<.85?shot.portrait??0:0
+    this.sightseeing+=(framing-this.sightseeing)*k
+    if(framing)this.shoulder=1.23
+    const remaining=Math.abs(angleDiff(s.yaw,shot.yaw))+Math.abs(this.pitch-shot.pitch)+Math.abs(framing-this.sightseeing)
+    if(remaining<.004)this.arrival=undefined
   }
   rotate(x:number,y:number){
     this.arrival=undefined

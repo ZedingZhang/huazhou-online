@@ -203,7 +203,7 @@ export const plazaStops:Viewpoint[]=[
     desc:'二楼的古树益智童乐汇，蓝黄滚筒、粉色海洋球池和一排可以试玩的娃娃机。'},
   {name:'茂和抓娃娃',point:mhPosition(91,-28.12,1),yaw:.11,pitch:.014,portrait:.66,
     desc:'在二楼娃娃机前按 E 或点互动试玩，抓到的玩偶收入背包。'},
-  {name:'中娱国际巨幕影城',point:mhPosition(104,-20.3,2),yaw:.063,pitch:-.107,portrait:.7,
+  {name:'中娱国际巨幕影城',point:mhPosition(104,-20.3,2),yaw:.044,pitch:-.107,portrait:1.21,
     desc:'茂和三楼，可选厅选座、买票、看原创短片。中途离开可凭本店影票续看。'},
   ...mhShops.map(s=>({
     name:'茂和 '+(s.floor+1)+'F · '+s.name,point:mhPosition(s.x,s.z-s.side*(s.style==='appliances'?3.55:2.38),s.floor),yaw:s.a+.19,pitch:.035,

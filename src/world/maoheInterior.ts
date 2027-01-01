@@ -13,7 +13,9 @@ const pearl=0xf8f5ed,trim=0xc3ad8b,dark=0x3b3634
 const level=heightOf(1),high=level-.47
 function circulation(w:TownBuilder,floor:number,plan:Point[]){
   const g=w.layer('gallery'),d=w.detail,lit=w.layer('mallGlow'),well=mhBanks.map(stairHole)
-  slab(w.layer(floor?'gallery':'polished'),plan,floor?well:[],.023,0xe0dace)
+  // One tiled surface per storey. Separate strips over the floor used to
+  // flicker as soon as the joints projected to less than a pixel.
+  slab(w.layer('polished'),plan,floor?well:[],.023,0xe0dace)
   slab(g,plan,floor===2?[]:well,high,0xf6f4ef,true)
   // Trim the cut edge so there is no line of daylight between storeys.
   for(const {x,z} of mhBanks)for(const dir of [-1,1]){
@@ -23,7 +25,7 @@ function circulation(w:TownBuilder,floor:number,plan:Point[]){
     g.box(70,high-.224,z,117,.445,1.17,pearl)
     for(const s of [-1,1]){
       lit.box(70,high-.372,z+s*.606,117,.088,.046,0xffe8bc)
-      d.box(70,.036,z+s*.704,117,.01,.096,trim)
+      g.box(70,.036,z+s*.704,117,.01,.096,trim)
     }
     for(let x=14;x<127;x+=3.13)lit.cyl(x,high-.464,z,.107,.044,0xfffbec,9)
   }
@@ -31,21 +33,6 @@ function circulation(w:TownBuilder,floor:number,plan:Point[]){
     if(x>24&&x<37)continue
     g.cyl(x,high-.025,z,.188,.078,trim,12)
     lit.cyl(x,high-.081,z,.134,.042,0xfffff8,10)
-  }
-  // Cream terrazzo, brass joints and a double line to each lift.
-  for(let x=3;x<133;x+=2.4){
-    const start=x<16?-16+Math.sqrt(256-(x-16)**2):x<77?0:-3
-    const cut=x>25&&x<36
-    const joint=(l:number,r:number)=>d.box(x,.033,(l+r)/2,.015,.009,r-l,0xb5afa3)
-    if(cut){joint(-43,-21.7);joint(-18.3,start)}
-    else joint(-43,start)
-  }
-  for(let z=-42;z< -3;z+=2.4){
-    const left=z< -16?.26:16-Math.sqrt(256-(z+16)**2)
-    if(Math.abs(z+20)<1.8){
-      d.box(12.5,.033,z,24.9,.009,.016,0xb5afa3)
-      d.box(84.5,.033,z,96.8,.009,.016,0xb5afa3)
-    }else d.box((left+132.8)/2,.033,z,132.8-left,.009,.016,0xb5afa3)
   }
   for(const x of [17.87,47.96,75.76])w.local(x,0,-20,-Math.PI/2,()=>{
     g.box(0,4.111,0,5.58,1.061,.14,dark)
