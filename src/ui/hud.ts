@@ -191,7 +191,7 @@ export class Hud {
       text('recovery-label',vehicleNames[bike.kind]+'在 '+Math.ceil(distance(p,bike.center))+' 米外 · 走近后扶车')
     }
     const flight=actor.boarding
-    const plaza=!actor.mounted&&!store&&!spot&&!parked&&(atMaoheGuide(p)?maohe:guideAt(p))
+    const plaza=!actor.mounted&&!store&&!spot&&!parked&&actor.lift===undefined&&(atMaoheGuide(p)?maohe:guideAt(p))
     const stand=plaza&&atCounter(p)
     const service=plaza?(stand?stand.label+' · 买小吃':plaza.name+' · 广场导览'):flight?(flight.dir>0?'上行':'下行')+'扶梯 · '+floorName(flight.from+flight.dir):actor.lift!==undefined?'乘直梯 · 选择楼层':!actor.mounted?store?.title??'':''
     el('prompt').hidden=!!hit||tipped||(!spot&&!parked&&!service)||actor.guiding||!!f||actor.driving&&actor.speed>.5

@@ -6,6 +6,7 @@ import { vehicleBody, type Transport, type VehicleBody } from './driving.ts'
 import { mallSave, type MallSave } from './shopping.ts'
 import { movies, readTicket, type Ticket } from './cinema.ts'
 import { readOrder, type Order } from './dining.ts'
+import { passLeft } from './mhGarage.ts'
 import { inBasement } from './mallLevels.ts'
 import { currentShop } from './interiors.ts'
 import { apart, clamp, distance, type Point } from './math.ts'
@@ -36,7 +37,7 @@ export type Photo={place:string,day:number,time:string,data:string}
 export type Progress = {
   day:number
   mall:MallSave
-  outing:{ticket?:Ticket,order?:Order,seen:number[],meals:number}
+  outing:{ticket?:Ticket,order?:Order,seen:number[],meals:number,parkingUntil?:number}
   minutes:number
   coins:number
   energy:number
@@ -92,7 +93,7 @@ function decodeState(raw:string|null,partial=false){
     if(partial&&(!game.position||game.day===undefined||game.minutes===undefined||game.stage===undefined))return undefined
     const s:Progress={...fresh(),...game}
     s.mall=mallSave(game.mall)
-    const {ticket,order,meals,seen}=game.outing??{}
+    const {ticket,order,meals,seen,parkingUntil}=game.outing??{}
     s.outing={seen:indices(seen,movies.length),meals:Number.isSafeInteger(meals)&&meals>=0&&meals<=999999?meals:0}
     const booking=readTicket(ticket),dinner=readOrder(order)
     if(booking)s.outing.ticket=booking
@@ -112,6 +113,7 @@ function decodeState(raw:string|null,partial=false){
       s.parked=vehicleBody(car.kind,{...car.center},car.heading)
       if(car.kind!=='car'&&(car.fallen===1||car.fallen===-1))s.parked.fallen=car.fallen
     }else delete s.parked
+    if(passLeft(s,parkingUntil))s.outing.parkingUntil=parkingUntil
     const dents=readDents(s.carDents)
     if(dents)s.carDents=dents
     else delete s.carDents
@@ -215,6 +217,7 @@ export function clockText(minutes:number) {
 }
 export function passTime(s:Progress,minutes:number) {
   s.minutes+=minutes
+  if(s.outing.parkingUntil&&!passLeft(s))delete s.outing.parkingUntil
   if(s.minutes>=1440){
     s.day+=Math.floor(s.minutes/1440)
     s.minutes%=1440

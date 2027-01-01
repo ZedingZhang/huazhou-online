@@ -10,7 +10,7 @@ import { greenery } from '../src/game/greenery.ts'
 import { neighbours } from '../src/game/huacheng.ts'
 import { layout } from '../src/game/layout.ts'
 import { floorIndex, flightYaw, heightOf, landing, rideTime } from '../src/game/mallLevels.ts'
-import { atMaohe, atMaoheGuide, inMaohe, maohe, mhBanks, mhDoor, mhFloors, mhOriginal, mhPosition, mhReplaced, mhShell,
+import { atMaohe, atMaoheGuide, inMaohe, maohe, mhBanks, mhDoor, mhFloors, mhGlassDoor, mhOriginal, mhPosition, mhReplaced, mhShell,
   mhShelves, mhShops, mhWalks, mhWalls } from '../src/game/maohe.ts'
 import { apart, distance } from '../src/game/math.ts'
 import { Motion } from '../src/game/motion.ts'
@@ -162,7 +162,7 @@ test('the two doors open only on 1F, with weather cover and per-storey walls and
   }
 })
 
-test('a rider can ascend and descend both flights, reload mid-ride, or take the lift to exactly three floors',()=>{
+test('a rider can ascend and descend both flights, reload mid-ride, or use the two lifts with different basement access',()=>{
   for(const b of mhBanks)for(const f of [0,1])for(const dir of [1,-1]){
     const from=dir>0?f:f+1
     const {s,m}=start(landing(b,dir,from),flightYaw(b,dir*Math.PI/2))
@@ -189,16 +189,22 @@ test('a rider can ascend and descend both flights, reload mid-ride, or take the 
     assert.ok(!isClear(mhPosition(b.x,b.z,from),.36))
   }
   const {s,m}=start(mhDoor(0))
-  for(const level of [-2,-1,0,3,1.5])assert.equal(m.takeLift(level),false)
+  for(const level of [-2,0,3,1.5])assert.equal(m.takeLift(level),false)
+  const glass=start(mhGlassDoor(0))
+  assert.ok(!glass.m.takeLift(-1))
+  assert.ok(m.takeLift(-1))
+  assert.deepEqual(s.position,mhDoor(-1))
   for(const f of [1,2,0,2]){
+    assert.ok(glass.m.takeLift(f))
+    assert.deepEqual(glass.s.position,mhGlassDoor(f))
     assert.ok(m.takeLift(f))
     assert.deepEqual(s.position,mhDoor(f))
     assert.equal(streetName(s.position),'茂和购物中心 · '+(f+1)+'F')
   }
 })
 
-test('all 28 Maohe destinations have clear camera booms and two-way walking guidance including floor transfers',()=>{
-  assert.equal(stops.length,28)
+test('all Maohe destinations have clear camera booms and two-way walking guidance including floor transfers',()=>{
+  assert.equal(stops.length,37)
   for(const a of stops){
     const p=a.point
     assert.equal(photoStop(p)?.name,a.name)

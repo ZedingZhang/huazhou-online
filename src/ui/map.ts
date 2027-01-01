@@ -5,6 +5,7 @@ import { clamp, distance, type Point } from '../game/math.ts'
 import { goal, type Progress } from '../game/progress.ts'
 import { profiles } from '../game/bridges.ts'
 import { bayAt, parkingStops } from '../game/garage.ts'
+import { inMhGarage, mhBayAt, passLeft } from '../game/mhGarage.ts'
 import { inMaohe } from '../game/maohe.ts'
 import { maoheMap, mallMap } from './mallMap.ts'
 import { doorSpace } from '../game/driving.ts'
@@ -159,11 +160,13 @@ export class Maps{
     const vehicle=this.state.parked
     const car=vehicle?.kind==='car'&&inBasement(vehicle.center)?vehicle:undefined
     const door=car&&doorSpace(car,[])
-    const code=car&&bayAt(car.center)?.code
+    const maohe=car&&inMhGarage(car.center)
+    const code=car&&(maohe?mhBayAt:bayAt)(car.center)?.code
+    const pass=maohe&&passLeft(this.state)
     const parking:Target|undefined=door&&car?{
       key:null,point:door,name:'我的车位 · '+floorName(floorIndex(car.center)),
       yaw:Math.atan2(car.center.x-door.x,door.z-car.center.z),pitch:.2,
-      desc:(code?'停靠在 '+code+'。':'')+'选择「沿路前往」走回停在万达的轿车。到车旁按 F 或点「上车」继续驾驶。',
+      desc:(pass?'中娱影城停车券剩 '+pass+' 分钟。':'')+(code?'停靠在 '+code+'。':'')+'选择「沿路前往」走回停在'+(maohe?'茂和':'万达')+'的轿车。到车旁按 F 或点「上车」继续驾驶。',
     }:undefined
     let coordinate:Target|undefined
     const suggestions=()=>{
@@ -326,7 +329,7 @@ export class Maps{
     const plan=()=>{
       if(this.state.transport==='car'){
         if(floorIndex(point)||inBasement(this.state.position)){
-          status.textContent=inBasement(this.state.position)?'沿出口指示驾驶 · 下车后可步行带路':'请先下车或驾车前往万达车库入口'
+          status.textContent=inBasement(this.state.position)?'沿出口指示驾驶 · 下车后可步行带路':'请先下车或驾车前往对应的车库入口'
           return
         }
         const route=previewDrive(this.state.position,this.state.heading,point,3)

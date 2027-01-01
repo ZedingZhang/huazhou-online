@@ -1,10 +1,12 @@
 import { arcPanels, frontage, maohe, mhArc, mhBanks, mhShops, mhWalls, panel } from '../game/maohe.ts'
+import { mhRamp } from '../game/mhGarage.ts'
 import { heightOf } from '../game/mallLevels.ts'
 import { TownBuilder, type World } from './builder.ts'
 import type { XYZ } from './geometry.ts'
 import { escalators } from './escalators.ts'
 import { crownUV, mhSign, videoUV } from './maoheArt.ts'
 import { maoheStreet } from './maoheStreet.ts'
+import { parkingPortal } from './mhGarage.ts'
 import { maoheInterior } from './maoheInterior.ts'
 import { slab } from './wandaShapes.ts'
 
@@ -143,19 +145,20 @@ function wings(w:TownBuilder){
       b.box(0,4.719,.811,len,.443,2.61,0x564037)
       b.box(0,4.866,2.136,len,.273,.19,cream)
       lit.box(0,4.59,2.096,len,.077,.223,0xffe2b1)
-      const n=Math.ceil(len/2)
+      const start=j?0:mhRamp.z+mhRamp.w/2+44,span=len-start
+      const n=Math.ceil(span/2)
       if(door){
         b.box(0,3.718,0,len,1.373,.41,0x085747)
         mhSign(w,'east',0,3.733,.216,5.64,1.274)
         w.lamp(0,4.21,.92,8,.77,1.1)
       }else{
-        w.layer('glass').box(0,2.175,0,len,4.35,.071,0xabc1c4)
-        b.box(0,.204,0,len,.354,.331,bronze)
-        b.box(0,3.731,.021,len,1.511,.413,ink)
-        if(len>10)for(let i=1;i<n;i++){
-          const u=(i/n-.5)*len
+        w.layer('glass').box(start/2,2.175,0,span,4.35,.071,0xabc1c4)
+        b.box(start/2,.204,0,span,.354,.331,bronze)
+        b.box(start/2,3.731,.021,span,1.511,.413,ink)
+        if(span>10)for(let i=1;i<n;i++){
+          const u=start/2+(i/n-.5)*span
           b.box(u,1.563,0,.106,2.98,.197,ink)
-          d.box(u,1.33,.123,len/n,.095,.028,brass)
+          d.box(u,1.33,.123,span/n,.095,.028,brass)
           if(i%4===2){
             w.layer('mallGlow').box(u,4.45,1.36,3.9,.063,.089,0xffebb7)
             w.lamp(u,4.22,1.73,5,.46,.83)
@@ -164,12 +167,12 @@ function wings(w:TownBuilder){
       }
       for(const s of [-1,1])b.box(s*(len/2-.21),9.44,0,.449,18.89,.789,cream)
       if(len<6)return
-      const count=Math.max(1,Math.round(len/23.6)),span=len/count
+      const count=Math.max(1,Math.round(len/23.6)),pitch=len/count
       for(let i=0;i<count;i++){
-        const u=(i-(count-1)*.5)*span
-        windowBand(w,u,13.762,span-2.38,6.36,i+j,clear)
-        for(const s of [-1,1])windowBand(w,u+s*span*.229,7.159,span*.388,2.067,i+(s>0?4:2))
-        if(i)b.box(u-span/2,11.916,.351,.723,13.725,.484,cream)
+        const u=(i-(count-1)*.5)*pitch
+        windowBand(w,u,13.762,pitch-2.38,6.36,i+j,clear)
+        for(const s of [-1,1])windowBand(w,u+s*pitch*.229,7.159,pitch*.388,2.067,i+(s>0?4:2))
+        if(i)b.box(u-pitch/2,11.916,.351,.723,13.725,.484,cream)
       }
     })
   }
@@ -200,7 +203,21 @@ function wings(w:TownBuilder){
 function roof(w:TownBuilder){
   const b=w.base,d=w.detail
   slab(b,plan,[],top,0xaba9a5)
-  for(const x of [18,42,68,91,110]){
+  // The low white grid and dark centre sit forward of the residential towers.
+  w.local(19,top,-16.5,0,()=>{
+    b.box(0,.297,0,20.5,.584,20.5,0x7b8180)
+    for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){
+      const rim=Math.max(Math.abs(i),Math.abs(j))
+      b.box(i*2.874,.62+(3-rim)*.198,j*2.874,2.827,.172,2.827,rim<1?0x273841:0xe6e8e5)
+    }
+    b.box(0,1.165,0,4.72,.164,4.72,0x243b45)
+    for(let u=-2;u<3;u++){
+      d.box(u,1.268,0,.053,.09,4.71,0x708184)
+      d.box(0,1.268,u,4.72,.09,.053,0x708184)
+    }
+    b.box(0,.289,-18.41,22.79,.575,14.546,0xe6e8e5)
+  })
+  for(const x of [42,68,91,110]){
     const z=x%3?-31:-21
     b.box(x,top+.86,z,12.8,1.71,5.53,0xd9d6ca)
     b.box(x,top+1.79,z,13.03,.18,5.81,0x858689)
@@ -219,7 +236,7 @@ export function maoheCentre(world:World){
   const {x,z}=maohe
   const shell=new TownBuilder(world)
   shell.local(x,0,z,0,()=>{
-    drum(shell);wings(shell);roof(shell)
+    drum(shell);wings(shell);roof(shell);parkingPortal(shell)
   })
   shell.flush(x+66,z-22,662,252,158)
   maoheStreet(world)

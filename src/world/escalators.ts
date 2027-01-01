@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { banks, flightRun, heightOf, laneOffset, nearMall, rideTime } from '../game/mallLevels.ts'
 import { clamp, type Point } from '../game/math.ts'
+import { mhRamp } from '../game/mhGarage.ts'
 import { maohe, mhBanks, mhPoint, nearMaohe } from '../game/maohe.ts'
 import { garage, mallPoint, wanda } from '../game/wanda.ts'
 import { type TownBuilder, type World } from './builder.ts'
@@ -14,18 +15,19 @@ const flightsFor=(group:typeof banks)=>group.flatMap(b=>Array.from({length:b.to-
 })))
 const flights=flightsFor(banks),mhFlights=flightsFor(mhBanks)
 export function escalators(w:TownBuilder,group=banks){
-  const b=w.base,half=flightRun/2
+  const b=w.base,half=flightRun/2,mh=group===mhBanks
   for(const {x,z,low,high} of flightsFor(group))w.local(x,low,z,0,()=>{
     const h=high-low,len=Math.hypot(h,flightRun),angle=Math.atan2(h,flightRun)
     // Satin metal stringers and the parallel strips visible from the atrium.
-    b.box(0,h/2-.46,0,len,.68,3.26,0x232528,0,0,angle)
+    b.box(0,h/2-.46,0,len,.68,3.26,mh?0xece7de:0x232528,0,0,angle)
     for(const v of [-1.38,-1.18,-.22,.22,1.18,1.38])
       w.layer('mallGlow').box(0,h/2-.862,v,len,.036,.046,0xffe6c7,0,0,angle)
     for(const v of [-1.59,0,1.59]){
-      w.layer('gallery').box(0,h/2-.24,v,len,.64,.14,0x8d978e,0,0,angle)
+      w.layer('gallery').box(0,h/2-.24,v,len,.64,.14,mh?0xf5f6ef:0x8d978e,0,0,angle)
       w.layer('glass').box(0,h/2+.58,v,len,1.1,.074,0x77b2b0,0,0,angle)
+      if(mh&&!v)w.layer('gallery').box(0,h/2+.213,0,len,.552,.125,0x14825a,0,0,angle)
       b.box(0,h/2+1.092,v,len,.109,.134,0x181b20,0,0,angle)
-      w.layer('mallGlow').box(0,h/2+.105,v,len,.038,.15,0xf1cb88,0,0,angle)
+      w.layer('mallGlow').box(0,h/2+.105,v,len,.038,.15,mh?0x65ebba:0xf1cb88,0,0,angle)
       for(const s of [-1,1]){
         const y=s>0?h:0
         // Curved returns below the horizontal belt at the comb plate.
@@ -109,10 +111,12 @@ export function movingParts(world:World){
     group.position.set(mall.x,0,mall.z)
     group.rotation.y=mall.a
     const at=mh?mhPoint(p):mallPoint(p),y=p.y??0
-    const gate=clamp((19-Math.hypot(at.x-133.52,at.z-garage.z))/10)
+    const x=mh?1.66:133.52,z=mh?mhRamp.z:garage.z
+    const gate=clamp((19-Math.hypot(at.x-x,at.z-z))/10)
     for(const {s,mesh,tip} of bars){
-      mesh.visible=!mh
-      mesh.rotation.x=-s*1.44*gate
+      mesh.position.set(x,1.07,z+s*.39)
+      mesh.scale.z=mh?.91:1
+      mesh.rotation.x=-s*(mh?1.21:1.44)*gate
       tip.rotation.x=-mesh.rotation.x
     }
     let n=0

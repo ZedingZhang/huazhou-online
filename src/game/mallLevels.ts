@@ -1,21 +1,22 @@
 import { inside, rectangle } from '../geo/city.ts'
 import { clamp, distance, type Point } from './math.ts'
-import { inMaohe, mhBanks, mhDoor, mhLift, mhPoint, mhPosition } from './maohe.ts'
-import { aisle, atria, galleryEscalators, galleryLevel, garage, mallPoint, plazaLine, plazaPoint, wanda } from './wanda.ts'
+import { inMaohe, mhBanks, mhDoor, mhGlass, mhGlassDoor, mhLift, mhPoint, mhPosition } from './maohe.ts'
+import { inMhGarage, mhGrade, mhRamp, onMhRamp } from './mhGarage.ts'
+import { aisle, atria, galleryEscalators, galleryLevel, garageLevel, garage, mallPoint, plazaLine, plazaPoint, wanda } from './wanda.ts'
 
 // Floor zero is the pedestrian street. Local coordinates are shared by the
 // structure, circulation, parking lines, interaction targets and colliders.
 export const layers=[-2,-1,0,1,2,3]
-export const deck=5.4
+export const deck=garageLevel
 export const heightOf=(floor:number)=>floor*(floor<0?deck:galleryLevel)
 export const floorName=(floor:number)=>floor<0?'B'+(-floor):(floor+1)+'F'
 export const departments=['地下停车场','超市 · 充电车位','时装 · 珠宝美妆','鞋服 · 海底捞','亲子 · 游乐','餐饮 · 影城']
 export const mallPosition=(x:number,z:number,floor=0):Point=>({...plazaPoint(x,z),y:heightOf(floor)})
 export const mallYaw=(heading:number)=>Math.PI-wanda.a-heading
 export const nearMall=(p:Point)=>Math.abs(p.x-wanda.x)<182&&Math.abs(p.z-wanda.z)<149
-export const inBasement=(p:Point)=>(p.y??0)<-.005&&nearMall(p)
+export const inBasement=(p:Point)=>(p.y??0)<-.005&&(nearMall(p)||inMaohe(p))
 export const floorIndex=(p:Point)=>nearMall(p)?clamp(Math.round((p.y??0)/((p.y??0)<0?deck:galleryLevel)),-2,3):
-  inMaohe(p)?clamp(Math.round((p.y??0)/galleryLevel),0,2):0
+  inMaohe(p)?(p.y??0)<-.005?-1:clamp(Math.round((p.y??0)/galleryLevel),0,2):0
 const publicSpace=plazaLine(aisle)
 export const inGallery=(p:Point)=>nearMall(p)&&inside(p.x,p.z,publicSpace)
 export const liftBanks=[-49,64]
@@ -74,7 +75,11 @@ export function availableFlight(p:Point):Flight|undefined{
   }
 }
 export function availableLift(p:Point){
-  if(inMaohe(p)&&distance(p,mhDoor(floorIndex(p)))<2.55)return mhLift
+  if(inMaohe(p)){
+    const f=floorIndex(p)
+    if(distance(p,mhDoor(f))<2.55)return mhLift
+    if(f>=0&&distance(p,mhGlassDoor(f))<2.34)return mhGlass.x
+  }
   if(!nearMall(p))return
   return liftBanks.find(x=>distance(p,liftDoor(x,floorIndex(p)))<2.58&&mallPoint(p).z<8.32)
 }
@@ -88,6 +93,7 @@ export const carEntrance=mallPosition(147,entryLane)
 export const entryCut=rectangle(plazaPoint(120,garage.z),24.06,rampWidth,wanda.a)
 export const wellCut=plazaLine(stairHole(basementBank))
 export function rampAt(p:Point){
+  if(inMaohe(p)&&onMhRamp(p))return mhRamp
   if(!nearMall(p))return
   const {x,z}=mallPoint(p),y=p.y??0
   if(Math.abs(z-garage.z)>rampWidth/2+.01)return
@@ -95,9 +101,13 @@ export function rampAt(p:Point){
     (r.floor===0?(y<0||x>=115)&&y<=0&&y>=-deck-.1:y< -deck+.1))
 }
 export function mallSurface(p:Point){
-  if((p.y??0)>0&&inMaohe(p))return p.y!
-  if(!nearMall(p))return 0
   const y=p.y??0
+  if(inMaohe(p)){
+    if(y>0)return y
+    if(onMhRamp(p))return mhGrade(mhPoint(p).x)
+    return y< -deck/2?-deck:0
+  }
+  if(!nearMall(p))return 0
   if(y>0)return y
   const {x,z}=mallPoint(p)
   if(y<0&&Math.abs(x-basementBank.x)<flightRun/2+.03&&Math.abs(z-basementBank.z)<wellWidth/2)return y
@@ -121,7 +131,7 @@ export function restoreMallPosition(p:Point){
     Object.assign(p,landing(b,x<b.x?1:-1,floor))
     return
   }
-  if(mh)p.y=heightOf(floor)
+  if(mh)p.y=onMhRamp(p)?mallSurface(p):heightOf(floor)
   else if(p.y>0)p.y=inGallery(p)?heightOf(floor):0
   else if(Math.abs(x)>126||z< -40||z>38)p.y=rampAt(p)?mallSurface(p):0
 }
@@ -129,6 +139,12 @@ export function restoreMallPosition(p:Point){
 // The chase boom can be several metres back from an axle on the slope.
 // Sample its own station, not the car's, to stay below the overhead boards.
 export function garageCameraLimit(camera:Point,actor:Point){
+  if(inMhGarage(actor)||inMaohe(actor)&&onMhRamp(actor)){
+    const {x,z}=mhPoint(camera)
+    const road=Math.abs(z-mhRamp.z)<mhRamp.w/2+.45
+    const station=road?mhGrade(x):-deck
+    return Math.abs(station-(actor.y??0))>2.4?(actor.y??0)+3.22:station+(road?2.55:2.98)
+  }
   if(!nearMall(actor))return Infinity
   const {x,z}=mallPoint(camera)
   const y=actor.y??0

@@ -1,4 +1,4 @@
-import { bikeBays, curb, maohe, medians, mhBus, planters, posts, streetTrees } from '../game/maohe.ts'
+import { bikeBays, curb, maohe, medians, mhBus, mhForecourt, planters, posts, streetTrees } from '../game/maohe.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { hedge } from './subtropical.ts'
 import { crownUV, mhSign, videoUV } from './maoheArt.ts'
@@ -90,6 +90,17 @@ export function maoheStreet(world:World){
       for(let k=-5;k<=5;k++)d.box(x+.14*k,.079,z,.081,.029,1.51,0x454244,.066)
     }
     w.local(mhBus.x,0,mhBus.z,mhBus.a,()=>shelter(w))
+    const colors=[0x3c4951,0xf6f1e7,0x963728,0xe6e4d9,0x2f333a,0x868b90,0x183b62]
+    for(const [i,{x,z,a,parked}] of mhForecourt.entries()){
+      if(parked){
+        w.prop('family-sedan',x,z,a,.963,196,.021,colors[i%colors.length])
+        w.layer('contact').plane(x,.058,z,3.16,6.71,0xffffff,a,-Math.PI/2)
+      }
+      w.local(x,0,z,.066,()=>{
+        for(const s of [-1,1])d.box(1.44*s,.026,0,.076,.018,5.06,0xf3eee4)
+        d.box(0,.026,-2.51,2.922,.018,.087,0xf3eee4)
+      })
+    }
     for(const [i,{x,z,a}] of bikeBays.entries()){
       const c=[0xb61f28,0xc6dbe3,0x426273,0xebebdd,0x27252c,0x224a77]
       w.prop('motor-scooter',x,z,a,.97,118,.036,c[i%c.length])

@@ -1,9 +1,10 @@
-import { bayDoor, maohe, mhBanks, mhFixtures, mhFloors, mhLift, mhPoint, mhShelves, mhShops, type MhBay } from '../game/maohe.ts'
-import { heightOf, stairHole } from '../game/mallLevels.ts'
+import { bayDoor, maohe, mhBanks, mhFixtures, mhFloors, mhPoint, mhShelves, mhShops, type MhBay } from '../game/maohe.ts'
+import { mhRamp } from '../game/mhGarage.ts'
+import { heightOf, rect, stairHole } from '../game/mallLevels.ts'
 import type { Point } from '../game/math.ts'
 import { TownBuilder, type World } from './builder.ts'
 import { mhSign } from './maoheArt.ts'
-import { floorUV } from './mallSigns.ts'
+import { liftLobby, specialFront } from './mhGallery.ts'
 import { print } from './plazaArt.ts'
 import { stockShelf } from './supermarket.ts'
 import { slab } from './wandaShapes.ts'
@@ -15,7 +16,8 @@ function circulation(w:TownBuilder,floor:number,plan:Point[]){
   const g=w.layer('gallery'),d=w.detail,lit=w.layer('mallGlow'),well=mhBanks.map(stairHole)
   // One tiled surface per storey. Separate strips over the floor used to
   // flicker as soon as the joints projected to less than a pixel.
-  slab(w.layer('polished'),plan,floor?well:[],.023,0xe0dace)
+  const cut=mhRamp.roof-mhRamp.x
+  slab(w.layer('polished'),plan,floor?well:[rect(mhRamp.x+cut/2,mhRamp.z,cut+.04,mhRamp.w)],.023,0xe0dace)
   slab(g,plan,floor===2?[]:well,high,0xf6f4ef,true)
   // Trim the cut edge so there is no line of daylight between storeys.
   for(const {x,z} of mhBanks)for(const dir of [-1,1]){
@@ -34,26 +36,13 @@ function circulation(w:TownBuilder,floor:number,plan:Point[]){
     g.cyl(x,high-.025,z,.188,.078,trim,12)
     lit.cyl(x,high-.081,z,.134,.042,0xfffff8,10)
   }
-  for(const x of [17.87,47.96,75.76])w.local(x,0,-20,-Math.PI/2,()=>{
+  for(const x of [21.67,47.96,75.76])w.local(x,0,-20,-Math.PI/2,()=>{
     g.box(0,4.111,0,5.58,1.061,.14,dark)
     for(const s of [-1,1])d.box(s*2.118,5.049,0,.054,1.412,.054,trim)
     mhSign(w,(['way','fun','film'] as const)[floor],0,4.104,.08,5.48,1.012)
     mhSign(w,'home',0,4.104,-.08,5.48,1.012,Math.PI)
   })
-  w.local(mhLift,0,-27,0,()=>{
-    g.box(0,high/2,-8.5,5.97,high,17,dark)
-    g.box(0,high/2,0,6,high,.129,0x756d62)
-    g.box(0,1.744,.088,3.636,3.49,.155,trim)
-    for(const s of [-1,1]){
-      g.box(s*.819,1.625,.182,1.617,3.25,.051,0xafb6ba)
-      d.box(s*1.009,1.625,.218,.512,3.25,.012,0xbcc2c6)
-      g.box(s*2.147,1.432,.113,.231,.758,.131,dark)
-      for(const y of [1.277,1.535])lit.cyl(s*2.147,y,.189,.065,.036,0xffc650,10,1,Math.PI/2)
-    }
-    mhSign(w,'lift',0,4.364,.091,3.49,.978)
-    w.layer('mallSigns').plane(0,5.123,.092,3.49,.497,0xffffff,0,0,floorUV(floor,true))
-    lit.box(0,3.494,.193,3.566,.059,.05,0xffe6b5)
-  })
+  liftLobby(w,floor)
 }
 function storefront(w:TownBuilder,s:MhBay){
   const g=w.layer('gallery'),d=w.detail,lit=w.layer('mallGlow')
@@ -67,7 +56,7 @@ function storefront(w:TownBuilder,s:MhBay){
   lit.box(0,3.122,.161,span-.2,.066,.149,0xffedcb)
   g.box(0,.039,-depth/2,span-.18,.019,depth-.14,s.style==='food'?0xb67d57:s.style==='fitness'?0x4a4951:0xe5d4ba)
   for(const dir of [-1,1]){
-    g.box(dir*(half-.068),high/2,-depth/2,.134,high,depth,0xf7efda)
+    if(dir<0||s.name!=='肯德基')g.box(dir*(half-.068),high/2,-depth/2,.134,high,depth,0xf7efda)
     g.box(dir*(half-.092),2.5,.062,.191,5.111,.414,frame)
     g.box(dir*bayDoor/2,1.572,0,.127,3.144,.179,frame)
     const pane=(span-bayDoor)*.5
@@ -90,6 +79,7 @@ function storefront(w:TownBuilder,s:MhBay){
     }
   }
   lit.box(0,4.881,-depth+.562,span-.729,.102,.217,0xffeabb)
+  specialFront(w,s)
 }
 
 function grocery(w:TownBuilder){

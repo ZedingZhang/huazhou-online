@@ -1,4 +1,5 @@
 import { auditorium, available, book, cinemaName, duration, filmFor, finishFilm, hallName, halls, movies, returnTicket, seatName, type Seat, type Ticket } from '../game/cinema.ts'
+import { mhParked, passLeft, validateCinemaParking } from '../game/mhGarage.ts'
 import type { Progress } from '../game/progress.ts'
 import { cover } from '../world/shorts/posters.ts'
 import { button, icon } from './icons.ts'
@@ -20,10 +21,12 @@ function stub(s:Progress,t:Ticket,confirm:boolean){
   const movie=filmFor(t.hall),price=auditorium(t.hall).price
   const status=t.started?'已检票 · '+duration(t.elapsed)+' / '+duration(movie.length):'已出票 · 待入场'
   const code=[t.day,t.hall,t.row,t.seat].map(n=>String(n).padStart(2,'0')).join('')
+  const voucher=t.venue==='zhongyu'&&mhParked(s)?
+    !t.started?'检票后自动领取茂和 B1 四小时停车券':passLeft(s)?'B1 停车券 · 剩余 '+passLeft(s)+' 分钟':'':''
   return bar(s,'我的电影票')+`<article class="film-ticket">
     <div><img src="${cover(auditorium(t.hall).movie)}" alt=""><div>
     <small>${cinemaName(t)}</small><h3>${movie.title}</h3>
-    <b>${hallName(t.hall)}　${seatName(t)}</b><small>${status}</small></div></div>
+    <b>${hallName(t.hall,t.venue)}　${seatName(t)}</b><small>${status}</small>${voucher?`<small>${voucher}</small>`:''}</div></div>
     <footer><span>第 ${t.day} 天　/　${price} 金币</span><span><i></i>HZ ${code}</span></footer>
     </article>`+(confirm?
     `<p>${t.started?'结束后这张票将失效，无法续看。':'退票后将退回 '+price+' 枚金币。'}</p>
@@ -31,10 +34,10 @@ function stub(s:Progress,t:Ticket,confirm:boolean){
     `${button('admit',icon('play',17)+(t.started?'继续观影':'检票入场'),'primary',true)}
     <div class="controls-row">${button('give-up',t.started?'结束观影':'申请退票')+button('close','稍后再看')}</div>${tools(!!t.venue)}`)
 }
-function chart(s:Progress,hall:number,pick?:Seat){
+function chart(s:Progress,hall:number,pick?:Seat,venue?:Ticket['venue']){
   const model=auditorium(hall),price=model.price,movie=filmFor(hall),coins=s.coins>=price
   const tabs=halls.map(({movie,price},i)=>movie===model.movie?
-    `<button data-action="hall-${i+1}" aria-pressed="${i+1===hall}"><b>${hallName(i+1)}</b><span>${price} 金币</span></button>`:'').join('')
+    `<button data-action="hall-${i+1}" aria-pressed="${i+1===hall}"><b>${hallName(i+1,venue)}</b><span>${price} 金币</span></button>`:'').join('')
   const rows=Array.from({length:model.rows},(_,j)=>{
     const row=j+1
     return `<div class="seat-row"><small>${row}</small>${Array.from({length:model.cols},(_,i)=>{
@@ -44,11 +47,11 @@ function chart(s:Progress,hall:number,pick?:Seat){
       return gap+`<button data-action="seat-${row}-${seat}" aria-pressed="${selected}" aria-label="${row}排${seat}座${sold?'，已售':''}" ${sold?'disabled':''}>${seat}</button>`
     }).join('')}<small>${row}</small></div>`
   }).join('')
-  return '<div class="booking">'+bar(s,movie.title+'　/　'+duration(movie.length))+`<p>${movie.tag}</p>
+  return '<div class="booking">'+bar(s,movie.title+'　/　'+duration(movie.length))+`<p>${venue==='zhongyu'&&hall===5?'末排设双人沙发，按座购票。座位图按游戏比例缩减。':movie.tag}</p>
     <div class="showtimes">${tabs}</div>
     <div class="seat-chart" style="--count:${model.cols}"><div class="cinema-screen">银幕中心</div>${rows}</div>
     <div class="seat-legend"><i></i>可选<i></i>已售<i></i>已选</div>
-    <div class="cinema-choice" aria-live="polite"><b>${hallName(hall)}</b><span>${pick?seatName(pick):'请选择座位'}</span></div>
+    <div class="cinema-choice" aria-live="polite"><b>${hallName(hall,venue)}</b><span>${pick?seatName(pick):'请选择座位'}</span></div>
     <div class="controls-row">${button('reselect','返回片单')}<button class="primary" data-action="buy-ticket" data-primary ${!pick||!coins?'disabled':''}>${coins?'确认购票 · '+price+' 金币':'金币不足'}</button></div>
     ${coins?'':'<p>可先去万达 3F 跑两圈卡丁车，完赛能赚金币。</p>'}</div>`
 }
@@ -67,7 +70,7 @@ export class BoxOffice{
       return stub(s,ticket,this.confirm)
     }
     if(!this.hall)return listings(s,!!this.venue)
-    return chart(s,this.hall,this.pick)
+    return chart(s,this.hall,this.pick,this.venue)
   }
   get choosing(){return !!this.hall}
   action(s:Progress,key:string){
@@ -75,7 +78,10 @@ export class BoxOffice{
     const ticket=s.outing.ticket
     if(ticket){
       if(ticket.venue!==this.venue)return
-      if(key==='admit')return 'admit'
+      if(key==='admit'){
+        validateCinemaParking(s)
+        return 'admit'
+      }
       if(this.confirm&&key==='release'){
         if(ticket.started)finishFilm(s)
         else returnTicket(s)

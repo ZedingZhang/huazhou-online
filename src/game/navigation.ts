@@ -5,6 +5,7 @@ import type { Footprint } from './contact.ts'
 import { currentShop, exitPath } from './interiors.ts'
 import { entryCut } from './mallLevels.ts'
 import { mallPath } from './mallRoute.ts'
+import { mhCut } from './mhGarage.ts'
 import { mhPaths } from './maohe.ts'
 import { forecourtWalks } from './plazas.ts'
 import { walks as mallWalks } from './wanda.ts'
@@ -48,7 +49,7 @@ let search:{from:Point,to:Point,steps:Generator<void,Point[]>,parked?:Footprint,
 // Avoid cloning over 90,000 JS objects.
 function gridPlan():GridPlan{
   const paths=[...hillPaths,...eastPaths,...mallWalks,...forecourtWalks,...mhPaths],steps=[-488,183.53,-571,183.53]
-  let size=steps.length+2+entryCut.length+2
+  let size=steps.length+2+entryCut.length+2+mhCut.length+2
   for(const r of streets)if(r[2]!==5)size+=r[6].length+2
   for(const p of paths)size+=p.length+2
   for(const p of cuts)size+=p.length+2
@@ -65,6 +66,7 @@ function gridPlan():GridPlan{
   // A route on the street goes round the ramps of the underpass.
   for(const p of cuts)add(p,0)
   add(entryCut,0)
+  add(mhCut,0)
   for(const o of obstacles){
     if(o.base||o.x2<bounds.west-1||o.x1>bounds.east+1||o.z2<bounds.north-1||o.z1>bounds.south+1)continue
     add(o.p,o.pathMargin?-o.pathMargin:0)

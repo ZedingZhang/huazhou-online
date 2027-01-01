@@ -25,7 +25,8 @@ const locationTag=(venue:unknown)=>venue==='zhongyu'?{venue:'zhongyu' as const}:
   venue==='wenguang'?{venue:'wenguang' as const}:{}
 export const auditorium=(hall:number)=>halls[hall-1]
 export const filmFor=(hall:number)=>movies[auditorium(hall).movie]
-export const hallName=(hall:number)=>hall+' 号'+(auditorium(hall).wide?'巨幕':'沙发')+'厅'
+export const hallName=(hall:number,venue?:Ticket['venue'])=>venue==='zhongyu'&&hall===5?'5 号激光巨幕厅':
+  venue==='zhongyu'&&hall===6?'6 号超宽银幕厅':hall+' 号'+(auditorium(hall).wide?'巨幕':'沙发')+'厅'
 export const seatName=({row,seat}:Seat)=>row+' 排 '+seat+' 座'
 export const duration=(seconds:number)=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0')
 export function available({hall,row,seat}:Seat){
@@ -74,14 +75,15 @@ export function finishFilm(s:Progress){
 
 // Stage at z=0. The two side blocks have two seats each and a lit aisle
 // separating them from the centre. Coordinates are in metres.
-export function hallPlan(hall:number){
+export function hallPlan(hall:number,venue?:Ticket['venue']){
+  const specialty=venue==='zhongyu'&&(hall===5||hall===6)
   const {wide,rows,cols}=auditorium(hall)
   const gap=1.27,pitch=1.116,rise=.386,depth=1.694
   const centre=(cols/2-2)*pitch,aisle=centre+gap/2
   const bank=cols/2*pitch+gap,half=bank+2.161
-  const first=wide?8.71:7.66,last=first+(rows-1)*depth
+  const first=wide||specialty?8.71:7.66,last=first+(rows-1)*depth
   const back=last+3.62,front=first-depth*.5
-  const width=wide?16.23:cols===10?13.56:11.518,height=width/2
+  const width=wide?16.23:specialty?14.46:cols===10?13.56:11.518,height=width/2
   const middle=height/2+1.46
   const level=(row:number)=>rise*row
   function seatPosition(row:number,seat:number){

@@ -1,4 +1,5 @@
-import { frontage, mhBanks, mhFixtures, mhLift, mhPoint, mhShelves, mhShops } from '../game/maohe.ts'
+import { atMhGate, mhEntryLane, mhExitLane, mhPillars, mhRamp, mhShaft, mhSpaces, mhToe, mhWalkway } from '../game/mhGarage.ts'
+import { frontage, mhBanks, mhFixtures, mhGlass, mhLift, mhPoint, mhShelves, mhShops } from '../game/maohe.ts'
 import { bypass, bypassZ, chargers, crossings, market, parkingRows, shelves, tills, zoneAt } from '../game/garage.ts'
 import { displays, shops, tenants } from '../game/shops.ts'
 import { balconies, banks, floorIndex, floorName, liftBanks, rampLength, ramps, rampWidth, rect, stairHole } from '../game/mallLevels.ts'
@@ -99,11 +100,60 @@ export function mallMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number
   c.restore()
 }
 
+function garagePlan(c:CanvasRenderingContext2D,scale:number){
+  c.fillStyle='#607171';c.fillRect(0,-44,133,41)
+  c.strokeStyle='#e2e1d2';c.lineWidth=1/scale;c.strokeRect(0,-44,133,41)
+  c.fillStyle='#203638';c.fillRect(0,-44,mhToe,mhRamp.w+.3)
+  c.fillStyle='#f3c468'
+  for(let x=0;x<131;x+=4)c.fillRect(x,mhRamp.z-.19,2.3,.38)
+  for(const {x,z,parked,access} of mhSpaces){
+    c.fillStyle=parked?'#2e464b':access?'#c4af57':'#a3bfc0'
+    c.fillRect(x-1.35,z-2.55,2.7,5.1)
+  }
+  c.fillStyle='#384c49'
+  for(const {x,z} of mhPillars)c.fillRect(x-.56,z-.56,1.12,1.12)
+  c.fillStyle='#79c3b3';c.fillRect(mhWalkway-1.39,-32,2.78,24)
+  c.fillRect(mhWalkway,-26,9,2.78)
+  c.fillStyle='#153632';c.fillRect(mhShaft.x-3,-31.7,6,4.7)
+  for(const x of [4,15,26,48,62,81,102,118])for(const dir of [-1,1]){
+    const z=dir<0?mhExitLane:mhEntryLane
+    c.fillStyle=dir<0?'#ffd578':'#8cf4be'
+    c.beginPath();c.moveTo(x+dir*1.9,z);c.lineTo(x-dir*1.6,z-1.38);c.lineTo(x-dir*1.6,z+1.38);c.fill()
+  }
+}
+
 export function maoheMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:number,h:number){
   const at=mhPoint(p),floor=floorIndex(p)
+  const garage=floor<0||!floor&&atMhGate(at.x,at.z)
   c.save()
   c.fillStyle='#314344';c.fillRect(0,0,w,h)
   c.translate(w/2,h/2);c.scale(scale,scale);c.translate(-at.x,-at.z)
+  if(garage)garagePlan(c,scale)
+  else podiumPlan(c,floor,scale)
+  c.restore()
+  c.save()
+  c.font='bold 10px system-ui';c.textAlign='center';c.textBaseline='middle'
+  const tag=(x:number,z:number,label:string)=>{
+    const u=w/2+(x-at.x)*scale,v=h/2+(z-at.z)*scale,width=c.measureText(label).width+5
+    c.fillStyle='#183b3de6';c.fillRect(u-width/2,v-7,width,14)
+    c.fillStyle='#fff6e2';c.fillText(label,u,v)
+  }
+  if(garage){
+    tag(7,-38,'出口')
+    tag(mhLift,-29,'直梯')
+    for(const [i,x] of [19,70,110].entries())tag(x,-10,'ABC'[i]+'区')
+  }else{
+    tag(mhLift,-32,'3号梯')
+    tag(mhGlass.x,mhGlass.z,'梯')
+    tag(mhBanks[0].x,-20,'扶梯')
+    tag(106,-25,['嘉荣超市','童乐汇','中娱影城'][floor])
+    if(!floor){tag(6,-5,'1号门');tag(88,-4,'出口');tag(10,-38,'车库')}
+  }
+  tag(at.x+(w/2-16)/scale,at.z-(h/2-13)/scale,garage?'B1':floorName(floor))
+  c.restore()
+}
+
+function podiumPlan(c:CanvasRenderingContext2D,floor:number,scale:number){
   c.beginPath()
   for(const [x,z] of frontage)c.lineTo(x,z)
   c.closePath()
@@ -120,20 +170,8 @@ export function maoheMap(c:CanvasRenderingContext2D,p:Point,scale:number,w:numbe
   if(!floor)for(const {x,z,w,d} of mhShelves)c.fillRect(x-w/2,z-d/2,w,d)
   for(const f of mhFixtures)if(f.floor===floor&&!f.shop)c.fillRect(f.x-f.w/2,f.z-f.d/2,f.w,f.d)
   c.fillStyle='#103d39'
+  c.fillRect(mhGlass.x-mhGlass.w/2,mhGlass.z-mhGlass.d/2,mhGlass.w,mhGlass.d)
   c.fillRect(mhLift-3,-44,6,17)
   for(const b of mhBanks)c.fillRect(b.x-5.5,b.z-1.68,11,3.36)
-  c.restore()
-  c.save()
-  c.font='bold 10px system-ui';c.textAlign='center';c.textBaseline='middle'
-  const tag=(x:number,z:number,label:string)=>{
-    const u=w/2+(x-at.x)*scale,v=h/2+(z-at.z)*scale,width=c.measureText(label).width+5
-    c.fillStyle='#183b3de6';c.fillRect(u-width/2,v-7,width,14)
-    c.fillStyle='#fff6e2';c.fillText(label,u,v)
-  }
-  tag(mhLift,-32,'直梯')
-  tag(mhBanks[0].x,-20,'扶梯')
-  tag(106,-25,['嘉荣超市','童乐汇','中娱影城'][floor])
-  if(!floor){tag(6,-5,'1号门');tag(88,-4,'出口')}
-  tag(at.x+(w/2-16)/scale,at.z-(h/2-13)/scale,floorName(floor))
-  c.restore()
+  if(!floor)c.fillRect(0,-43.7,mhRamp.roof,mhRamp.w)
 }

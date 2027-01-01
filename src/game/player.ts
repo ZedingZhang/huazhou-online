@@ -144,7 +144,8 @@ export class Player extends Motion {
   travel(key:Place|null,point:Point=home,roadYaw?:number,viewPitch?:number,portrait=0){
     const parked=this.parked
     this.resetTransport()
-    if(!key&&nearMall(point)&&parked?.kind==='car'&&inBasement(parked.center)&&!overlap(point,.4,parked)){
+    if(!key&&parked?.kind==='car'&&inBasement(parked.center)&&
+      (nearMall(parked.center)?nearMall(point):atMaoheGuide(point))&&!overlap(point,.4,parked)){
       this.state.parked=parked
     }
     this.y=this.vy=this.shake=this.waving=this.speedFov=this.gradeAngle=this.groundView=this.fallOrbit=0

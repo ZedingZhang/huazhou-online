@@ -35,7 +35,7 @@ export class Screening{
     this.root=document.getElementById('projection')!
     this.intro=sale.elapsed||matchMedia('(prefers-reduced-motion: reduce)').matches?1:0
     this.root.innerHTML=`<div class="cinema-top">
-        <div><b>${movie.title}</b><span>${hallName(sale.hall)}　${seatName(sale)}</span></div>
+        <div><b>${movie.title}</b><span>${hallName(sale.hall,sale.venue)}　${seatName(sale)}</span></div>
         <button data-action="close" aria-label="离场，保留未看完的进度">离场</button>
       </div>
       <div class="cinema-transport">

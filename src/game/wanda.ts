@@ -62,7 +62,7 @@ export const foodPlots=arcadeBlocks.map(({x,z,w,d})=>rectangle(plazaPoint(x,z),w
 export const roofPlot=plazaLine(perimeter)
 export const atria=[-93,0,93].map(x=>({x,rx:x?14:18,rz:x?10:12}))
 export const mallHeight=24.8
-export const galleryLevel=6.13
+export const galleryLevel=6.13,garageLevel=5.4
 export const lightPosts=[point(-158,31),point(-53,63),point(81,58)]
 export const signpost=point(43,54)
 export const palms=[-65,-48,-31,-14,3,20,37,54,71].map(x=>point(x,57.5-.085*x))

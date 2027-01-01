@@ -1,7 +1,7 @@
 import { availableFlight, availableLift, flightRun, floorIndex, heightOf, inBasement, landing, laneOffset, layers,
   flightPosition, flightYaw, liftDoor, mallYaw, restoreMallPosition, rideTime, type Flight } from './mallLevels.ts'
 import { retailSpot } from './retail.ts'
-import { inMaohe, mhDoor, mhFloors } from './maohe.ts'
+import { inMaohe, mhDoor, mhFloors, mhGlass, mhGlassDoor, mhLevels } from './maohe.ts'
 import { apart, clamp, damp, distance, angleDiff, mix, type Point } from './math.ts'
 import { overlap, sidestep, waitToCross, type Footprint, type Pedestrian } from './contact.ts'
 import { advancePedestrian, pedestrian, startFall, type Reaction } from './pedestrian.ts'
@@ -142,13 +142,13 @@ export class Motion {
   }
   takeLift(floor:number){
     const x=this.lift
-    const mh=inMaohe(this.state.position)
-    if(x===undefined||!(mh?mhFloors:layers).includes(floor)||floor===floorIndex(this.state.position))return false
+    const mh=inMaohe(this.state.position),glass=mh&&x===mhGlass.x
+    if(x===undefined||!(glass?mhFloors:mh?mhLevels:layers).includes(floor)||floor===floorIndex(this.state.position))return false
     this.stop()
     this.y=this.vy=this.sightseeing=0
     const s=this.state
-    Object.assign(s.position,mh?mhDoor(floor):liftDoor(x,floor))
-    s.yaw=mh?Math.PI:mallYaw(Math.PI)
+    Object.assign(s.position,glass?mhGlassDoor(floor):mh?mhDoor(floor):liftDoor(x,floor))
+    s.yaw=glass?-Math.PI/2:mh?Math.PI:mallYaw(Math.PI)
     s.heading=Math.PI-s.yaw
     this.pitch=.095
     return true

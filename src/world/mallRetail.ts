@@ -74,9 +74,9 @@ export function fashion(w:TownBuilder,sport:boolean){
   for(const s of [-1,1])b.box(s*2.487,1.532,-.66,.086,3.06,.098,gold)
 }
 
-export function claw(w:TownBuilder,index:number){
+export function claw(w:TownBuilder,index:number,bodyColor?:number){
   const g=w.layer('gallery'),d=w.detail
-  const c=[0xffdc42,0xffb321,0xfdf4ef,0xffda63][index%4]
+  const c=bodyColor??[0xffdc42,0xffb321,0xfdf4ef,0xffda63][index%4]
   g.box(0,.447,0,1.615,.89,1.84,c)
   g.box(0,1.631,-.827,1.607,1.56,.114,0x662e6f)
   g.box(0,2.394,0,1.653,.326,1.883,c)

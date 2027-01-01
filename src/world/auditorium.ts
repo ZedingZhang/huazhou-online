@@ -29,7 +29,7 @@ export class Auditorium{
 
   constructor(ticket:Ticket){
     this.ticket=ticket
-    const plan=this.plan=hallPlan(ticket.hall)
+    const plan=this.plan=hallPlan(ticket.hall,ticket.venue)
     const {width,height,middle,aisle,back}=plan
     const scene=this.view.scene
     scene.clear()

@@ -23,7 +23,7 @@ function overhead(w:TownBuilder,x:number,y:number,z:number,label:Board,dir=1){
   })
 }
 
-function arrow(w:TownBuilder,x:number,y:number,z:number,dir:number,slope=0){
+export function arrow(w:TownBuilder,x:number,y:number,z:number,dir:number,slope=0){
   const b=w.layer('concrete')
   // Use the sloping road plane for all three strokes of each arrow.
   const q=(u:number,v:number):XYZ=>[x+u*dir,y+u*dir*slope,z+v]
@@ -242,28 +242,34 @@ function charging(w:TownBuilder){
   }
 }
 
+export function parkedFleet(world:World,cars:{x:number,z:number,dir:number}[],random:ReturnType<typeof randomGenerator>){
+  const sedan=model('family-sedan')
+  const colors=[0xf3efdc,0x242b30,0xffffff,0x734345,0x293849,0x5b6168,0xc6c4bf]
+  const group=new T.Group()
+  for(const obj of sedan.children){
+    const src=obj as T.Mesh
+    const batch=new T.InstancedMesh(distantMesh(src.geometry),src.material,cars.length)
+    for(const [i,{x,z,dir}] of cars.entries()){
+      const m=new T.Matrix4().makeRotationY(dir>0?0:Math.PI)
+      m.scale(new T.Vector3(.96,.96,.96)).setPosition(x,.045,z)
+      batch.setMatrixAt(i,m)
+      if(src.name==='coating')batch.setColorAt(i,new T.Color(colors[Math.floor(random(0,colors.length))]))
+    }
+    group.add(batch)
+  }
+  world.scene.add(group)
+  return group
+}
+
 // The public road's parked-vehicle pool is horizontal. Keep these static
 // cars in separate instanced batches, with matching deck-specific colliders.
 function parkedCars(world:World){
-  const random=randomGenerator(6060),sedan=model('family-sedan')
+  const random=randomGenerator(6060)
   const groups=parkingRows.flatMap(({floor,slots})=>[-90,-30,30,90].map(mid=>{
     const cars=slots.filter(s=>s.parked&&s.x>=mid-30&&s.x<mid+30)
-    const colors=[0xf3efdc,0x242b30,0xffffff,0x734345,0x293849,0x5b6168,0xc6c4bf]
-    const group=new T.Group()
-    for(const obj of sedan.children){
-      const src=obj as T.Mesh
-      const batch=new T.InstancedMesh(distantMesh(src.geometry),src.material,cars.length)
-      for(const [i,{x,z,dir}] of cars.entries()){
-        const m=new T.Matrix4().makeRotationY(dir>0?0:Math.PI)
-        m.scale(new T.Vector3(.96,.96,.96)).setPosition(x,.045,z)
-        batch.setMatrixAt(i,m)
-        if(src.name==='coating')batch.setColorAt(i,new T.Color(colors[Math.floor(random(0,colors.length))]))
-      }
-      group.add(batch)
-    }
+    const group=parkedFleet(world,cars,random)
     group.position.set(wanda.x,heightOf(floor),wanda.z)
     group.rotation.y=wanda.a
-    world.scene.add(group)
     return {group,floor,mid}
   }))
   return (p:Point)=>{

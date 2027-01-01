@@ -2,6 +2,7 @@ import * as T from 'three'
 import { clamp, mix, TAU, type Point } from '../game/math.ts'
 import { clipAbove } from './clip.ts'
 import { riverLevel } from '../game/boating.ts'
+import { maohe } from '../game/maohe.ts'
 import { rect } from '../game/mallLevels.ts'
 import { plazaPoint } from '../game/wanda.ts'
 import { tunnels } from '../game/underpass.ts'
@@ -106,8 +107,8 @@ void main(){
 const ca=new T.Color(),cb=new T.Color()
 function tint(t:T.Color,d:number,s:number,n:number,f:number,k:number){t.setHex(d).lerp(ca.setHex(s),f).lerp(cb.setHex(n),k)}
 export const level=riverLevel
-// The river sheet crosses both the underpass and the underground car park.
-// Cut both footprints, including their sloped approaches.
+// Keep the river surface out of the underpass and both underground car
+// parks, including the full depth of their sloped approaches.
 function waterPlane(){
   const sheet=new T.Shape([[-3800,-3800],[3800,-3800],[3800,3800],[-3800,3800]].map(([x,y])=>new T.Vector2(x,y)))
   const x1=Math.min(...tunnels.map(t=>t.x1)),x2=Math.max(...tunnels.map(t=>t.x2))
@@ -117,6 +118,7 @@ function waterPlane(){
     const p=plazaPoint(x,z)
     return new T.Vector2(p.x,-p.z)
   })))
+  sheet.holes.push(new T.Path(rect(maohe.x+66.5,maohe.z-23.5,134,42).map(p=>new T.Vector2(p.x,-p.z))))
   return new T.ShapeGeometry(sheet)
 }
 export class Sky {

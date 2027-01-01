@@ -4,10 +4,11 @@ import { restaurant } from '../game/dining.ts'
 import { Fitting } from './fitting.ts'
 import { isBoutique, seatedDining, tenants, type Shop } from '../game/shops.ts'
 import { directoryPage, marketPage, receipt, shopPage } from './shopping.ts'
-import { atMaoheGuide, inMaohe, mhDirectory, mhFloors } from '../game/maohe.ts'
+import { atMaoheGuide, inMaohe, mhFloors, mhGlass, mhLevelName, mhLevels } from '../game/maohe.ts'
 import { atCounter, guideAt } from '../game/plazas.ts'
 import { foodBooth, maoheGuide, plazaGuide } from './plazaGuide.ts'
-import { retailSpot } from '../game/retail.ts'
+import { mhParked, passLeft, redeemCinemaParking } from '../game/mhGarage.ts'
+import { parkingArea, retailSpot } from '../game/retail.ts'
 import { filmFor, finishFilm, recordFilm } from '../game/cinema.ts'
 import { Menu } from './menu.ts'
 import { Dining } from './dining.ts'
@@ -15,7 +16,7 @@ import { BoxOffice } from './cinema.ts'
 import { Screening } from './screening.ts'
 import { Arcade } from './arcade.ts'
 import { departments, floorIndex, floorName, layers } from '../game/mallLevels.ts'
-import { vehicleNames, type VehicleKind } from '../game/driving.ts'
+import { doorSpace, vehicleNames, type VehicleKind } from '../game/driving.ts'
 import { streetName } from '../game/town.ts'
 import type { Point } from '../game/math.ts'
 import type { Progress } from '../game/progress.ts'
@@ -238,7 +239,10 @@ export class Panels {
     if(kind==='car')this.sound.effect('door')
     else if(p.ride)this.sound.effect('bell')
     const help=touch?'上推前进 · 下拉减速倒车':'W 前进 · S 减速倒车 · 空格刹车'
-    this.hud.toast(p.mounted?(far?'已在'+streetName(s.position)+'上车 · ':'')+help:p.parked?'已停好'+label:'已下车，附近没有停车空间',true)
+    const car=mhParked(s),pass=p.driving&&inMaohe(s.position)&&passLeft(s)
+    const parked=car?parkingArea(car.center)+' · 地图或背包可找车':p.parked?'已停好'+label:'已下车，附近没有停车空间'
+    const aboard=pass?'观影停车券剩 '+pass+' 分钟 · 出口自动核销':(far?'已在'+streetName(s.position)+'上车 · ':'')+help
+    this.hud.toast(p.mounted?aboard:parked,true)
     this.hud.render(this.time,true)
     this.persist()
   }
@@ -321,9 +325,10 @@ export class Panels {
     if(p.board()){this.hud.render(this.time,true);return}
     if(p.lift!==undefined){
       const floor=floorIndex(s.position),mh=inMaohe(s.position)
-      this.open('lift',(mh?'茂和购物中心':'万达广场')+' · 选择楼层',(mh?mhFloors:layers).slice().reverse().map(i=>
-        `<button data-action="lift-${i}" ${i===floor?'disabled':''}><b>${floorName(i)}</b><span>${mh?mhDirectory[i]:departments[i+2]}</span>${i===floor?'当前层':icon('enter',18)}</button>`
-      ).join('')+button(mh?'plaza-guide':'mall-directory','商场导览 · 找店铺'))
+      const glass=mh&&p.lift===mhGlass.x
+      this.open('lift',(glass?'茂和观光梯':mh?'茂和购物中心':'万达广场')+' · 选择楼层',(glass?mhFloors:mh?mhLevels:layers).slice().reverse().map(i=>
+        `<button data-action="lift-${i}" ${i===floor?'disabled':''}><b>${floorName(i)}</b><span>${mh?mhLevelName(i):departments[i+2]}</span>${i===floor?'当前层':icon('enter',18)}</button>`
+      ).join('')+(glass?'<p class="notes">去 B1 停车场请换乘 3 号梯。</p>':'')+button(mh?'plaza-guide':'mall-directory','商场导览 · 找店铺'))
       return
     }
     const store=p.mounted?undefined:retailSpot(s.position)
@@ -354,7 +359,7 @@ export class Panels {
     if(p.byVehicle&&(!near||p.loose)){this.vehicle(p.byVehicle);return}
     if(!near&&p.ride){this.vehicle(p.rider.bicycle?'bicycle':'scooter');return}
     if(!p.mounted&&atMaoheGuide(s.position)){
-      this.open('shop','茂和购物中心 · 导览',maoheGuide(s.position))
+      this.open('shop','茂和购物中心 · 导览',maoheGuide(s))
       return
     }
     const plaza=guideAt(s.position)
@@ -475,8 +480,17 @@ export class Panels {
     }
     if(key==='plaza-guide'){
       const site=guideAt(s.position)
-      if(atMaoheGuide(s.position))this.open('shop','茂和购物中心 · 导览',maoheGuide(s.position))
+      if(atMaoheGuide(s.position))this.open('shop','茂和购物中心 · 导览',maoheGuide(s))
       else if(site)this.open('shop',site.name+' · 导览',plazaGuide(site))
+      return
+    }
+    if(key==='mh-return'){
+      const car=mhParked(s),door=car&&doorSpace(car,[])
+      if(door){
+        s.pin=null;s.waypoint=door;this.close()
+        if(p.byVehicle)this.hud.toast('爱车就在身边，点「上车」即可继续驾驶')
+        else this.guide(door)
+      }
       return
     }
     if(this.mode==='shop'&&key.startsWith('via-')){
@@ -549,7 +563,7 @@ export class Panels {
     if(this.mode==='lift'&&key.startsWith('lift-')){
       const floor=Number(key.slice(5))
       if(p.takeLift(floor)){
-        this.finish(floorName(floor)+' · '+(inMaohe(s.position)?mhDirectory[floor]:departments[floor+2]))
+        this.finish(floorName(floor)+' · '+(inMaohe(s.position)?mhLevelName(floor):departments[floor+2]))
       }
       return
     }
@@ -824,6 +838,10 @@ export class Panels {
   tick(t:number,wind:number){
     const dt=Math.min(.085,t-this.time)
     this.time=t
+    if(redeemCinemaParking(this.s,this.player.motor.velocity)){
+      this.hud.toast('中娱影城 · 已核销四小时停车券，免费出场',true)
+      this.persist()
+    }
     if(this.stopping){
       if(this.player.speed<.45)this.vehicle(this.stopping)
       else this.player.brake()

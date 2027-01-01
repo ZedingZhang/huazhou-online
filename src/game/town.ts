@@ -85,6 +85,7 @@ export const approach=(k:Place,meters=1.96):Point=>{
 }
 const parkNames=['宝山公园','东山公园','文光公园','化橘红体验园']
 export function streetName(p:Point){
+  if(atMaohe(p)&&rampAt(p))return '茂和 · 车库坡道'
   if(atMaohe(p))return inMaohe(p)?'茂和购物中心 · '+floorName(floorIndex(p)):'茂和购物中心'
   if(inBasement(p))return rampAt(p)?'万达 · 车库坡道':'万达车库 · '+floorName(floorIndex(p))
   if(floorIndex(p)>0)return '化州万达 · '+floorName(floorIndex(p))

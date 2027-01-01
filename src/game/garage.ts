@@ -1,3 +1,4 @@
+import { inMhGarage } from './mhGarage.ts'
 import { type Point } from './math.ts'
 import { deck, floorIndex, heightOf, liftBanks, mallPosition, mallYaw, rampLength, ramps, rampWidth } from './mallLevels.ts'
 import { garage, mallPoint } from './wanda.ts'
@@ -68,7 +69,7 @@ export function stalls(floor:number){
 export const parkingRows=parkingLevels.map(floor=>({floor,slots:stalls(floor)}))
 export function bayAt(p:Point){
   const floor=floorIndex(p)
-  if(floor>=0)return
+  if(floor>=0||inMhGarage(p))return
   const q=mallPoint(p)
   return parkingRows.find(r=>r.floor===floor)?.slots.find(b=>Math.abs(q.x-b.x)<1.48&&Math.abs(q.z-b.z)<2.74)
 }

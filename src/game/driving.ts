@@ -6,6 +6,8 @@ import { RoadMotion } from './impact.ts'
 import { Rollover, sedan } from './rollover.ts'
 import { addDent, crush, type Dents } from './damage.ts'
 import { carEntrance, exitLane, floorIndex, inBasement, mallPosition, rampAt } from './mallLevels.ts'
+import { inMhGarage, mhEntrance, mhExitLane, mhToe, onMhRamp } from './mhGarage.ts'
+import { mhPoint, mhPosition } from './maohe.ts'
 import { bypassZ } from './garage.ts'
 import { mallPoint, wanda } from './wanda.ts'
 import { groundHeight } from './town.ts'
@@ -84,6 +86,19 @@ function hasExit(car:VehicleBody){
 export function pickup(p:Point,heading:number,traffic:readonly Footprint[]){
   if(distance(p,carEntrance)<14.5){
     const car=vehicleBody('car',{...carEntrance},wanda.a-Math.PI/2)
+    if(carFits(car,traffic,.3))return car
+  }
+  if(inMhGarage(p)){
+    const {x}=mhPoint(p)
+    const candidates=onMhRamp(p)?[p]:[Math.max(mhToe+4,x),51,80,111].map(u=>mhPosition(u,mhExitLane,-1))
+    for(const center of candidates){
+      const car=vehicleBody('car',{...center},-Math.PI/2)
+      if(carFits(car,traffic,.22))return car
+    }
+    return
+  }
+  if(!floorIndex(p)&&distance(p,mhEntrance)<7.6){
+    const car=vehicleBody('car',{...mhEntrance},Math.PI/2)
     if(carFits(car,traffic,.3))return car
   }
   if(inBasement(p)){

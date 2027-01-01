@@ -1,6 +1,7 @@
 import { overlap, type Footprint } from './contact.ts'
 import { distance, type Point } from './math.ts'
 import { floorIndex, liftBanks, liftDoor, mallPosition, rampAt, rampLength } from './mallLevels.ts'
+import { mhRamp, mhToe } from './mhGarage.ts'
 import { inMaohe, mhDoor, mhPoint, mhPosition } from './maohe.ts'
 import { mallPoint } from './wanda.ts'
 import { isClear } from './physics.ts'
@@ -27,11 +28,11 @@ function* deckPath(a:Point,b:Point,parked?:Footprint):Generator<void,Point[]>{
   }
   if(sight(a,b))return [a,b]
   // Centre each podium on the local raster. Both fit with a margin.
-  const point=(i:number)=>mh?mhPosition(i%width-59,Math.floor(i/width)-60,floor):
+  const point=(i:number)=>mh?mhPosition(i%width-59+offset,Math.floor(i/width)-60,floor):
     mallPosition(i%width-125+offset,Math.floor(i/width)-38,floor)
   const cell=(p:Point)=>{
     const {x,z}=mh?mhPoint(p):mallPoint(p)
-    const start=mh?Math.round(x)+59+(Math.round(z)+60)*width:
+    const start=mh?Math.round(x-offset)+59+(Math.round(z)+60)*width:
       Math.round(x-offset)+125+(Math.round(z)+38)*width
     let best=Infinity,id=-1
     for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){
@@ -79,7 +80,7 @@ export function* mallPath(a:Point,b:Point,street:Segment,parked?:Footprint):Gene
   const ramp=rampAt(a)
   const deck:Segment=(p,q)=>deckPath(p,q,parked)
   if(ramp){
-    const end=mallPosition(ramp.x-rampLength-2.5,mallPoint(a).z,ramp.floor-1)
+    const end=ramp===mhRamp?mhPosition(mhToe+2.5,mhPoint(a).z,-1):mallPosition(ramp.x-rampLength-2.5,mallPoint(a).z,ramp.floor-1)
     const path=yield* mallPath(end,b,street,parked)
     return path.length?[a,...path]:[]
   }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { auditorium, available, hallName, type HallPlan, type Seat } from '../game/cinema.ts'
+import { auditorium, available, cinemaName, hallName, type HallPlan, type Seat, type Ticket } from '../game/cinema.ts'
 import { GameView } from './gameView.ts'
 import { Batch, canvasTexture } from './geometry.ts'
 import { Ink } from './shorts/ink.ts'
@@ -110,12 +110,12 @@ function guest(b:Batch,idx:number){
   if(idx%2)b.oval(0,1.162,.047,.176,.216,.119,hair)
 }
 
-function hallLabels(p:HallPlan,pick:Seat){
+function hallLabels(p:HallPlan,pick:Ticket){
   const map=canvasTexture(1024,512,c=>{
     const b=new Ink(c)
     b.rect(0,0,1024,512,'#211d27')
-    b.text(hallName(pick.hall),512,84,126,'#ffcd86')
-    b.text('橘 城  ·  万 达 影 城',512,200,51,'#d8ad84')
+    b.text(hallName(pick.hall,pick.venue),512,84,126,'#ffcd86')
+    b.text(cinemaName(pick),512,200,51,'#d8ad84')
     for(let j=0;j<16;j++)b.text(String(j+1),64+j%8*128,320+128*Math.floor(j/8),68,'#fce2b2')
   })
   const sign=new T.MeshBasicMaterial({map})
@@ -135,7 +135,7 @@ function hallLabels(p:HallPlan,pick:Seat){
   }
   return b.mesh(sign,false,false)
 }
-export function buildHall(view:GameView,p:HallPlan,t:Seat){
+export function buildHall(view:GameView,p:HallPlan,t:Ticket){
   const g=new Batch(),lit=new Batch(),tint=auditorium(t.hall).color
   enclosure(g,lit,p,tint)
   terraces(g,lit,p,t)
@@ -147,10 +147,24 @@ export function buildHall(view:GameView,p:HallPlan,t:Seat){
   let index=0
   for(let row=1;row<=p.rows;row++)for(let seat=1;seat<=p.cols;seat++){
     const {x,y,z}=p.seatPosition(row,seat),selected=t.row===row&&t.seat===seat
-    chairs.setMatrixAt(index,matrix.makeTranslation(x,y,z))
-    chairs.setColorAt(index++,selected?new T.Color(0x429b92):hue)
+    if(t.venue==='zhongyu'&&t.hall===5&&row===p.rows){
+      const color=selected?0x429b92:tint
+      // Share the back and the seat border. Cup holders only on the
+      // outer sides of each pair, without removing a numbered seat.
+      const outer=seat%2?-1:1
+      g.box(x,y+.246,z,1.113,.448,.991,dark)
+      g.soft(x,y+.491,z-.08,1.107,.238,.828,color)
+      g.soft(x,y+.945,z+.336,1.119,1.077,.255,color,0,.146)
+      g.soft(x,y+1.307,z+.268,.976,.289,.237,color,0,.073)
+      g.soft(x+outer*.472,y+.669,z,.161,.429,.951,color)
+      g.cyl(x+outer*.472,y+.885,z-.28,.062,.03,dark,9)
+    }else{
+      chairs.setMatrixAt(index,matrix.makeTranslation(x,y,z))
+      chairs.setColorAt(index++,selected?new T.Color(0x429b92):hue)
+    }
     if(!available({hall:t.hall,row,seat}))g.at(x,y,z,0,()=>guest(g,row+seat))
   }
+  chairs.count=index
   const aisle=lit.mesh(view.neon,false,false)
   view.scene.add(g.mesh(view.paint,false,false),aisle,chairs,hallLabels(p,t))
   return chairs

@@ -1,4 +1,5 @@
-import { inMaohe, mhArcade, mhCheckout, mhCinema, mhMarket, mhPoint, mhSection, shopHere } from './maohe.ts'
+import { inMaohe, mhArcade, mhCheckout, mhCinema, mhClaw, mhMarket, mhPoint, mhSection, shopHere } from './maohe.ts'
+import { atMhGate, inMhGarage, mhBayAt, mhZone, onMhRamp } from './mhGarage.ts'
 import { insideArcade, longxing, shelfAt, tillAt } from './plazas.ts'
 import { atRegister, bayAt, inMarket, sectionAt, zoneAt } from './garage.ts'
 import { floorIndex, floorName, heightOf, nearMall } from './mallLevels.ts'
@@ -9,12 +10,15 @@ import { mallPoint } from './wanda.ts'
 export function retailSpot(p:Point){
   if(inMaohe(p)){
     const {x,z}=mhPoint(p),floor=floorIndex(p)
+    if(floor<0||!floor&&atMhGate(x,z))return
     if(floor===0&&mhMarket(x,z)){
       const register=mhCheckout(x,z)
       return {kind:'market' as const,branch:'maohe' as const,register,section:mhSection(x),
         title:register?'嘉荣超市 · 收银台':'嘉荣超市 · 选购商品',area:'茂和 1F · 嘉荣超市'}
     }
     if(floor===1&&mhArcade(x,z))return {kind:'claw' as const,title:'抓娃娃 · 免费试玩',area:'茂和 2F · 童乐汇'}
+    if(floor===2&&Math.abs(x-mhClaw.x)<1.92&&z>mhClaw.z&&z<mhClaw.z+4.52)
+      return {kind:'claw' as const,title:'抓娃娃 · 免费试玩',area:'茂和 3F · 红色娃娃机'}
     if(floor===2&&mhCinema(x,z))return {kind:'cinema' as const,venue:'zhongyu' as const,title:'中娱影城 · 购票观影',area:'茂和 3F · 中娱影城'}
     const bay=shopHere(floor,x,z),food=bay?.style==='food'||bay?.style==='cafe'
     const label=bay?.name??(floor===1&&x>81?'古树益智童乐汇':'茂和购物中心')
@@ -48,6 +52,11 @@ export function retailSpot(p:Point){
   return {kind:'shop' as const,title,shop,area}
 }
 export function parkingArea(p:Point){
+  if(inMhGarage(p)){
+    if(onMhRamp(p))return '茂和 · 车库坡道'
+    const bay=mhBayAt(p)
+    return '茂和 B1 · '+(bay?bay.code+' 车位':mhZone(mhPoint(p).x)+' 区车库')
+  }
   if(!nearMall(p))return
   const floor=floorIndex(p)
   if(floor<0&&Math.abs((p.y??0)-heightOf(floor))<.01){
